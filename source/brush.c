@@ -14,6 +14,7 @@ void SetupBrush(struct Brush *brush, int type)
 {
 	int x, y;
 
+	brush->type = type;
 	switch (type)
 	{
 		case 0:

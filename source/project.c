@@ -27,7 +27,7 @@ struct Project *SetDefProject(char *name, LONG type)
 	int x, y;
 	struct BitMap *bm;
 	
-	if ((proj = IExec->AllocMem(sizeof(struct Project), MEMF_CLEAR)) != NULL) {
+	if ((proj = IExec->AllocMem(sizeof(struct Project), MEMF_SHARED|MEMF_CLEAR)) != NULL) {
 		if ((dobj = (name==NULL?IIcon->GetIconTags(NULL, 
 		ICONGETA_GetDefaultType, 		type, 
 		ICONGETA_GetPaletteMappedIcon, 	TRUE, 
@@ -35,7 +35,7 @@ struct Project *SetDefProject(char *name, LONG type)
 		IIcon->GetIconTags(name, 
 		ICONGETA_GetPaletteMappedIcon, 	TRUE, 
 		TAG_DONE))) != NULL) {
-			IIcon->IconControl(dobj, ICONCTRLA_GetImageDataFormat, &format);
+			IIcon->IconControl(dobj, ICONCTRLA_GetImageDataFormat, &format);			
 			if (format == IDFMT_BITMAPPED) {
 				IIcon->FreeDiskObject(dobj);
 				dobj = (name==NULL?IIcon->GetIconTags(NULL, 
@@ -45,7 +45,7 @@ struct Project *SetDefProject(char *name, LONG type)
 				IIcon->GetIconTags(name, 
 				ICONGETA_GetPaletteMappedIcon, 	FALSE));
 			}
-			if (format != IDFMT_BITMAPPED) {
+			if (format != IDFMT_BITMAPPED) {				
 				IIcon->IconControl(dobj, 
 				ICONCTRLA_GetBitMap1, 		&proj->bm[0],
 				ICONCTRLA_GetBitMap2, 		&proj->bm[1], 
@@ -53,7 +53,7 @@ struct Project *SetDefProject(char *name, LONG type)
 				ICONCTRLA_GetImageData2, 	&imagedata2, 
 				ICONCTRLA_GetWidth, 		&proj->width,
 				ICONCTRLA_GetHeight, 		&proj->height,
-				ICONCTRLA_UseFriendBitMap, (format != IDFMT_BITMAPPED?TRUE:FALSE), TAG_DONE);
+				ICONCTRLA_UseFriendBitMap, (format == IDFMT_DIRECTMAPPED?TRUE:FALSE), TAG_DONE);
 			}
 			else {
 				IIcon->IconControl(dobj, 
@@ -66,8 +66,8 @@ struct Project *SetDefProject(char *name, LONG type)
 				proj->height = IGraphics->GetBitMapAttr(proj->bm[0], BMA_HEIGHT);
 			}
 			proj->depth = IGraphics->GetBitMapAttr(proj->bm[0], BMA_DEPTH);
-			proj->dobj = dobj;
-			if (format != IDFMT_BITMAPPED) {
+			proj->dobj = dobj;			
+			if (format == IDFMT_DIRECTMAPPED) {
 				proj->bm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, proj->bm[0]);
 				proj->bm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, proj->bm[1]);
 				IGraphics->BltBitMapTags(
@@ -100,7 +100,7 @@ struct Project *SetDefProject(char *name, LONG type)
 				TAG_DONE);
 			}
 			else
-			{
+			{				
 				bm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm);
 				IGraphics->BltBitMapTags(
 					BLITA_SrcX, 	0,
@@ -128,11 +128,11 @@ struct Project *SetDefProject(char *name, LONG type)
 					BLITA_SrcType, 	BLITT_BITMAP,
 					BLITA_DestType, BLITT_BITMAP,					
 				TAG_DONE);
-				proj->bm[1] = bm;
+				proj->bm[1] = bm;				
 			}
-			proj->alphamask[0] = IExec->AllocMem(256 * 256, MEMF_CLEAR);
-			proj->alphamask[1] = IExec->AllocMem(256 * 256, MEMF_CLEAR);			
-			if (format != IDFMT_BITMAPPED)
+			proj->alphamask[0] = IExec->AllocMem(256 * 256, MEMF_SHARED|MEMF_CLEAR);
+			proj->alphamask[1] = IExec->AllocMem(256 * 256, MEMF_SHARED|MEMF_CLEAR);			
+			if (format == IDFMT_DIRECTMAPPED)
 			{
 				image = imagedata1;
 				alpha = proj->alphamask[0];
@@ -160,7 +160,7 @@ struct Project *SetDefProject(char *name, LONG type)
 						proj->alphamask[1][(y * 256) + x] = 0xFF;
 					}
 				}
-			}						
+			}									
 			return proj;
 		}
 		IExec->FreeMem(proj, sizeof(struct Project));
@@ -186,8 +186,8 @@ int StoreProject(struct Project *proj, char *name)
 	int result=0;
 	UBYTE *data, *data2;	
 	
-	if ((data = IExec->AllocMem(proj->width * proj->height * 4, MEMF_CLEAR)) != NULL) {
-		if ((data2 = IExec->AllocMem(proj->width * proj->height * 4, MEMF_CLEAR)) != NULL) {
+	if ((data = IExec->AllocMem(proj->width * proj->height * 4, MEMF_SHARED|MEMF_CLEAR)) != NULL) {
+		if ((data2 = IExec->AllocMem(proj->width * proj->height * 4, MEMF_SHARED|MEMF_CLEAR)) != NULL) {
 			IGraphics->BltBitMapTags(
 				BLITA_SrcX, 			0,
 				BLITA_SrcY, 			0, 

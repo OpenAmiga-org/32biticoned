@@ -5,7 +5,7 @@
 #include <intuition/intuition.h>
 #include <intuition/classes.h>
 
-enum {	GAD_LAYOUT, 
+enum {	GAD_LAYOUT=0, 
 		GAD_SPACE, 
 		GAD_VSCROLL, 
 		GAD_HSCROLL, 
@@ -23,7 +23,9 @@ enum {	GAD_LAYOUT,
 		ID_STATES, 
 		ID_MODES, 
 		ID_CLEAR,
-		ID_BRUSHSIZE
+		ID_BRUSHSIZE,
+		ID_UNDO,
+		ID_REDO
 	};
 
 struct GUI {

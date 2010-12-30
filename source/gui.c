@@ -18,8 +18,12 @@
 #include "project_protos.h"
 #include "errors.h"
 
+#define min(a,b) ((a)<=(b)?(a):(b))
+#define max(a,b) ((a)>=(b)?(a):(b))
+
 char *RequestFile(struct Window *parentwin, BOOL savemode, char *drawer);
 void PaintFunc(struct IconEditor *ie, int16 mx, int16 my, BOOL selected, struct IBox *box);
+void StoreOperation(struct IconEditor *ie, int mode, int16 mx, int16 my, ULONG color, int brushtype);
 
 ULONG renderfunc(struct Hook *hook, APTR space, struct gpRender *gpr);
 ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg);
@@ -52,9 +56,9 @@ struct NewMenu mymenu[]=
 	{NM_ITEM, "Quit", 0, 0, 0, 0},
 	{NM_TITLE, "Icon type", 0, 0, 0, 0},
 	{NM_ITEM, "Disk", 0, CHECKIT, 30, 0},		// 1
-	{NM_ITEM, "Drawer", 0, CHECKIT | CHECKED, 29, 0},	// 2
+	{NM_ITEM, "Drawer", 0, CHECKIT, 29, 0},	// 2
 	{NM_ITEM, "Tool", 0, CHECKIT, 27, 0},		// 4
-	{NM_ITEM, "Project", 0, CHECKIT, 23, 0},	// 8
+	{NM_ITEM, "Project", 0, CHECKIT | CHECKED, 23, 0},	// 8
 	{NM_ITEM, "Garbage", 0, CHECKIT, 15, 0},	// 16
 	{NM_END}
 };
@@ -88,7 +92,7 @@ ULONG sliderdispfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
 				ie->green = triplet[1] >> 24;
 				ie->blue = triplet[2] >> 24;
 				IGraphics->SetRGB32(&ie->pubs->ViewPort, ie->activepen, ie->red << 24, ie->green << 24, ie->blue << 24);
-				mymsg = IExec->AllocMem(sizeof(struct Message), 0);
+				mymsg = IExec->AllocMem(sizeof(struct Message), MEMF_SHARED|MEMF_CLEAR);
 				IExec->PutMsg(ie->port, mymsg);
 			}
 			else if (tag->ti_Data == GAD_GREEN)
@@ -97,7 +101,7 @@ ULONG sliderdispfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
 				ie->green = leveltag->ti_Data;
 				ie->blue = triplet[2] >> 24;
 				IGraphics->SetRGB32(&ie->pubs->ViewPort, ie->activepen, ie->red << 24, ie->green << 24, ie->blue << 24);
-				mymsg = IExec->AllocMem(sizeof(struct Message), 0);
+				mymsg = IExec->AllocMem(sizeof(struct Message), MEMF_SHARED|MEMF_CLEAR);
 				IExec->PutMsg(ie->port, mymsg);
 			}
 			else if (tag->ti_Data == GAD_BLUE)
@@ -106,7 +110,7 @@ ULONG sliderdispfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
 				ie->green = triplet[1] >> 24;
 				ie->blue = leveltag->ti_Data;
 				IGraphics->SetRGB32(&ie->pubs->ViewPort, ie->activepen, ie->red << 24, ie->green << 24, ie->blue << 24);
-				mymsg = IExec->AllocMem(sizeof(struct Message), 0);
+				mymsg = IExec->AllocMem(sizeof(struct Message), MEMF_SHARED|MEMF_CLEAR);
 				IExec->PutMsg(ie->port, mymsg);
 			}
 		}
@@ -128,20 +132,25 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
 	if ((ie = (struct IconEditor *)hook->h_Data) != NULL) {
 		switch (msg->Class)
 		{
+			case IDCMP_NEWSIZE:
+				IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+				IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+				IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);
+				break;
 			case IDCMP_IDCMPUPDATE:
 				tags = (struct TagItem *)msg->IAddress;			
 				if ((tag = IUtility->FindTagItem(GA_ID, tags)) != NULL) {
 					if (tag->ti_Data == GAD_VSCROLL) {
 						if ((tag = IUtility->FindTagItem(SCROLLER_Top, tags)) != NULL) {
 							ie->yoffset = tag->ti_Data;
-							mymsg = IExec->AllocMem(sizeof(struct Message), 0);
+							mymsg = IExec->AllocMem(sizeof(struct Message), MEMF_SHARED|MEMF_CLEAR);
 							IExec->PutMsg(ie->port, mymsg);
 						}
 					}					
 					else if (tag->ti_Data == GAD_HSCROLL) {
 						if ((tag = IUtility->FindTagItem(SCROLLER_Top, tags)) != NULL) {
 							ie->xoffset = tag->ti_Data;
-							mymsg = IExec->AllocMem(sizeof(struct Message), 0);
+							mymsg = IExec->AllocMem(sizeof(struct Message), MEMF_SHARED|MEMF_CLEAR);
 							IExec->PutMsg(ie->port, mymsg);
 						}
 					}
@@ -183,8 +192,6 @@ ULONG renderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
 		if ((proj = ie->proj) != NULL) {
 			IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
 			if (ie->gui->win != NULL) {
-				IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(proj->width, box->Width / ie->scale));
-				IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(proj->height, box->Height / ie->scale));
 				IIntuition->GetAttr(SCROLLER_Top, (Object *)ie->gui->gad[GAD_HSCROLL], &xoffset);
 				IIntuition->GetAttr(SCROLLER_Top, (Object *)ie->gui->gad[GAD_VSCROLL], &yoffset);
 			}
@@ -253,7 +260,7 @@ int OpenGUI(struct IconEditor *ie)
 	int error=0;
 	ULONG triplet[3];
 	
-	if ((gui = ie->gui = IExec->AllocMem(sizeof(struct GUI), MEMF_CLEAR)) != NULL) {
+	if ((gui = ie->gui = IExec->AllocMem(sizeof(struct GUI), MEMF_PRIVATE|MEMF_CLEAR)) != NULL) {
 		gui->win = NULL;
 		IGraphics->GetRGB32(ie->pubs->ViewPort.ColorMap, ie->pens[0], 1, triplet);
 		ie->red = triplet[0] >> 24;
@@ -270,13 +277,14 @@ int OpenGUI(struct IconEditor *ie)
 			WA_CloseGadget,		TRUE,
 			WA_DepthGadget,		TRUE,
 			WA_SizeGadget,		TRUE,
-			WA_IDCMP,			IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MENUPICK,
+			WA_IDCMP,			IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MENUPICK | IDCMP_NEWSIZE,
 			WA_Title,			"Icon Editor",
 			WA_Activate,		TRUE,
 			WINDOW_NewMenu,		&mymenu,
 			WINDOW_IDCMPHook,	&idcmphook,
-			WINDOW_IDCMPHookBits,	IDCMP_IDCMPUPDATE,
+			WINDOW_IDCMPHookBits,	IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE,
 			WINDOW_Layout, HGroupObject,
+				//LAYOUT_DeferLayout, TRUE,
 				StartMember, VGroupObject,					
 					LAYOUT_FixedHoriz, FALSE,
 					LAYOUT_FixedVert, FALSE,
@@ -317,12 +325,14 @@ int OpenGUI(struct IconEditor *ie)
 						GA_RelVerify, TRUE,
 						BUTTON_PushButton, TRUE,
 					EndMember,
+					/*
 					StartMember, gui->gad[ ID_LINE ] = (struct Gadget *)ButtonObject,
 						GA_ID, ID_LINE,
 						GA_Text, "Line",
 						GA_RelVerify, TRUE,
 						BUTTON_PushButton, TRUE,
 					EndMember,
+					*/
 					StartMember, SliderObject,
 						GA_ID, ID_BRUSHSIZE,
 						SLIDER_Orientation, SORIENT_HORIZ,					
@@ -334,6 +344,16 @@ int OpenGUI(struct IconEditor *ie)
 						GA_RelVerify, TRUE,
 					EndMember,
 					Label("Brush"),
+					StartMember, ButtonObject,
+						GA_ID,	ID_UNDO,
+						GA_Text,	"Undo",
+						GA_RelVerify,	TRUE,
+					EndMember,
+					StartMember, ButtonObject,
+						GA_ID,	ID_REDO,
+						GA_Text,	"Redo",
+						GA_RelVerify,	TRUE,
+					EndMember,
 					StartMember, ButtonObject,
 						GA_ID, ID_CLEAR,
 						GA_Text, "Clear",
@@ -445,7 +465,7 @@ int OpenGUI(struct IconEditor *ie)
 				IIntuition->SetGadgetAttrs(gui->gad[GAD_RED], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
 				IIntuition->SetGadgetAttrs(gui->gad[GAD_GREEN], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
 				IIntuition->SetGadgetAttrs(gui->gad[GAD_BLUE], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				IIntuition->DoGadgetMethod(gui->gad[GAD_SPACE], gui->win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+				//IIntuition->DoGadgetMethod(gui->gad[GAD_SPACE], gui->win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
 				return 0;
 			}
 			else
@@ -473,8 +493,10 @@ void HandleGUI(struct IconEditor *ie)
 	ULONG triplet[3];
 	struct BitMap *bm;
 	struct Project *save, *newproj;
+	struct IconEditor *saveie;
 	char *name;
 	int i, res;
+	struct IBox *box;
 	
 	name = strdup("RAM:Unnamed");
 	IIntuition->GetAttr(WINDOW_SigMask, ie->gui->win_obj, &sigmask);
@@ -492,7 +514,7 @@ void HandleGUI(struct IconEditor *ie)
 		while ((result = RA_HandleInput(ie->gui->win_obj, &code)) != WMHI_LASTMSG)
 		{
 			switch (result & WMHI_CLASSMASK)
-			{
+			{		
 				case WMHI_MENUPICK:
 					item = IIntuition->ItemAddress(ie->gui->win->MenuStrip, code);
 					menunum = MENUNUM(code);
@@ -501,29 +523,29 @@ void HandleGUI(struct IconEditor *ie)
 					{
 						save = ie->proj;
 						ie->proj = NULL;
-						FreeProject(save);
-						free(save);
+						FreeProject(save);												
 						save = SetDefProject(NULL, ie->type);						
 						IGraphics->InitRastPort(&ie->rp);
 						ie->rp.BitMap = save->bm[ie->state];
 						ie->proj = save;
-						//IIntuition->RefreshGList(ie->gui->gad[GAD_SPACE], ie->gui->win, NULL, 1);
-						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+						FlushBuffer(ie);
+						CopyBuffer(ie);
+						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);						
 					}
 					else if (menunum == 0 && itemnum == 2)
 					{
 						if ((name = RequestFile(ie->gui->win, FALSE, drawer)) != NULL) {
 							if ((newproj = SetDefProject(name, 0)) != NULL)
-							{
+							{								
 								save = ie->proj;
 								ie->proj = NULL;
-								FreeProject(save);
-								free(save);								
+								FreeProject(save);								
 								IGraphics->InitRastPort(&ie->rp);
 								ie->rp.BitMap = newproj->bm[ie->state];
 								ie->proj = newproj;
-								//IIntuition->RefreshGList(ie->gui->gad[GAD_SPACE], ie->gui->win, NULL, 1);
-								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);					
+								FlushBuffer(ie);
+								CopyBuffer(ie);
+								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							}
 						}
 					}
@@ -537,6 +559,10 @@ void HandleGUI(struct IconEditor *ie)
 					{
 						if ((name = RequestFile(ie->gui->win, TRUE, drawer)) != NULL)
 							StoreProject(ie->proj, name);
+					}
+					else if (menunum == 0 && itemnum == 7)
+					{
+						done = TRUE;
 					}
 					else if (menunum == 1)
 					{
@@ -588,27 +614,37 @@ void HandleGUI(struct IconEditor *ie)
 							break;
 						case ID_ZOOM_IN:
 							if (ie->scale < 16) {
-								ie->scale *= 2;								
+								ie->scale *= 2;	
+								IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
 								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							}
 							break;
 						case ID_ZOOM_OUT:
 							if (ie->scale > 4) {
-								ie->scale /= 2;								
+								ie->scale /= 2;	
+								IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
 								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							}					
 							break;
 						case ID_STATES:
 							ie->rp.BitMap = ie->proj->bm[code];
-							ie->state = code;						
-							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);							
+							if (ie->state != code) {							
+								ie->state = code;
+								FlushBuffer(ie);
+								CopyBuffer(ie);
+							}
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);		
 							break;
-						case ID_MODES:
-							save = ie->proj;
-							ie->proj = NULL;
-							ie->alphamode = code;
-							ie->proj = save;
-							//IIntuition->RefreshGList(ie->gui->gad[GAD_SPACE], ie->gui->win, NULL, 1);
+						case ID_MODES:							
+							if (ie->alphamode != code) {
+								ie->alphamode = code;
+								FlushBuffer(ie);
+								CopyBuffer(ie);
+							}
 							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							break;							
 						case ID_FREEHAND:				
@@ -623,9 +659,30 @@ void HandleGUI(struct IconEditor *ie)
 						case ID_CLEAR:
 							IP96->p96RectFill(&ie->rp, 0, 0, 255, 255, 0x00000000);
 							for (i = 0; i < (256*256); i++) {
-								ie->proj->alphamask[ie->state][i] = 0;								
-							}
-							//IIntuition->RefreshGList(ie->gui->gad[GAD_SPACE], ie->gui->win, NULL, 1);
+								ie->proj->alphamask[ie->state][i] = 0;							
+							}							
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							StoreOperation(ie, ID_CLEAR, 0, 0, 0, 0);
+							StoreCheckpoint(ie);
+							break;
+						case ID_UNDO:
+							renderhook.h_Data 		= NULL;
+							idcmphook.h_Data		= NULL;
+							sliderdisphook.h_Data 	= NULL;
+							Undo(ie);
+							renderhook.h_Data 		= ie;
+							idcmphook.h_Data		= ie;
+							sliderdisphook.h_Data 	= ie;						
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							break;
+						case ID_REDO:
+							renderhook.h_Data 		= NULL;
+							idcmphook.h_Data		= NULL;
+							sliderdisphook.h_Data 	= NULL;
+							Redo(ie);
+							renderhook.h_Data 		= ie;
+							idcmphook.h_Data		= ie;
+							sliderdisphook.h_Data 	= ie;
 							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							break;
 					}
@@ -642,11 +699,11 @@ int CloseGUI(struct GUI *gui)
 	
 	if (gui != NULL) {
 		if (gui->win_obj != NULL) {
-			IIntuition->DisposeObject(gui->win_obj);
-			return 0;
+			IIntuition->DisposeObject(gui->win_obj);		
 		}
 		else
 			error = NULL_POINTER;
+		IExec->FreeMem(gui, sizeof(struct GUI));
 	}
 	else
 		error = GUI_NOT_OPENED;

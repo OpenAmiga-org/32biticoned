@@ -6,8 +6,10 @@
 	struct IconEditor *InitEditor( int *error );
 */
 
+#include <stdio.h>
 #include <exec/types.h>
 #include <workbench/workbench.h>
+#include <exec/lists.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
@@ -27,7 +29,7 @@ struct IconEditor *InitEditor(int *error)
 	
 	*error = 0;	
 	/* Allocate neccessary space in memory */
-	if ((ie = IExec->AllocMem(sizeof(struct IconEditor), MEMF_CLEAR)) != NULL)	{
+	if ((ie = IExec->AllocMem(sizeof(struct IconEditor), MEMF_PRIVATE|MEMF_CLEAR)) != NULL)	{
 		/* Lock public screen */
 		if ((ie->pubs = IIntuition->LockPubScreen(NULL)) != NULL) {
 			/* Set friend bitmap */
@@ -36,6 +38,7 @@ struct IconEditor *InitEditor(int *error)
 			ie->cm = ie->pubs->ViewPort.ColorMap;
 			/* Allocate auxilliary bitmap */
 			if ((ie->tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm)) != NULL) {
+				ie->undobm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm);
 				/* Try to obtain pens from the screen */
 				for (i = 0; i < COLORS; i++) {
 					if ((ie->pens[i] = IGraphics->ObtainPen(ie->cm, -1, 0, 0, 0, PENF_EXCLUSIVE | PENF_NO_SETCOLOR)) == -1) {
@@ -49,6 +52,8 @@ struct IconEditor *InitEditor(int *error)
 				{
 					ie->activepen 	= ie->pens[0];	/* Set first obtained pen as the active pen */					
 					ie->proj 		= SetDefProject(NULL, WBPROJECT); 	/* Set default project */
+					IExec->NewList(&ie->UndoBuffer);
+					CopyBuffer(ie);
 					ie->type 		= WBPROJECT;		/* Set icon type */
 					ie->scale 		= DEF_SCALE;		/* Set scale */					
 					ie->port 		= IExec->CreateMsgPort();	/* Create special communication port */
@@ -95,6 +100,11 @@ void FreeEditor(struct IconEditor *ie)
 	IExec->DeleteMsgPort(ie->port);
 	/* Free auxilliary bitmap */
 	IGraphics->FreeBitMap(ie->tempbm);
+	IGraphics->FreeBitMap(ie->undobm);
+	/* Flush undo buffer */
+	FlushBuffer(ie);
+	//if (IsListEmpty(&ie->UndoBuffer))
+	//	printf("List is empty.\n");
 	/* Free memory for structure */
 	IExec->FreeMem(ie, sizeof(struct IconEditor));
 }

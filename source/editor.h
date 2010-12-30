@@ -9,6 +9,15 @@
 #define DEF_SCALE	4
 #define COLORS		64
 
+struct Operation {
+	struct Node node;
+	int 	mode;
+	uint32 	startx, starty, endx, endy;
+	uint32 	color;
+	uint16 	brushtype;
+	BOOL	checkpoint;
+};
+
 struct IconEditor {
 	struct GUI 		*gui;
 	struct Project 	*proj;
@@ -29,10 +38,12 @@ struct IconEditor {
 	int 			mode;
 	int 			alphamode;
 	int 			alpha;
-	struct BitMap 	*tempbm;
+	struct BitMap 	*tempbm, *undobm;
 	uint32 			startx, starty, endx, endy;
 	BOOL 			started;
 	struct Brush 	brush;
+	struct List		UndoBuffer;
+	struct Operation	*current;
 };
 
 #endif

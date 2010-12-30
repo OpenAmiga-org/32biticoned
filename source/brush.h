@@ -12,6 +12,7 @@ struct Brush {
 	int brushsize;
 	int handle, centerx, centery;
 	int leftedge, topedge, rightedge, bottomedge;
+	int type;
 };
 
 #endif
