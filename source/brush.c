@@ -20,35 +20,32 @@ void SetupBrush(struct Brush *brush, int type)
 		case 0:
 		default:
 			ClearBrush(brush);
-			brush->brushdata[2][2] = 1;
+			brush->brushdata[0][0] = 1;
 			brush->brushsize = 1;
-			brush->centerx = 2;
-			brush->centery = 2;
+			brush->centerx = 0;
+			brush->centery = 0;
 			brush->leftedge = brush->topedge = brush->rightedge = brush->bottomedge = 0;
 			break;
 		case 1:
 			ClearBrush(brush);
-			for (y = 1; y <= 3; y++)
-				for (x = 1; x <= 3; x++)
+			for (y = 1; y <= 2; y++)
+				for (x = 1; x <= 2; x++)
 					brush->brushdata[y][x] = 1;
-			brush->brushsize = 3;
+			brush->brushsize = 2;
 			brush->centerx = 2;
 			brush->centery = 2;
-			brush->leftedge = brush->topedge = brush->rightedge = brush->bottomedge = 1;
+			brush->leftedge = brush->topedge = 1;
+			brush->rightedge = brush->bottomedge = 0;
 			break;
 		case 2:
 			ClearBrush(brush);
 			for (y = 1; y <= 3; y++)
 				for (x = 1; x <= 3; x++)
 					brush->brushdata[y][x] = 1;
-			brush->brushdata[0][2] = 1;
-			brush->brushdata[4][2] = 1;
-			brush->brushdata[2][0] = 1;
-			brush->brushdata[2][4] = 1;
-			brush->brushsize = 5;
+			brush->brushsize = 3;
 			brush->centerx = 2;
 			brush->centery = 2;			
-			brush->leftedge = brush->topedge = brush->rightedge = brush->bottomedge = 2;
+			brush->leftedge = brush->topedge = brush->rightedge = brush->bottomedge = 1;
 			break;				
 	}		
 }

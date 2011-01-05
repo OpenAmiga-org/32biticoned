@@ -3,15 +3,19 @@
 	32-bit Icon Editor project management
 */
 
+#include <reaction/reaction_macros.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <workbench/icon.h>
 #include <images/bitmap.h>
 #include <graphics/blitattr.h>
+#include <images/bitmap.h>
 #include <proto/icon.h>
 #include <proto/exec.h>
 #include <proto/graphics.h>
 #include <proto/intuition.h>
+#include <proto/picasso96api.h>
+#include <proto/bitmap.h>
 #include "project.h"
 
 extern struct BitMap *friendbm;
@@ -26,7 +30,10 @@ struct Project *SetDefProject(char *name, LONG type)
 	UBYTE *imagedata1, *imagedata2, *image, *alpha;
 	int x, y;
 	struct BitMap *bm;
+	struct RastPort rp;
+	ULONG color;
 	
+	IGraphics->InitRastPort(&rp);
 	if ((proj = IExec->AllocMem(sizeof(struct Project), MEMF_SHARED|MEMF_CLEAR)) != NULL) {
 		if ((dobj = (name==NULL?IIcon->GetIconTags(NULL, 
 		ICONGETA_GetDefaultType, 		type, 
@@ -69,7 +76,11 @@ struct Project *SetDefProject(char *name, LONG type)
 			proj->dobj = dobj;			
 			if (format == IDFMT_DIRECTMAPPED) {
 				proj->bm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, proj->bm[0]);
+				rp.BitMap = proj->bm[0];
+				IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
 				proj->bm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, proj->bm[1]);
+				rp.BitMap = proj->bm[1];
+				IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
 				IGraphics->BltBitMapTags(
 					BLITA_SrcX, 	0,
 					BLITA_SrcY, 	0, 
@@ -102,6 +113,8 @@ struct Project *SetDefProject(char *name, LONG type)
 			else
 			{				
 				bm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm);
+				rp.BitMap = bm;
+				IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
 				IGraphics->BltBitMapTags(
 					BLITA_SrcX, 	0,
 					BLITA_SrcY, 	0, 
@@ -116,6 +129,8 @@ struct Project *SetDefProject(char *name, LONG type)
 				TAG_DONE);
 				proj->bm[0] = bm;
 				bm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm);
+				rp.BitMap = bm;
+				IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
 				IGraphics->BltBitMapTags(
 					BLITA_SrcX, 	0,
 					BLITA_SrcY, 	0, 
@@ -156,7 +171,11 @@ struct Project *SetDefProject(char *name, LONG type)
 			else {
 				for (y = 0; y < 256; y++)	{
 					for (x = 0; x < 256; x++) {
+						rp.BitMap = proj->bm[0];
+						color = IP96->p96ReadPixel(&rp, x, y);
 						proj->alphamask[0][(y * 256) + x] = 0xFF;
+						rp.BitMap = proj->bm[1];
+						color = IP96->p96ReadPixel(&rp, x, y);
 						proj->alphamask[1][(y * 256) + x] = 0xFF;
 					}
 				}
@@ -223,4 +242,65 @@ int StoreProject(struct Project *proj, char *name)
 		IExec->FreeMem(data, proj->width * proj->height * 4);
 	}
 	return result;
+}
+
+int LoadImage(struct Project *proj, char *name, int state, struct Screen *pubs)
+{
+	struct Image *img;
+	struct RastPort rp;
+	struct BitMap *bm, *alphabm;
+	uint32 width, height, depth;
+	int x, y;
+	ULONG alpha, color;
+	
+	img = (struct Image *)BitMapObject,
+		BITMAP_SourceFile, name,
+		BITMAP_Screen, pubs,
+		BITMAP_Masking, TRUE,
+		BITMAP_Precision, PRECISION_ICON,
+	EndObject;
+	if (img != NULL)
+	{
+		IGraphics->InitRastPort(&rp);
+		rp.BitMap = proj->bm[state];
+		IGraphics->SetRast(&rp, 0);
+		IIntuition->GetAttr(BITMAP_BitMap, (Object *)img, (uint32 *)&bm);
+		IIntuition->GetAttr(BITMAP_AlphaBitMap, (Object *)img, (uint32 *)&alphabm);
+		IIntuition->GetAttr(BITMAP_Width, (Object *)img, &width);
+		IIntuition->GetAttr(BITMAP_Height, (Object *)img, &height);
+		if (width > 256)
+			width =  256;
+		if (height > 256)
+			height = 256;
+		proj->width = width;
+		proj->height = height;
+		if (alphabm != NULL) {					
+			for (y = 0; y < height; y++) {
+				for (x = 0; x < width; x++) {
+					rp.BitMap = alphabm;
+					alpha = IP96->p96ReadPixel(&rp, x, y);
+					proj->alphamask[state][(y * 256) + x] = alpha;
+					rp.BitMap = bm;
+					color = IP96->p96ReadPixel(&rp, x, y);
+					color &= 0x00FFFFFF;
+					color |= alpha << 24;
+					rp.BitMap = proj->bm[state];
+					IP96->p96WritePixel(&rp, x, y, color);
+				}
+			}		
+		}
+		else {			
+			rp.BitMap = proj->bm[state];
+			IIntuition->DrawImage(&rp, img, 0, 0);
+			for (y = 0; y < 256; y++)	{
+				for (x = 0; x < 256; x++) {
+					proj->alphamask[state][(y * 256) + x] = 0xFF;
+				}
+			}
+		}
+		//IIntuition->DrawImage(&rp, img, 0, 0);	
+		IIntuition->DisposeObject((Object *)img);
+		return 0;
+	}
+	return -1;
 }

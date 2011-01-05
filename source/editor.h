@@ -25,7 +25,7 @@ struct IconEditor {
 	uint8 			scale;
 	uint32 			xoffset;
 	uint32 			yoffset;
-	struct MsgPort 	*port;
+	struct MsgPort 	*port, *appport;
 	struct ColorMap *cm;
 	int16 			pens[256+1];
 	struct Screen 	*pubs;
@@ -43,6 +43,7 @@ struct IconEditor {
 	BOOL 			started;
 	struct Brush 	brush;
 	struct List		UndoBuffer;
+	UBYTE			*tempalpha, *undoalpha;
 	struct Operation	*current;
 };
 

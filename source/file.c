@@ -37,3 +37,29 @@ char *RequestFile( struct Window *parentwin, BOOL savemode, char *drawer )
 	else
 		return NULL;
 }
+
+char *RequestPicFile( struct Window *parentwin, BOOL savemode, char *drawer )
+{
+	struct FileRequester *req;
+	BOOL result=FALSE;
+	static char name[256];
+	int i;
+
+	if (req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL))
+	{
+		if (IAsl->AslRequestTags((APTR)req, ASLFR_Window, parentwin, ASLFR_DoSaveMode, savemode, ASLFR_InitialDrawer, drawer, TAG_DONE))
+		{
+			strcpy(name, req->fr_Drawer);
+			strcpy(drawer, name);
+         	IDOS->AddPart(name, req->fr_File, 255);         
+         	result = TRUE;
+		}
+		IAsl->FreeAslRequest((APTR)req);
+	}
+	else
+		printf("Cannot allocate ASL Request.\n");
+	if (result)
+		return name;
+	else
+		return NULL;
+}

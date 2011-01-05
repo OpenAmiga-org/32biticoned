@@ -38,37 +38,51 @@ struct IconEditor *InitEditor(int *error)
 			ie->cm = ie->pubs->ViewPort.ColorMap;
 			/* Allocate auxilliary bitmap */
 			if ((ie->tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm)) != NULL) {
-				ie->undobm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm);
-				/* Try to obtain pens from the screen */
-				for (i = 0; i < COLORS; i++) {
-					if ((ie->pens[i] = IGraphics->ObtainPen(ie->cm, -1, 0, 0, 0, PENF_EXCLUSIVE | PENF_NO_SETCOLOR)) == -1) {
-						for (i--; i >= 0; i--)
-							IGraphics->ReleasePen(ie->cm, ie->pens[i]);
-						break;
-					}				
-				}
-				/* Continue if all pens have been obtained */
-				if (i == COLORS)
-				{
-					ie->activepen 	= ie->pens[0];	/* Set first obtained pen as the active pen */					
-					ie->proj 		= SetDefProject(NULL, WBPROJECT); 	/* Set default project */
-					IExec->NewList(&ie->UndoBuffer);
-					CopyBuffer(ie);
-					ie->type 		= WBPROJECT;		/* Set icon type */
-					ie->scale 		= DEF_SCALE;		/* Set scale */					
-					ie->port 		= IExec->CreateMsgPort();	/* Create special communication port */
-					IGraphics->InitRastPort(&ie->rp);	/* Init special rastport */
-					ie->state		= 0;						/* Set to normal icon state */
-					ie->rp.BitMap 	= ie->proj->bm[0];				
-					ie->mode 		= ID_FREEHAND;			/* Set draw mode */
-					ie->alphamode 	= 0;				/* Disable alpha mode */
-					ie->alpha 		= 255;				/* Set initial alpha value */					
-					SetupBrush(&ie->brush, 1);			/* Setup brush properties */
-					
-					return ie;	/* Function successful */
+				if ((ie->undobm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, friendbm)) != NULL) {
+					if ((ie->undoalpha = IExec->AllocMem(256 * 256, MEMF_PRIVATE | MEMF_CLEAR)) != NULL) {				
+						if ((ie->tempalpha = IExec->AllocMem(256 * 256, MEMF_PRIVATE | MEMF_CLEAR)) != NULL) {
+							/* Try to obtain pens from the screen */
+							for (i = 0; i < COLORS; i++) {
+								if ((ie->pens[i] = IGraphics->ObtainPen(ie->cm, -1, 0, 0, 0, PENF_EXCLUSIVE | PENF_NO_SETCOLOR)) == -1) {
+									for (i--; i >= 0; i--)
+										IGraphics->ReleasePen(ie->cm, ie->pens[i]);
+									break;
+								}				
+							}
+							/* Continue if all pens have been obtained */
+							if (i == COLORS)
+							{
+								ie->activepen 	= ie->pens[0];	/* Set first obtained pen as the active pen */	
+								ie->proj 		= SetDefProject(NULL, WBPROJECT); 	/* Set default project */
+								IExec->NewList(&ie->UndoBuffer);
+								CopyBuffer(ie);
+								ie->type 		= WBPROJECT;		/* Set icon type */
+								ie->scale 		= DEF_SCALE;		/* Set scale */					
+								ie->port 		= IExec->CreateMsgPort();	/* Create special communication port */
+								ie->appport		= IExec->CreateMsgPort();
+								IGraphics->InitRastPort(&ie->rp);	/* Init special rastport */
+								ie->state		= 0;						/* Set to normal icon state */
+								ie->rp.BitMap 	= ie->proj->bm[0];				
+								ie->mode 		= ID_FREEHAND;			/* Set draw mode */
+								ie->alphamode 	= 0;				/* Disable alpha mode */
+								ie->alpha 		= 255;				/* Set initial alpha value */
+								SetupBrush(&ie->brush, 1);			/* Setup brush properties */
+								return ie;
+							}
+							else
+								*error = CANT_OBTAIN_PENS;
+							IExec->FreeMem(ie->tempalpha, 256 * 256);
+						}
+						else
+							*error = NOT_ENOUGH_MEM;
+						IExec->FreeMem(ie->undoalpha, 256 * 256);
+					}
+					else
+						*error = NOT_ENOUGH_MEM;
+					IGraphics->FreeBitMap(ie->undobm);
 				}
 				else
-					*error = CANT_OBTAIN_PENS;
+					*error = CANT_ALLOC_BITMAP;
 				IGraphics->FreeBitMap(ie->tempbm);
 			}
 			else
@@ -88,6 +102,7 @@ struct IconEditor *InitEditor(int *error)
 void FreeEditor(struct IconEditor *ie)
 {
 	int i;
+	struct Message *msg;
 	
 	/* Release pens */
 	for (i = 0; i < COLORS; i++)
@@ -97,10 +112,15 @@ void FreeEditor(struct IconEditor *ie)
 	/* Free project */
 	FreeProject(ie->proj);
 	/* Delete connection port */
+	while ((msg = IExec->GetMsg(ie->port)) != NULL)
+		IExec->FreeMem(msg, sizeof(struct Message));
 	IExec->DeleteMsgPort(ie->port);
+	IExec->DeleteMsgPort(ie->appport);
 	/* Free auxilliary bitmap */
 	IGraphics->FreeBitMap(ie->tempbm);
 	IGraphics->FreeBitMap(ie->undobm);
+	IExec->FreeMem(ie->undoalpha, 256 * 256);
+	IExec->FreeMem(ie->tempalpha, 256 * 256);
 	/* Flush undo buffer */
 	FlushBuffer(ie);
 	//if (IsListEmpty(&ie->UndoBuffer))

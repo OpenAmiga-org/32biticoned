@@ -7,16 +7,16 @@ iconed : $(objects)
 main.o : main.c editor.h
 	gcc main.c -c
 
-editor.o : editor.c editor.h
+editor.o : editor.c editor.h project.h gui.h brush.h
 	gcc editor.c -c
 
-gui.o : gui.c gui.h
+gui.o : gui.c gui.h editor.h project.h brush.h
 	gcc gui.c -c
 
 project.o : project.c project.h
 	gcc project.c -c
 
-paint.o : paint.c
+paint.o : paint.c editor.h brush.h gui.h
 	gcc paint.c -c
 
 brush.o : brush.c brush.h
@@ -24,5 +24,3 @@ brush.o : brush.c brush.h
 
 file.o : file.c
 	gcc file.c -c
-
-editor.h : gui.h project.h brush.h

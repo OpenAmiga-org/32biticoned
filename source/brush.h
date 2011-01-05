@@ -13,6 +13,7 @@ struct Brush {
 	int handle, centerx, centery;
 	int leftedge, topedge, rightedge, bottomedge;
 	int type;
+	struct BitMap *brushbm;
 };
 
 #endif

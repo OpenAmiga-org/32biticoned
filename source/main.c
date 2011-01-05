@@ -9,6 +9,7 @@
 /* Includes */
 
 #include <stdio.h>
+#include <proto/exec.h>
 #include "editor.h"
 #include "editor_protos.h"
 #include "gui_protos.h"
@@ -22,9 +23,10 @@ int main()
 	struct IconEditor *ie;
 	int error;
 	int i;
+	struct Message *msg;
 
 	/* Generate color table */
-
+	
 	for (i = 0; i < 256; i++)		
 		colortable[i] = i | (i << 8) | (i << 16);
 	if (ie = InitEditor(&error))
@@ -32,6 +34,8 @@ int main()
 		if ((error = OpenGUI(ie)) == 0)
 		{
 			HandleGUI(ie);
+			while ((msg = IExec->GetMsg(ie->appport)) != NULL)
+				IExec->ReplyMsg(msg);
 			if ((error = CloseGUI(ie->gui)) != 0)
 				printf("CloseGUI returned error: %d\n", error);
 		}

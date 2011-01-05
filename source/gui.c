@@ -1,6 +1,7 @@
 
 #define ALL_REACTION_CLASSES
 #define ALL_REACTION_MACROS
+#include <stdlib.h>
 #include <string.h>
 #include <reaction/reaction.h>
 #include <reaction/reaction_macros.h>
@@ -8,20 +9,25 @@
 #include <libraries/gadtools.h>
 #include <graphics/blitattr.h>
 #include <workbench/workbench.h>
+#include <workbench/startup.h>
 #include <proto/exec.h>
 #include <proto/graphics.h>
 #include <proto/utility.h>
 #include <proto/intuition.h>
 #include <proto/picasso96api.h>
+#include <proto/wb.h>
+#include <proto/dos.h>
 #include "gui.h"
 #include "editor.h"
 #include "project_protos.h"
+#include "paint_protos.h"
 #include "errors.h"
 
 #define min(a,b) ((a)<=(b)?(a):(b))
 #define max(a,b) ((a)>=(b)?(a):(b))
 
 char *RequestFile(struct Window *parentwin, BOOL savemode, char *drawer);
+char *RequestPicFile(struct Window *parentwin, BOOL savemode, char *drawer);
 void PaintFunc(struct IconEditor *ie, int16 mx, int16 my, BOOL selected, struct IBox *box);
 void StoreOperation(struct IconEditor *ie, int mode, int16 mx, int16 my, ULONG color, int brushtype);
 
@@ -46,25 +52,37 @@ extern struct BitMap *friendbm;
 struct NewMenu mymenu[]=
 {
 	{NM_TITLE, "Project", 0, 0, 0, 0},
-	{NM_ITEM, "New Icon", 0, 0, 0, 0},
+	{NM_ITEM, "New Icon", "N", 0, 0, 0},
 	{NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-	{NM_ITEM, "Load Icon...", 0, 0, 0, 0},
+	{NM_ITEM, "Load Icon...", "O", 0, 0, 0},
 	{NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-	{NM_ITEM, "Save Icon", 0, 0, 0, 0},
-	{NM_ITEM, "Save Icon As...", 0, 0, 0, 0},
+	{NM_ITEM, "Save Icon", "S", 0, 0, 0},
+	{NM_ITEM, "Save Icon As...", "A", 0, 0, 0},
 	{NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-	{NM_ITEM, "Quit", 0, 0, 0, 0},
+	{NM_ITEM, "Quit", "Q", 0, 0, 0},
 	{NM_TITLE, "Icon type", 0, 0, 0, 0},
 	{NM_ITEM, "Disk", 0, CHECKIT, 30, 0},		// 1
 	{NM_ITEM, "Drawer", 0, CHECKIT, 29, 0},	// 2
 	{NM_ITEM, "Tool", 0, CHECKIT, 27, 0},		// 4
 	{NM_ITEM, "Project", 0, CHECKIT | CHECKED, 23, 0},	// 8
 	{NM_ITEM, "Garbage", 0, CHECKIT, 15, 0},	// 16
+	{NM_TITLE, "Sketchboard", 0, 0, 0, 0},
+	{NM_ITEM, "Auto Top Left", 0, 0, 0, 0},
+	{NM_ITEM, "Bigger sketchboard", 0, 0, 0, 0},
+	{NM_ITEM, "Smaller sketchboard", 0, 0, 0, 0},
+	{NM_ITEM, "Minimize sketchboard", 0, 0, 0, 0},
+	{NM_TITLE, "Images", 0, 0, 0, 0},
+	{NM_ITEM, "Copy Image", 0, 0, 0, 0},
+	{NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
+	{NM_ITEM, "Load Image", 0, 0, 0, 0},
 	{NM_END}
 };
 
 char *states[]={"Normal state", "Selected state", NULL};
 char *modes[]={"Normal view", "Alpha view", NULL};
+
+CONST_STRPTR zoominkey="z", zoomoutkey="x", freehandkey="f", linekey="h", pipettekey="g",
+undokey="u", redokey="r", palettekey="p", brushsizekey="b", statekey="s", modekey="a";
 
 ULONG levelfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
 {
@@ -128,8 +146,10 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
 	struct IBox *box;
 	struct Project *proj;
 	int16 x, y;
-	
+	struct gpRender gpr;
+		
 	if ((ie = (struct IconEditor *)hook->h_Data) != NULL) {
+		gpr.gpr_RPort = ie->gui->win->RPort;
 		switch (msg->Class)
 		{
 			case IDCMP_NEWSIZE:
@@ -166,7 +186,7 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
 								x = (ie->mx / ie->scale) + ie->xoffset;
 								y = (ie->my / ie->scale) + ie->yoffset;	
 								if ((tag = IUtility->FindTagItem(GA_Selected, tags)) != NULL) {
-									PaintFunc(ie, x, y, (BOOL)tag->ti_Data, box);
+									PaintFunc(ie, x, y, (BOOL)tag->ti_Data, box);									
 								}
 							}
 						}
@@ -217,21 +237,26 @@ ULONG renderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
 			bm = IGraphics->AllocBitMap(width * ie->scale, height * ie->scale, 32, BMF_CLEAR, proj->bm[0]);
 			ie->xoffset = xoffset;
 			ie->yoffset = yoffset;
-			bsa.bsa_SrcX = 0; // ie->xoffset = xoffset;
-			bsa.bsa_SrcY = 0; // ie->yoffset = yoffset;
-			bsa.bsa_SrcWidth = width;
-			bsa.bsa_SrcHeight = height;
-			bsa.bsa_DestX = 0;
-			bsa.bsa_DestY = 0;
-			bsa.bsa_XSrcFactor = 1;
-			bsa.bsa_XDestFactor = ie->scale;
-			bsa.bsa_YSrcFactor = 1;
-			bsa.bsa_YDestFactor = ie->scale;
-			bsa.bsa_SrcBitMap = tempbm;
-			bsa.bsa_DestBitMap = bm;
-			bsa.bsa_Flags = 0;			
-			IGraphics->BitMapScale(&bsa);
-			IGraphics->BltBitMapRastPort(bm, 0, 0, gpr->gpr_RPort, box->Left, box->Top, width * ie->scale, height * ie->scale, 0xC0);
+			if (ie->scale != 1) {
+				bsa.bsa_SrcX = 0; // ie->xoffset = xoffset;
+				bsa.bsa_SrcY = 0; // ie->yoffset = yoffset;
+				bsa.bsa_SrcWidth = width;
+				bsa.bsa_SrcHeight = height;
+				bsa.bsa_DestX = 0;
+				bsa.bsa_DestY = 0;
+				bsa.bsa_XSrcFactor = 1;
+				bsa.bsa_XDestFactor = ie->scale;
+				bsa.bsa_YSrcFactor = 1;
+				bsa.bsa_YDestFactor = ie->scale;
+				bsa.bsa_SrcBitMap = tempbm;
+				bsa.bsa_DestBitMap = bm;
+				bsa.bsa_Flags = 0;
+				IGraphics->BitMapScale(&bsa);		
+				IGraphics->BltBitMapRastPort(bm, 0, 0, gpr->gpr_RPort, box->Left, box->Top, width * ie->scale, height * ie->scale, 0xC0);
+			}
+			else {
+				IGraphics->BltBitMapRastPort(tempbm, 0, 0, gpr->gpr_RPort, box->Left, box->Top, width, height, 0xC0);
+			}
 			/*
 			IGraphics->BltBitMapTags(
 				BLITA_SrcX, 0, 
@@ -244,7 +269,7 @@ ULONG renderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
 				BLITA_Dest, gpr->gpr_RPort,
 				BLITA_SrcType, BLITT_BITMAP,
 				BLITA_DestType, BLITT_RASTPORT,
-				BLITA_UseSrcAlpha, TRUE,
+				//BLITA_UseSrcAlpha, TRUE,
 			TAG_DONE);
 			*/
 			IGraphics->FreeBitMap(bm);
@@ -266,53 +291,93 @@ int OpenGUI(struct IconEditor *ie)
 		ie->red = triplet[0] >> 24;
 		ie->green = triplet[1] >> 24;
 		ie->blue = triplet[2] >> 24;
-		renderhook.h_Data 		= ie;
+		renderhook.h_Data 		= ie;		
 		idcmphook.h_Data		= ie;
 		sliderdisphook.h_Data 	= ie;
 		if ((gui->win_obj = WindowObject,
 			WINDOW_Position,	WPOS_CENTERSCREEN,
-			WA_Width,			640,
+			WA_Width,			800,
 			WA_Height,			480,
 			WA_DragBar,			TRUE,
 			WA_CloseGadget,		TRUE,
 			WA_DepthGadget,		TRUE,
-			WA_SizeGadget,		TRUE,
-			WA_IDCMP,			IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MENUPICK | IDCMP_NEWSIZE,
+			//WA_SizeGadget,		TRUE,
+			WA_ReportMouse,		TRUE,
+			WA_IDCMP,			IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MENUPICK |
+				IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE,
 			WA_Title,			"Icon Editor",
 			WA_Activate,		TRUE,
 			WINDOW_NewMenu,		&mymenu,
 			WINDOW_IDCMPHook,	&idcmphook,
-			WINDOW_IDCMPHookBits,	IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE,
-			WINDOW_Layout, HGroupObject,
-				//LAYOUT_DeferLayout, TRUE,
+			WINDOW_IDCMPHookBits,	IDCMP_IDCMPUPDATE,
+			WINDOW_AppPort, 	ie->appport,
+			WINDOW_Layout, gui->gad[ GAD_LAYOUT ] = (struct Gadget *)HGroupObject,
 				StartMember, VGroupObject,					
 					LAYOUT_FixedHoriz, FALSE,
 					LAYOUT_FixedVert, FALSE,
 					LAYOUT_BevelStyle, BVS_GROUP,
-					LAYOUT_Label, "Toolbar",
-					StartMember, ButtonObject,
-						GA_ID, ID_ZOOM_IN,
-						GA_Text, "Zoom in",
-						GA_RelVerify, TRUE,
-					EndMember,
-					StartMember, ButtonObject,
-						GA_ID, ID_ZOOM_OUT,
-						GA_Text, "Zoom out",
-						GA_RelVerify, TRUE,
-					EndMember,
-					StartMember, gui->gad[ ID_FREEHAND ] = (struct Gadget *)ButtonObject,
-						GA_ID, ID_FREEHAND,
-						GA_Text, "Freehand",
-						GA_RelVerify, TRUE,
-						BUTTON_PushButton, TRUE,
-						GA_Selected, TRUE,
-					EndMember,
-					StartMember, gui->gad[ ID_PIPPETE ] = (struct Gadget *)ButtonObject,
-						GA_ID, ID_PIPPETE,
-						GA_Text, "Pippete",
-						GA_RelVerify, TRUE,
-						BUTTON_PushButton, TRUE,						
-					EndMember,
+					LAYOUT_Label, "Toolbar",					
+					StartMember, HGroupObject,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, ButtonObject,
+							GA_ID, ID_ZOOM_IN,
+							//GA_Text, "Zoom in",
+							GA_ActivateKey, zoominkey,
+							GA_Image, gui->img[IMG_ZOOMIN] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:zoom_in",
+								BITMAP_SelectSourceFile, "TBImages:zoom_in_s",
+								BITMAP_Masking, TRUE,								
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,
+						StartMember, ButtonObject,
+							GA_ID, ID_ZOOM_OUT,
+							//GA_Text, "Zoom out",
+							GA_ActivateKey, zoomoutkey,
+							GA_Image, gui->img[IMG_ZOOMOUT] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:zoom_out",
+								BITMAP_SelectSourceFile, "TBImages:zoom_out_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,
+					EndHGroup,
+					StartMember, HGroupObject,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, gui->gad[ ID_FREEHAND ] = (struct Gadget *)ButtonObject,
+							GA_ID, ID_FREEHAND,
+							//GA_Text, "Freehand",
+							GA_ActivateKey, freehandkey,
+							GA_Image, gui->img[IMG_FREEHAND] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:freehandpoints",
+								BITMAP_SelectSourceFile, "TBImages:freehandpoints_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+							BUTTON_PushButton, TRUE,
+							GA_Selected, TRUE,
+						EndMember,
+					EndHGroup,
+					StartMember, HGroupObject,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, gui->gad[ ID_PIPETTE ] = (struct Gadget *)ButtonObject,
+							GA_ID, ID_PIPETTE,
+							//GA_Text, "Pipette",
+							GA_ActivateKey, pipettekey,
+							GA_Image, gui->img[IMG_PIPETTE] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:pipette",
+								BITMAP_SelectSourceFile, "TBImages:pipette_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+							BUTTON_PushButton, TRUE,						
+						EndMember,
+					EndHGroup,
+					/*
 					StartMember, gui->gad[ ID_INCREASE_TRANSPARENCY ] = (struct Gadget *)ButtonObject,
 						GA_ID, ID_INCREASE_TRANSPARENCY,
 						GA_Text, "Transparency +",
@@ -325,42 +390,79 @@ int OpenGUI(struct IconEditor *ie)
 						GA_RelVerify, TRUE,
 						BUTTON_PushButton, TRUE,
 					EndMember,
-					/*
-					StartMember, gui->gad[ ID_LINE ] = (struct Gadget *)ButtonObject,
-						GA_ID, ID_LINE,
-						GA_Text, "Line",
-						GA_RelVerify, TRUE,
-						BUTTON_PushButton, TRUE,
-					EndMember,
 					*/
+					StartMember, HGroupObject,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, gui->gad[ ID_LINE ] = (struct Gadget *)ButtonObject,
+							GA_ID, ID_LINE,
+							//GA_Text, "Line",
+							GA_ActivateKey, linekey,
+							GA_Image, gui->img[IMG_LINE] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:line",
+								BITMAP_SelectSourceFile, "TBImages:line_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+							BUTTON_PushButton, TRUE,
+						EndMember,
+					EndHGroup,
 					StartMember, SliderObject,
 						GA_ID, ID_BRUSHSIZE,
+						GA_ActivateKey, brushsizekey,
 						SLIDER_Orientation, SORIENT_HORIZ,					
 						SLIDER_Max, 3,
 						SLIDER_Min, 1,
 						SLIDER_Level, 2,
 						SLIDER_LevelFormat, "%1ld",
-						SLIDER_LevelHook, &levelhook,
+						SLIDER_LevelHook, &levelhook,						
 						GA_RelVerify, TRUE,
+						SLIDER_Ticks, 3,
 					EndMember,
 					Label("Brush"),
-					StartMember, ButtonObject,
-						GA_ID,	ID_UNDO,
-						GA_Text,	"Undo",
-						GA_RelVerify,	TRUE,
-					EndMember,
-					StartMember, ButtonObject,
-						GA_ID,	ID_REDO,
-						GA_Text,	"Redo",
-						GA_RelVerify,	TRUE,
-					EndMember,
-					StartMember, ButtonObject,
-						GA_ID, ID_CLEAR,
-						GA_Text, "Clear",
-						GA_RelVerify, TRUE,
-					EndMember,
+					StartMember, HGroupObject,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, ButtonObject,
+							GA_ID,	ID_UNDO,
+							GA_ActivateKey, undokey,
+							//GA_Text,	"Undo",
+							GA_Image, gui->img[IMG_UNDO] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:undo",
+								BITMAP_SelectSourceFile, "TBImages:undo_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify,	TRUE,
+						EndMember,					
+						StartMember, ButtonObject,
+							GA_ID,	ID_REDO,
+							//GA_Text,	"Redo",
+							GA_ActivateKey, redokey,
+							GA_Image, gui->img[IMG_REDO] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:redo",
+								BITMAP_SelectSourceFile, "TBImages:redo_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify,	TRUE,
+						EndMember,
+					EndHGroup,
+					StartHGroup,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, ButtonObject,
+							GA_ID, ID_CLEAR,
+							//GA_Text, "Clear",
+							GA_Image, gui->img[IMG_CLEAR] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:delete",
+								BITMAP_SelectSourceFile, "TBImages:delete_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,
+					EndHGroup,				
 				EndVGroup,
-				StartMember, gui->gad[ GAD_LAYOUT] = (struct Gadget *)VGroupObject,
+				StartMember, VGroupObject,
 					LAYOUT_BevelStyle, BVS_GROUP,
 					LAYOUT_Label, "Icon",	
 					StartMember, HGroupObject,								
@@ -378,17 +480,83 @@ int OpenGUI(struct IconEditor *ie)
 					StartMember, gui->gad[ GAD_HSCROLL ] = (struct Gadget *)ScrollerObject,
 						GA_ID,	GAD_HSCROLL,
 						SCROLLER_Orientation, SORIENT_HORIZ,
+					EndMember,			
+				EndVGroup,
+				StartMember, VGroupObject,
+					LAYOUT_FixedVert, FALSE,
+					LAYOUT_FixedHoriz, FALSE,
+					LAYOUT_BevelStyle, BVS_GROUP,
+					LAYOUT_Label, "Control",
+					StartMember, (struct Gadget *)RadioButtonObject,
+						GA_ID,	ID_STATES,
+						GA_Text, states,
+						GA_RelVerify, TRUE,
+						GA_ActivateKey, statekey,
 					EndMember,
+					StartMember, (struct Gadget *)RadioButtonObject,
+						GA_ID,	ID_MODES,
+						GA_Text, modes,
+						GA_RelVerify, TRUE,
+						GA_ActivateKey, modekey,
+					EndMember,
+					StartMember, HGroupObject,
+						LAYOUT_FixedHoriz, FALSE,
+						StartMember, ButtonObject,
+							GA_ID, ID_MOVEUP,
+							//GA_Text, "Move up",
+							GA_Image, gui->img[IMG_MOVEUP] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:arrowup",
+								BITMAP_SelectSourceFile, "TBImages:arrowup_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,						
+						StartMember, ButtonObject,
+							GA_ID, ID_MOVELEFT,
+							//GA_Text, "Move left",
+							GA_Image, gui->img[IMG_MOVELEFT] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:arrowleft",
+								BITMAP_SelectSourceFile, "TBImages:arrowleft_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,
+						StartMember, ButtonObject,
+							GA_ID, ID_MOVERIGHT,
+							//GA_Text, "Move right",
+							GA_Image, gui->img[IMG_MOVERIGHT] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:arrowright",
+								BITMAP_SelectSourceFile, "TBImages:arrowright_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,					
+						StartMember, ButtonObject,
+							GA_ID, ID_MOVEDOWN,
+							//GA_Text, "Move down",
+								GA_Image, gui->img[IMG_MOVEDOWN] = (struct Image *)BitMapObject,
+								BITMAP_Screen, ie->pubs,
+								BITMAP_SourceFile, "TBImages:arrowdown",
+								BITMAP_SelectSourceFile, "TBImages:arrowdown_s",
+								BITMAP_Masking, TRUE,
+							EndObject,
+							GA_RelVerify, TRUE,
+						EndMember,
+					EndHGroup,
 					StartMember, gui->gad[ GAD_PALETTE ] = (struct Gadget *)PaletteObject,
 						GA_ID,	GAD_PALETTE,
+						GA_ActivateKey, palettekey,
 						PALETTE_ColorTable, ie->pens,
 						PALETTE_NumColors, COLORS,
 						GA_RelVerify, TRUE,
 					EndMember,
-					CHILD_MinWidth, 256,
-					CHILD_MaxWidth, 512,
-					CHILD_MinHeight, 64,
-					CHILD_MaxHeight, 64,
+					CHILD_MinWidth, 128,
+					CHILD_MaxWidth, 128,
+					CHILD_MinHeight, 128,
+					CHILD_MaxHeight, 128,
 					StartMember, gui->gad[ GAD_RED ] = (struct Gadget *)SliderObject,
 						GA_ID, GAD_RED,
 						SLIDER_Level, triplet[0] >> 24,
@@ -397,6 +565,8 @@ int OpenGUI(struct IconEditor *ie)
 						SLIDER_LevelFormat, "%3ld",
 						SLIDER_LevelHook, &levelhook,
 						SLIDER_DispHook, &sliderdisphook,
+						SLIDER_Ticks, 16,
+						SLIDER_TickSize, 2,
 					EndMember,
 					Label("Red"),
 					CHILD_WeightedHeight, 0,
@@ -409,6 +579,8 @@ int OpenGUI(struct IconEditor *ie)
 						SLIDER_LevelFormat, "%3ld",
 						SLIDER_LevelHook, &levelhook,
 						SLIDER_DispHook, &sliderdisphook,
+						SLIDER_Ticks, 16,
+						SLIDER_TickSize, 2,
 					EndMember,
 					Label("Green"),
 					CHILD_WeightedHeight, 0,
@@ -421,6 +593,8 @@ int OpenGUI(struct IconEditor *ie)
 						SLIDER_LevelFormat, "%3ld",
 						SLIDER_LevelHook, &levelhook,
 						SLIDER_DispHook, &sliderdisphook,
+						SLIDER_Ticks, 16,
+						SLIDER_TickSize, 2,
 					EndMember,
 					Label("Blue"),
 					CHILD_WeightedHeight, 0,
@@ -433,39 +607,23 @@ int OpenGUI(struct IconEditor *ie)
 						SLIDER_LevelFormat, "%3ld",
 						SLIDER_LevelHook, &levelhook,
 						GA_RelVerify, TRUE,
+						SLIDER_Ticks, 16,
+						SLIDER_TickSize, 2,
 					EndMember,
-					Label("Alpha"),
-					CHILD_WeightedHeight, 0,
-					CHILD_MaxWidth, 128,
+					Label("Alpha"),				
 				EndVGroup,
-				StartMember, VGroupObject,
-					LAYOUT_FixedVert, FALSE,
-					LAYOUT_FixedHoriz, FALSE,
-					LAYOUT_BevelStyle, BVS_GROUP,
-					LAYOUT_Label, "Control",	
-					StartMember, (struct Gadget *)RadioButtonObject,
-						GA_ID,	ID_STATES,
-						GA_Text, states,
-						GA_RelVerify, TRUE,
-					EndMember,
-					StartMember, (struct Gadget *)RadioButtonObject,
-						GA_ID,	ID_MODES,
-						GA_Text, modes,
-						GA_RelVerify, TRUE,
-					EndMember,
-				EndVGroup,						
 			EndHGroup,
 		EndObject) != NULL)
 		{	
 			if ((gui->win = RA_OpenWindow(gui->win_obj)) != NULL)
-			{
-				IIntuition->SetGadgetAttrs(gui->gad[GAD_HSCROLL], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				IIntuition->SetGadgetAttrs(gui->gad[GAD_VSCROLL], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				IIntuition->SetGadgetAttrs(gui->gad[GAD_SPACE], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				IIntuition->SetGadgetAttrs(gui->gad[GAD_RED], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				IIntuition->SetGadgetAttrs(gui->gad[GAD_GREEN], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				IIntuition->SetGadgetAttrs(gui->gad[GAD_BLUE], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP);
-				//IIntuition->DoGadgetMethod(gui->gad[GAD_SPACE], gui->win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+			{								
+				IIntuition->SetGadgetAttrs(gui->gad[GAD_HSCROLL], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+				IIntuition->SetGadgetAttrs(gui->gad[GAD_VSCROLL], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+				IIntuition->SetGadgetAttrs(gui->gad[GAD_SPACE], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+				IIntuition->SetGadgetAttrs(gui->gad[GAD_RED], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+				IIntuition->SetGadgetAttrs(gui->gad[GAD_GREEN], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+				IIntuition->SetGadgetAttrs(gui->gad[GAD_BLUE], gui->win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+				gui->appwin = IWorkbench->AddAppWindow(0, 0, gui->win, ie->appport);
 				return 0;
 			}
 			else
@@ -494,23 +652,57 @@ void HandleGUI(struct IconEditor *ie)
 	struct BitMap *bm;
 	struct Project *save, *newproj;
 	struct IconEditor *saveie;
-	char *name;
+	char *name=malloc(1024), *picname, *iconname=malloc(1024);
 	int i, res;
 	struct IBox *box;
+	struct gpRender gpr;
+	struct AppMessage *appmsg;
 	
-	name = strdup("RAM:Unnamed");
+	strcpy(name, "RAM:Unnamed");
+	gpr.gpr_RPort  = ie->gui->win->RPort;
 	IIntuition->GetAttr(WINDOW_SigMask, ie->gui->win_obj, &sigmask);
-	sigmask |= 1L << ie->port->mp_SigBit;
+	sigmask |= (1L << ie->port->mp_SigBit) | (1L << ie->appport->mp_SigBit);
 	do
 	{
-		signal = IExec->Wait(sigmask);	
+		signal = IExec->Wait(sigmask);			
 		if (signal & (1L << ie->port->mp_SigBit)) {
 			while (msg = IExec->GetMsg(ie->port)) {
 				IExec->FreeMem(msg, sizeof(struct Message));
 			}
 			IIntuition->DoGadgetMethod(ie->gui->gad[GAD_SPACE], ie->gui->win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+			//renderfunc(&renderhook, ie->gui->gad[GAD_SPACE], &gpr);
 			IIntuition->RefreshGList(ie->gui->gad[GAD_PALETTE], ie->gui->win, NULL, 1);
+			IGraphics->SetRGB32(&ie->pubs->ViewPort, ie->activepen, ie->red << 24, ie->green << 24, ie->blue << 24);
+			IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_RED], ie->gui->win, NULL, SLIDER_Level, ie->red, TAG_DONE);
+			IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_GREEN], ie->gui->win, NULL, SLIDER_Level, ie->green, TAG_DONE);
+			IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_BLUE], ie->gui->win, NULL, SLIDER_Level, ie->blue, TAG_DONE);
 		}
+		if (signal & (1L << ie->appport->mp_SigBit)) {
+			while (appmsg = (struct AppMessage *)IExec->GetMsg(ie->appport)) {
+				IDOS->NameFromLock(appmsg->am_ArgList[0].wa_Lock, iconname, 1024);
+				IDOS->AddPart(iconname, appmsg->am_ArgList[0].wa_Name, 1024);
+				if (strlen(iconname) > 0)
+					if (iconname[strlen(iconname) - 1] == '/')
+						iconname[strlen(iconname) - 1] = '\0';
+				IExec->ReplyMsg((struct Message *)appmsg);				
+				if ((newproj = SetDefProject(iconname, 0)) != NULL)
+				{								
+					save = ie->proj;
+					ie->proj = NULL;
+					FreeProject(save);								
+					IGraphics->InitRastPort(&ie->rp);
+					ie->rp.BitMap = newproj->bm[ie->state];
+					ie->proj = newproj;
+					FlushBuffer(ie);
+					CopyBuffer(ie);
+					IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+					IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+					IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
+					ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+					strcpy(name, iconname);
+				}		
+			}
+		}			
 		while ((result = RA_HandleInput(ie->gui->win_obj, &code)) != WMHI_LASTMSG)
 		{
 			switch (result & WMHI_CLASSMASK)
@@ -530,6 +722,9 @@ void HandleGUI(struct IconEditor *ie)
 						ie->proj = save;
 						FlushBuffer(ie);
 						CopyBuffer(ie);
+						IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
 						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);						
 					}
 					else if (menunum == 0 && itemnum == 2)
@@ -545,6 +740,9 @@ void HandleGUI(struct IconEditor *ie)
 								ie->proj = newproj;
 								FlushBuffer(ie);
 								CopyBuffer(ie);
+								IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
 								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							}
 						}
@@ -567,6 +765,74 @@ void HandleGUI(struct IconEditor *ie)
 					else if (menunum == 1)
 					{
 						ie->type = types[itemnum];
+					}	
+					else if (menunum == 2 && itemnum == 0) /* Auto top-left */
+					{
+						MoveTopLeft(ie);
+						FlushBuffer(ie);
+						CopyBuffer(ie);
+						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+					}
+					else if (menunum == 2 && itemnum == 1) /* Bigger sketchboard */
+					{
+						if (ie->proj->width <= (256 - 16))
+							ie->proj->width += 16;
+						else
+							ie->proj->width = 256;
+						if (ie->proj->height <= (256 - 16))
+							ie->proj->height += 16;
+						else
+							ie->proj->height = 256;
+						IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
+						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+					}
+					else if (menunum == 2 && itemnum == 2) /* Smaller sketchboard */
+					{
+						if (ie->proj->width >= 48)
+							ie->proj->width -= 16;
+						else
+							ie->proj->width = 32;
+						if (ie->proj->height >= 48)
+							ie->proj->height -= 16;
+						else
+							ie->proj->height = 32;
+						IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
+						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+					}
+					else if (menunum == 2 && itemnum == 3) /* Minimize sketchboard */
+					{
+						MinimizeSketchboard(ie);
+						IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+						IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
+						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+					}
+					else if (menunum == 3 && itemnum == 0) /* Copy image */
+					{
+						IGraphics->BltBitMap(ie->proj->bm[0], 0, 0, ie->proj->bm[1], 0, 0, 256, 256, 0xC0, 0xFF, NULL);
+						IExec->CopyMem(ie->proj->alphamask[0], ie->proj->alphamask[1], 256 * 256);
+						if (ie->state == 1) {
+							FlushBuffer(ie);
+							CopyBuffer(ie);
+						}						
+						ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+					}
+					else if (menunum == 3 && itemnum == 2) /* Load image */
+					{
+						if ((picname = RequestPicFile(ie->gui->win, FALSE, drawer)) != NULL) {
+							if (LoadImage(ie->proj, picname, ie->state, ie->pubs) == 0) {
+								FlushBuffer(ie);
+								CopyBuffer(ie);
+								IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
+								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
+								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							}
+						}
 					}					
 					break;
 				case WMHI_CLOSEWINDOW:
@@ -580,7 +846,7 @@ void HandleGUI(struct IconEditor *ie)
 							break;
 						case GAD_ALPHA:
 							ie->alpha = code;
-							break;
+							break;													
 						case GAD_RED:						
 							IGraphics->GetRGB32(ie->pubs->ViewPort.ColorMap, ie->activepen, 1, triplet);					
 							ie->red = code;
@@ -612,8 +878,8 @@ void HandleGUI(struct IconEditor *ie)
 							IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_GREEN], ie->gui->win, NULL, SLIDER_Level, triplet[1] >> 24, TAG_DONE);
 							IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_BLUE], ie->gui->win, NULL, SLIDER_Level, triplet[2] >> 24, TAG_DONE);
 							break;
-						case ID_ZOOM_IN:
-							if (ie->scale < 16) {
+						case ID_ZOOM_IN:							
+							if (ie->scale < 16) {								
 								ie->scale *= 2;	
 								IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
 								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
@@ -622,13 +888,13 @@ void HandleGUI(struct IconEditor *ie)
 							}
 							break;
 						case ID_ZOOM_OUT:
-							if (ie->scale > 4) {
+							if (ie->scale > 4) {								
 								ie->scale /= 2;	
 								IIntuition->GetAttr(SPACE_AreaBox, (Object *)ie->gui->gad[GAD_SPACE], (uint32 *)&box);
 								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_HSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->xoffset, SCROLLER_Visible, box->Width / ie->scale, SCROLLER_Total, max(ie->proj->width, box->Width / ie->scale), TAG_DONE);
 								IIntuition->SetGadgetAttrs(ie->gui->gad[GAD_VSCROLL], ie->gui->win, NULL, SCROLLER_Top, ie->yoffset, SCROLLER_Visible, box->Height / ie->scale, SCROLLER_Total, max(ie->proj->height, box->Height / ie->scale), TAG_DONE);			
 								ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
-							}					
+							}							
 							break;
 						case ID_STATES:
 							ie->rp.BitMap = ie->proj->bm[code];
@@ -648,13 +914,13 @@ void HandleGUI(struct IconEditor *ie)
 							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							break;							
 						case ID_FREEHAND:				
-						case ID_PIPPETE:			
+						case ID_PIPETTE:			
 						case ID_INCREASE_TRANSPARENCY:
 						case ID_DECREASE_TRANSPARENCY:
 						case ID_LINE:
-							IIntuition->SetGadgetAttrs(ie->gui->gad[ie->mode], ie->gui->win, NULL, GA_Selected, FALSE);
+							IIntuition->SetGadgetAttrs(ie->gui->gad[ie->mode], ie->gui->win, NULL, GA_Selected, FALSE, TAG_DONE);
 							ie->mode = result & WMHI_GADGETMASK;
-							IIntuition->SetGadgetAttrs(ie->gui->gad[ie->mode], ie->gui->win, NULL, GA_Selected, TRUE);
+							IIntuition->SetGadgetAttrs(ie->gui->gad[ie->mode], ie->gui->win, NULL, GA_Selected, TRUE, TAG_DONE);
 							break;
 						case ID_CLEAR:
 							IP96->p96RectFill(&ie->rp, 0, 0, 255, 255, 0x00000000);
@@ -685,6 +951,30 @@ void HandleGUI(struct IconEditor *ie)
 							sliderdisphook.h_Data 	= ie;
 							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
 							break;
+						case ID_MOVELEFT:
+							MoveLeft(ie);
+							FlushBuffer(ie);
+							CopyBuffer(ie);
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							break;
+						case ID_MOVERIGHT:
+							MoveRight(ie);
+							FlushBuffer(ie);
+							CopyBuffer(ie);
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							break;
+						case ID_MOVEUP:	
+							MoveUp(ie);
+							FlushBuffer(ie);
+							CopyBuffer(ie);
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							break;
+						case ID_MOVEDOWN:
+							MoveDown(ie);
+							FlushBuffer(ie);
+							CopyBuffer(ie);
+							ILayout->RethinkLayout(ie->gui->gad[GAD_LAYOUT], ie->gui->win, NULL, 1);
+							break;						
 					}
 					break;
 			}
@@ -696,13 +986,18 @@ void HandleGUI(struct IconEditor *ie)
 int CloseGUI(struct GUI *gui)
 {
 	int error=0;
+	int i;	
 	
 	if (gui != NULL) {
-		if (gui->win_obj != NULL) {
+		if (gui->win_obj != NULL) {		
+			IWorkbench->RemoveAppWindow(gui->appwin);
 			IIntuition->DisposeObject(gui->win_obj);		
 		}
 		else
 			error = NULL_POINTER;
+		for (i = 0; i < MAX_IMGS; i++)
+			if (gui->img[i] != NULL)
+				IIntuition->DisposeObject((Object *)gui->img[i]);
 		IExec->FreeMem(gui, sizeof(struct GUI));
 	}
 	else
