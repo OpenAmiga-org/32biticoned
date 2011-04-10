@@ -1,0 +1,189 @@
+
+#ifndef GUI_H
+#define GUI_H
+
+#include <intuition/intuition.h>
+#include <intuition/classes.h>
+
+#include "config.h"
+#include "project.h"
+
+#define SUCCESS 0
+#define FAILURE -1
+#define CLOSE_APP -1
+#define MYMSG_REDRAW 1
+#define MYMSG_REDRAW_PREVIEW 2
+#define COLORS 32
+
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_NUMGADS};
+
+#define MENU_PROJECT 0
+#define MENU_ICONTYPE 1
+#define MENU_SKETCHBOARD 2
+#define MENU_IMAGES 3
+#define ITEM_NEW 0
+#define ITEM_OPEN 2
+#define ITEM_SAVE 4
+#define ITEM_SAVEAS 5
+#define ITEM_QUIT 7
+#define ITEM_SET_SKETCHBOARD 0
+#define ITEM_COPY_IMAGE 0
+#define ITEM_LOAD_IMAGE 2
+
+enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_CLEAR, OP_CHECKPOINT, OP_NOOP};
+
+struct MyMessage
+{
+    struct Message msg;
+    int type;
+};
+
+struct Operation
+{
+    struct Node node;
+    int mode;
+    int32 startx, starty, endx, endy;
+    uint32 color;
+    int alphamode;
+};
+
+class CGUI
+{
+        friend class CConfig;
+private:
+        CConfig         *m_cfg;
+        CProject        *m_proj;
+        struct Screen *m_s;
+        Object *m_editwin;
+        struct MsgPort *m_port;
+        struct Gadget *m_spacegad, *m_previewgad, *m_horizprop, *m_vertprop;
+        Object *m_previewwin;
+        Object *m_toolbarwin;
+        Object *m_toolboxwin;
+        Object *m_palettewin;
+        struct Gadget *m_gad[GADID_NUMGADS];
+        uint32  m_sigmask;
+        int     m_state;
+        int     m_scale;
+        int     m_mode;
+        int     m_alphamode;
+        int     m_grid;
+        int     m_type;
+        uint32  m_xoffset;
+        uint32  m_yoffset;
+        int32   m_startx, m_starty, m_endx, m_endy;
+        struct BitMap *m_tempbm, *m_undobm[2], *m_alphatempbm;
+        BOOL    m_begin;
+        uint32  m_color;
+        int     m_activepen;
+        int     m_red, m_green, m_blue, m_alpha;
+        struct ColorMap *m_cm;
+        int16  m_pens[256];
+        int16  m_gradpens[4];
+        struct List m_undobuffer[2];
+        struct Operation *m_currentop[2];
+        Object *SetupEditWin(CConfig *cfg, CProject *proj);
+        Object *SetupPreviewWin(CConfig *cfg, CProject *proj);
+        Object *SetupToolbarWin(CConfig *cfg);
+        Object *SetupToolboxWin(CConfig *cfg);
+        Object *SetupPaletteWin(CConfig *cfg);
+        void    NewIcon();
+        void    LoadIcon();
+        void    LoadImage();
+        void    SaveIcon();
+        void    SetSketchboard();
+        void    StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color);
+        void    StoreCheckpoint();
+        void    FlushTop();
+        void    FlushBuffer(int state);
+        void    Undo();
+        void    Redo();
+        void    CopyBuffer(int state);
+        void    ClearIcon(int state);
+public:
+        CGUI()
+        {
+                m_s = NULL;
+                m_editwin = NULL;
+                m_sigmask = 0;
+                m_state = 0;
+                m_scale = 8;
+                m_mode  = GADID_FREEHAND;
+                m_alphamode = 0;
+                m_horizprop = m_vertprop = NULL;
+                m_grid = 0;
+                m_type = WBPROJECT;
+                m_xoffset = m_yoffset = 0;
+                m_startx = m_starty = m_endx = m_endy = 0;
+                m_begin = FALSE;
+                m_red = m_green = m_blue = 0;
+                m_alpha = 255;
+                m_color = 0xFF00007F;
+                m_activepen = 0;
+                m_currentop[0] = m_currentop[1] = NULL;
+        }
+        int Setup(CConfig *cfg, CProject *proj);
+        int Handle();
+        void Shutdown();
+        CProject *GetProject()
+        {
+            return m_proj;
+        }
+        int GetState()
+        {
+            return m_state;
+        }
+        int GetScale()
+        {
+            return m_scale;
+        }
+        void GetOffsets(uint32 *xoffset, uint32 *yoffset);
+        void SetProps(void);
+        struct MsgPort *GetMsgPort()
+        {
+            return m_port;
+        }
+        int GetGrid()
+        {
+            return m_grid;
+        }
+        int GetAlphaMode()
+        {
+            return m_alphamode;
+        }
+        void Paint(int32 mx, int32 my, int32 selected, struct IBox *box);
+        void RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2);
+        void SetRedComponent(int red)
+        {
+                m_red = red;
+                m_color &= 0xFF00FFFF;
+                m_color |= red << 16;
+        }
+        void SetGreenComponent(int green)
+        {
+                m_green = green;
+                m_color &= 0xFFFF00FF;
+                m_color |= green << 8;
+        }
+        void SetBlueComponent(int blue)
+        {
+                m_blue = blue;
+                m_color &= 0xFFFFFF00;
+                m_color |= blue;
+        }
+        void SetAlphaComponent(int alpha)
+        {
+            m_alpha = alpha;
+            m_color &= 0x00FFFFFF;
+            m_color |= alpha << 24;
+        }
+        void UpdateColor();
+        void UpdateColorWheel();
+        void UpdateColorSliders();
+        void RefreshPalette();
+        void CopyARGBToAlpha();
+        void CopyAlphaToARGB();
+};
+
+#endif
+
