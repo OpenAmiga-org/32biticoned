@@ -2,11 +2,15 @@
 
 iconed: AmigaOS 4 editor for 32-bit (24-bit colour + 8-bit alpha) icons, in
 C (1.0, 1.2) and C++ (final release, 2011) versions. By Robert Szacki.
+iconed is an
+[OpenAmiga.org project](http://openamiga.org/?function=gitproject&name=32biticoned).
 
 There is no readme or release archive; this README describes what the
 repository holds.
 
-## Contents
+Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&file=graphics/iconedit/32biticoned.lha) (the icon editor, version 1.5).
+
+## Layout
 
 | Folder | Version | Notes |
 |---|---|---|
