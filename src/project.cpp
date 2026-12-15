@@ -1,5 +1,6 @@
 
 #include <stdio.h>
+#include <stdlib.h>
 #include "project.h"
 #include <proto/icon.h>
 #include <proto/graphics.h>
@@ -13,6 +14,7 @@
 #include <proto/bitmap.h>
 
 extern struct BitMap *g_friendbm;
+extern uint32 colortable[256];
 
 void CProject :: FreeIcon()
 {
@@ -352,25 +354,26 @@ int CProject :: LoadImage(char *name, int state, struct Screen *pubs)
 {
         struct Image *img;
         struct RastPort rp;
-        struct BitMap *bm;
+        struct BitMap *bm, *alphabm;
         uint32 width, height;
-        int x, y;
-        ULONG alpha, color;
+        struct RenderInfo ri={NULL, 256, 0, RGBFB_ALPHA8};
 
         img = (struct Image *)BitMapObject,
                 BITMAP_SourceFile, name,
                 BITMAP_Screen, pubs,
                 BITMAP_Masking, TRUE,
-                BITMAP_Precision, PRECISION_ICON,
+                BITMAP_Precision, PRECISION_EXACT,
         EndObject;
         if (img != NULL)
         {
                 IGraphics->InitRastPort(&rp);
                 rp.BitMap = m_bm[state];
                 IGraphics->SetRast(&rp, 0);
+                alphabm = NULL;
                 IIntuition->GetAttr(BITMAP_BitMap, (Object *)img, (uint32 *)&bm);
                 IIntuition->GetAttr(BITMAP_Width, (Object *)img, &width);
                 IIntuition->GetAttr(BITMAP_Height, (Object *)img, &height);
+                IIntuition->GetAttr(BITMAP_AlphaBitMap, (Object *)img, (uint32 *)&alphabm);
                 if (width > 256)
                         width =  256;
                 if (height > 256)
@@ -378,15 +381,37 @@ int CProject :: LoadImage(char *name, int state, struct Screen *pubs)
                 m_width = width;
                 m_height = height;
                 IGraphics->BltBitMap(bm, 0, 0, m_bm[state], 0, 0, width, height, 0xC0, 0xFF, NULL);
-                /*
-                else {
-                        rp.BitMap = m_bm[state];
-                        IIntuition->DrawImage(&rp, img, 0, 0);
+                if (alphabm != NULL)
+                {
+                        rp.BitMap = m_alphabm[state];
+                        IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
+                        rp.BitMap = alphabm;
+                        if ((ri.Memory = malloc(256 * 256)) != NULL)
+                        {
+                                IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, width, height);
+                                IGraphics->BltBitMapTags(
+                                        BLITA_SrcX,     0,
+                                        BLITA_SrcY,     0,
+                                        BLITA_DestX,    0,
+                                        BLITA_DestY,    0,
+                                        BLITA_Width,    width,
+                                        BLITA_Height,   height,
+                                        BLITA_Source,   ri.Memory,
+                                        BLITA_Dest,     m_alphabm[state],
+                                        BLITA_SrcType,  BLITT_CHUNKY,
+                                        BLITA_DestType, BLITT_BITMAP,
+                                        BLITA_SrcBytesPerRow, 256,
+                                        BLITA_CLUT,     colortable,
+                                TAG_DONE);
+                                free(ri.Memory);
+                        }
+                }
+                else
+                {
                         rp.BitMap = m_alphabm[state];
                         IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0x00FFFFFF, TAG_DONE);
                         IGraphics->RectFill(&rp, 0, 0, 255, 255);
                 }
-                */
                 IIntuition->DisposeObject((Object *)img);
                 return 0;
         }

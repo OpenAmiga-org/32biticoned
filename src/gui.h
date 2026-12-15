@@ -14,8 +14,9 @@
 #define MYMSG_REDRAW 1
 #define MYMSG_REDRAW_PREVIEW 2
 #define COLORS 32
+#define POLYPOINTS 20
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_NUMGADS};
 
 #define MENU_PROJECT 0
 #define MENU_ICONTYPE 1
@@ -30,7 +31,7 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
 
-enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_CLEAR, OP_CHECKPOINT, OP_NOOP};
+enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP};
 
 struct MyMessage
 {
@@ -43,6 +44,8 @@ struct Operation
     struct Node node;
     int mode;
     int32 startx, starty, endx, endy;
+    int32 polyx[POLYPOINTS], polyy[POLYPOINTS];
+    int polycount;
     uint32 color;
     int alphamode;
 };
@@ -72,6 +75,9 @@ private:
         uint32  m_xoffset;
         uint32  m_yoffset;
         int32   m_startx, m_starty, m_endx, m_endy;
+        int32   m_polyx[POLYPOINTS], m_polyy[POLYPOINTS];
+        int     m_polycount;
+        BOOL    m_polydone, m_polyclick;
         struct BitMap *m_tempbm, *m_undobm[2], *m_alphatempbm;
         BOOL    m_begin;
         uint32  m_color;
@@ -94,6 +100,10 @@ private:
         void    SetSketchboard();
         void    StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color);
         void    StoreCheckpoint();
+        void    StorePolygon();
+        void    StoreTemp();
+        void    RestoreTemp();
+        void    CreateFilledPolygon();
         void    FlushTop();
         void    FlushBuffer(int state);
         void    Undo();
@@ -115,7 +125,10 @@ public:
                 m_type = WBPROJECT;
                 m_xoffset = m_yoffset = 0;
                 m_startx = m_starty = m_endx = m_endy = 0;
+                m_polycount = 0;
                 m_begin = FALSE;
+                m_polydone = FALSE;
+                m_polyclick = FALSE;
                 m_red = m_green = m_blue = 0;
                 m_alpha = 255;
                 m_color = 0xFF00007F;

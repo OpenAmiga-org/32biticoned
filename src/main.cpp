@@ -6,8 +6,36 @@
 #include <proto/exec.h>
 #include <stdio.h>
 #include <workbench/workbench.h>
+#include <graphics/rastport.h>
+#include <graphics/gfx.h>
+#include <proto/graphics.h>
+
+static const char __attribute__((used)) verstag[] = "\0$VER: iconed 1.6 (15.12.2026)";
 
 uint32 colortable[256];
+struct RastPort arearp;
+struct AreaInfo areaInfo;
+UWORD areaBuffer[200];
+PLANEPTR buffer;
+struct TmpRas tmpRas;
+
+void InitAreaRastPort()
+{
+        IGraphics->InitRastPort(&arearp);
+        IGraphics->InitArea(&areaInfo, areaBuffer, 80);
+        buffer = IGraphics->AllocRaster(256, 256);
+        if (buffer != NULL)
+            IGraphics->InitTmpRas(&tmpRas, buffer, RASSIZE(256, 256));
+        arearp.AreaInfo = &areaInfo;
+        if (buffer != NULL)
+            arearp.TmpRas = &tmpRas;
+}
+
+void FreeAreaRastPort()
+{
+        if (buffer != NULL)
+            IGraphics->FreeRaster(buffer, 256, 256);
+}
 
 int main()
 {
@@ -15,6 +43,7 @@ int main()
         CConfig *cfg;
         int i;
 
+        InitAreaRastPort();
         for (i = 0; i < 256; i++)
             colortable[i] = i * 0x00010101;
         IExec->OpenLibrary("gadgets/colorwheel.gadget", 0);
@@ -31,5 +60,6 @@ int main()
         else
            printf("GUI Setup failure.\n");
         delete cfg;
+        FreeAreaRastPort();
         return 0;
 }

@@ -1,22 +1,23 @@
+CXXFLAGS = -O2
 objects = gui.o main.o project.o paint.o file.o config.o
 
 iconed : $(objects)
-	g++ $(objects) -lauto -lraauto -o iconed
+	$(CXX) $(objects) -lauto -lraauto -athread=single -o iconed
 
 gui.o : gui.cpp gui.h config.h project.h
-	g++ gui.cpp -c
+	$(CXX) gui.cpp -c $(CXXFLAGS)
 
 main.o : main.cpp gui.h config.h project.h
-	g++ main.cpp -c
+	$(CXX) main.cpp -c $(CXXFLAGS)
 
 project.o : project.cpp project.h
-	g++ project.cpp -c
+	$(CXX) project.cpp -c $(CXXFLAGS)
 
 paint.o : paint.cpp gui.h project.h
-	g++ paint.cpp -c
+	$(CXX) paint.cpp -c $(CXXFLAGS)
 
 file.o : file.cpp
-	g++ file.cpp -c
+	$(CXX) file.cpp -c $(CXXFLAGS)
 
 config.o : config.cpp gui.h config.h
-	g++ config.cpp -c
+	$(CXX) config.cpp -c $(CXXFLAGS)

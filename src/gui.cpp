@@ -10,17 +10,19 @@
 #include <intuition/icclass.h>
 #include <gadgets/gradientslider.h>
 #include <gadgets/colorwheel.h>
-#include <libraries/picasso96.h>
+#include <libraries/Picasso96.h>
 #include "gui.h"
 #include "config.h"
 #include "project.h"
 #include <stdio.h>
 #include <proto/exec.h>
+#include <proto/dos.h>
+#include <string.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <proto/utility.h>
 #include <proto/colorwheel.h>
-#include <proto/picasso96api.h>
+#include <proto/Picasso96API.h>
 
 #define min(a,b) ((a)<(b)?(a):(b))
 #define max(a,b) ((a)>(b)?(a):(b))
@@ -34,11 +36,39 @@ ULONG levelfunc(struct Hook *hook, APTR slider, struct TagItem *tags);
 char *RequestFile(struct Window *parentwin, BOOL savemode, char *drawer, char *iconname);
 char *RequestPicFile(struct Window *parentwin, BOOL savemode, char *drawer);
 
-struct Hook edithook={{NULL, NULL}, (ULONG(*)())editfunc, NULL, NULL};
-struct Hook previewhook={{NULL, NULL}, (ULONG(*)())previewfunc, NULL, NULL};
-struct Hook idcmphook={{NULL, NULL}, (ULONG(*)())idcmpfunc, NULL, NULL};
-struct Hook sliderdisphook={{NULL, NULL}, (ULONG(*)())sliderdispfunc, NULL, NULL};
-struct Hook levelhook={{NULL, NULL}, (ULONG(*)())levelfunc, NULL, NULL};
+struct Hook edithook={{NULL, NULL}, (HOOKFUNC)editfunc, NULL, NULL};
+struct Hook previewhook={{NULL, NULL}, (HOOKFUNC)previewfunc, NULL, NULL};
+struct Hook idcmphook={{NULL, NULL}, (HOOKFUNC)idcmpfunc, NULL, NULL};
+struct Hook sliderdisphook={{NULL, NULL}, (HOOKFUNC)sliderdispfunc, NULL, NULL};
+struct Hook levelhook={{NULL, NULL}, (HOOKFUNC)levelfunc, NULL, NULL};
+
+/* Toolbar images: TBImages: (AISS) when the image is there, else the
+   images that come with iconed in PROGDIR:Images/. */
+#define TBIMAGES 64
+static char tbimages[TBIMAGES][64];
+static int tbimagecount;
+
+static const char *TBImage(const char *name)
+{
+        char *path;
+        BPTR lock;
+        APTR oldwin;
+
+        path = tbimages[tbimagecount++ % TBIMAGES];
+        strcpy(path, "TBImages:");
+        strcat(path, name);
+        oldwin = IDOS->SetProcWindow((APTR)-1);
+        lock = IDOS->Lock(path, SHARED_LOCK);
+        IDOS->SetProcWindow(oldwin);
+        if (lock != ZERO)
+                IDOS->UnLock(lock);
+        else
+        {
+                strcpy(path, "PROGDIR:Images/");
+                strcat(path, name);
+        }
+        return path;
+}
 
 char defname[]="Unnamed";
 char scrname[]="Icon Editor NG (C)2010-2011 Robert Szacki";
@@ -608,6 +638,7 @@ void CGUI :: LoadImage()
         return;
     if (m_proj->LoadImage(name, m_state, m_s) == 0)
     {
+        CopyAlphaToARGB();
         SetProps();
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
         IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
@@ -831,12 +862,21 @@ int CGUI :: Handle()
             switch (result & WMHI_GADGETMASK)
             {
             case GADID_NEW:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 NewIcon();
                 break;
             case GADID_OPEN:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 LoadIcon();
                 break;
             case GADID_SAVEAS:
+                if (m_mode == GADID_FILLED_POLYGON)
+                {
+                    RestoreTemp();
+                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                }
                 if (m_alphamode == 0)
                     CopyARGBToAlpha();
                 else if (m_alphamode == 1)
@@ -844,6 +884,11 @@ int CGUI :: Handle()
                 SaveIcon();
                 break;
             case GADID_SAVE:
+                if (m_mode == GADID_FILLED_POLYGON)
+                {
+                    RestoreTemp();
+                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                }
                 if (m_alphamode == 0)
                     CopyARGBToAlpha();
                 else if (m_alphamode == 1)
@@ -881,10 +926,14 @@ int CGUI :: Handle()
                 }
                 break;
             case GADID_STATE:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 m_state = code;
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 break;
             case GADID_TRANSPARENCY:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 if (m_alphamode == 0 && code == 1)
                     CopyARGBToAlpha();
                 else if (m_alphamode == 1 && code == 0)
@@ -897,6 +946,8 @@ int CGUI :: Handle()
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 break;
             case GADID_ARROWUP:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveUp(m_state);
@@ -908,6 +959,8 @@ int CGUI :: Handle()
                 IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_ARROWDOWN:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveDown(m_state);
@@ -919,6 +972,8 @@ int CGUI :: Handle()
                 IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_ARROWLEFT:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveLeft(m_state);
@@ -930,6 +985,8 @@ int CGUI :: Handle()
                 IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_ARROWRIGHT:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveRight(m_state);
@@ -950,14 +1007,23 @@ int CGUI :: Handle()
             {
                 if (itemnum == ITEM_NEW)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                        RestoreTemp();
                     NewIcon();
                 }
                 else if (itemnum == ITEM_OPEN)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                        RestoreTemp();
                     LoadIcon();
                 }
                 else if (itemnum == ITEM_SAVE)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                    {
+                        RestoreTemp();
+                        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    }
                     if (m_alphamode == 0)
                         CopyARGBToAlpha();
                     else if (m_alphamode == 1)
@@ -966,6 +1032,11 @@ int CGUI :: Handle()
                 }
                 else if (itemnum == ITEM_SAVEAS)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                    {
+                        RestoreTemp();
+                        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    }
                     if (m_alphamode == 0)
                         CopyARGBToAlpha();
                     else if (m_alphamode == 1)
@@ -985,6 +1056,8 @@ int CGUI :: Handle()
             {
                 if (itemnum == ITEM_SET_SKETCHBOARD)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                        RestoreTemp();
                     SetSketchboard();
                     SetProps();
                     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -997,6 +1070,8 @@ int CGUI :: Handle()
             {
                 if (itemnum == ITEM_COPY_IMAGE)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                        RestoreTemp();
                     m_proj->CopyImage(m_state);
                     CopyBuffer(m_state ^ 1);
                     IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
@@ -1005,6 +1080,8 @@ int CGUI :: Handle()
                 }
                 else if (itemnum == ITEM_LOAD_IMAGE)
                 {
+                    if (m_mode == GADID_FILLED_POLYGON)
+                        RestoreTemp();
                     LoadImage();
                 }
             }
@@ -1026,6 +1103,8 @@ int CGUI :: Handle()
                     }
                     else if (ie->ie_Code == 0x15)
                     {
+                        if (m_mode == GADID_FILLED_POLYGON)
+                            RestoreTemp();
                         Redo();
                         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                         IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
@@ -1051,11 +1130,25 @@ int CGUI :: Handle()
             case GADID_FILLED_RECTANGLE:
             case GADID_ELLIPSE:
             case GADID_FILLED_ELLIPSE:
+            case GADID_FILLED_POLYGON:
             case GADID_PIPETTE:
+                if (m_mode == GADID_FILLED_POLYGON)
+                {
+                    RestoreTemp();
+                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+                    IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+                }
+                if ((result & WMHI_GADGETMASK) == GADID_FILLED_POLYGON)
+                    StoreTemp();
+                m_begin = FALSE;
+                m_polycount = 0;
                 IIntuition->GetAttr(WINDOW_Window, m_toolboxwin, (uint32 *)&win);
                 IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
                 m_mode = result & WMHI_GADGETMASK;
                 IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
+                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_UNDO:
                 Undo();
@@ -1065,6 +1158,8 @@ int CGUI :: Handle()
                 IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_REDO:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 Redo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
@@ -1072,6 +1167,8 @@ int CGUI :: Handle()
                 IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_CLEAR:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
                 ClearIcon(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
@@ -1144,6 +1241,9 @@ Object *CGUI :: SetupPaletteWin(CConfig *cfg)
                                 WHEEL_Screen, m_s,
                                 WHEEL_GradientSlider,   m_gad[ GADID_GRADIENT ],
                                 WHEEL_KeepAspect, FALSE,
+                                WHEEL_Red, triplet[0],
+                                WHEEL_Green, triplet[1],
+                                WHEEL_Blue, triplet[2],
                                 GA_FollowMouse, TRUE,
                                 GA_Previous, m_gad[ GADID_GRADIENT ],
                                 GA_RelVerify, TRUE,
@@ -1252,8 +1352,8 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                         GA_ID, GADID_NEW,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:new",
-                            BITMAP_SelectSourceFile, "TBImages:new_s",
+                            BITMAP_SourceFile, TBImage("new"),
+                            BITMAP_SelectSourceFile, TBImage("new_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1264,8 +1364,8 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                         GA_ID, GADID_OPEN,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:open",
-                            BITMAP_SelectSourceFile, "TBImages:open_s",
+                            BITMAP_SourceFile, TBImage("open"),
+                            BITMAP_SelectSourceFile, TBImage("open_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1276,8 +1376,8 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                         GA_ID, GADID_SAVE,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:save",
-                            BITMAP_SelectSourceFile, "TBImages:save_s",
+                            BITMAP_SourceFile, TBImage("save"),
+                            BITMAP_SelectSourceFile, TBImage("save_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1288,8 +1388,8 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                         GA_ID, GADID_SAVEAS,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:saveas",
-                            BITMAP_SelectSourceFile, "TBImages:saveas_s",
+                            BITMAP_SourceFile, TBImage("saveas"),
+                            BITMAP_SelectSourceFile, TBImage("saveas_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1333,8 +1433,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_FREEHAND,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:freehand",
-                            BITMAP_SelectSourceFile, "TBImages:freehand_s",
+                            BITMAP_SourceFile, TBImage("freehand"),
+                            BITMAP_SelectSourceFile, TBImage("freehand_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1347,8 +1447,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_POINTS,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:freehandpoints",
-                            BITMAP_SelectSourceFile, "TBImages:freehandpoints_s",
+                            BITMAP_SourceFile, TBImage("freehandpoints"),
+                            BITMAP_SelectSourceFile, TBImage("freehandpoints_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1360,8 +1460,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_LINE,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:line",
-                            BITMAP_SelectSourceFile, "TBImages:line_s",
+                            BITMAP_SourceFile, TBImage("line"),
+                            BITMAP_SelectSourceFile, TBImage("line_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1373,8 +1473,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_RECTANGLE,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:quadrat",
-                            BITMAP_SelectSourceFile, "TBImages:quadrat_s",
+                            BITMAP_SourceFile, TBImage("quadrat"),
+                            BITMAP_SelectSourceFile, TBImage("quadrat_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1386,8 +1486,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_FILLED_RECTANGLE,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:quadratfilled",
-                            BITMAP_SelectSourceFile, "TBImages:quadratfilled_s",
+                            BITMAP_SourceFile, TBImage("quadratfilled"),
+                            BITMAP_SelectSourceFile, TBImage("quadratfilled_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1399,8 +1499,21 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_ELLIPSE,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:elypse",
-                            BITMAP_SelectSourceFile, "TBImages:elypse_s",
+                            BITMAP_SourceFile, TBImage("elypse"),
+                            BITMAP_SelectSourceFile, TBImage("elypse_s"),
+                            BITMAP_Masking, TRUE,
+                        EndObject,
+                        GA_RelVerify, TRUE,
+                        BUTTON_PushButton, TRUE,
+                   EndObject,
+                   CHILD_WeightedWidth, 0,
+                   CHILD_WeightedHeight, 0,
+                   LAYOUT_AddChild, m_gad[GADID_FILLED_POLYGON] = (struct Gadget *)ButtonObject,
+                        GA_ID, GADID_FILLED_POLYGON,
+                        GA_Image, BitMapObject,
+                            BITMAP_Screen, m_s,
+                            BITMAP_SourceFile, TBImage("hexagonfilled"),
+                            BITMAP_SelectSourceFile, TBImage("hexagonfilled_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1412,8 +1525,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_PIPETTE,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:pipette",
-                            BITMAP_SelectSourceFile, "TBImages:pipette_s",
+                            BITMAP_SourceFile, TBImage("pipette"),
+                            BITMAP_SelectSourceFile, TBImage("pipette_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1425,8 +1538,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_UNDO,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:undo",
-                            BITMAP_SelectSourceFile, "TBImages:undo_s",
+                            BITMAP_SourceFile, TBImage("undo"),
+                            BITMAP_SelectSourceFile, TBImage("undo_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1437,8 +1550,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_REDO,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:redo",
-                            BITMAP_SelectSourceFile, "TBImages:redo_s",
+                            BITMAP_SourceFile, TBImage("redo"),
+                            BITMAP_SelectSourceFile, TBImage("redo_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1449,8 +1562,8 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                         GA_ID, GADID_CLEAR,
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, "TBImages:delete",
-                            BITMAP_SelectSourceFile, "TBImages:delete_s",
+                            BITMAP_SourceFile, TBImage("delete"),
+                            BITMAP_SelectSourceFile, TBImage("delete_s"),
                             BITMAP_Masking, TRUE,
                         EndObject,
                         GA_RelVerify, TRUE,
@@ -1557,8 +1670,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_ZOOMIN,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:zoom_in",
-                                BITMAP_SelectSourceFile, "TBImages:zoom_in_s",
+                                BITMAP_SourceFile, TBImage("zoom_in"),
+                                BITMAP_SelectSourceFile, TBImage("zoom_in_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1567,8 +1680,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_ZOOMOUT,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:zoom_out",
-                                BITMAP_SelectSourceFile, "TBImages:zoom_out_s",
+                                BITMAP_SourceFile, TBImage("zoom_out"),
+                                BITMAP_SelectSourceFile, TBImage("zoom_out_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1577,8 +1690,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_STATE,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:images",
-                                BITMAP_SelectSourceFile, "TBImages:images_s",
+                                BITMAP_SourceFile, TBImage("images"),
+                                BITMAP_SelectSourceFile, TBImage("images_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1588,8 +1701,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_TRANSPARENCY,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:transparence",
-                                BITMAP_SelectSourceFile, "TBImages:transparence_s",
+                                BITMAP_SourceFile, TBImage("transparence"),
+                                BITMAP_SelectSourceFile, TBImage("transparence_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1599,8 +1712,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_GRID,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:grid",
-                                BITMAP_SelectSourceFile, "TBImages:grid_s",
+                                BITMAP_SourceFile, TBImage("grid"),
+                                BITMAP_SelectSourceFile, TBImage("grid_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1610,8 +1723,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_ARROWUP,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:arrowup",
-                                BITMAP_SelectSourceFile, "TBImages:arrowup_s",
+                                BITMAP_SourceFile, TBImage("arrowup"),
+                                BITMAP_SelectSourceFile, TBImage("arrowup_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1620,8 +1733,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_ARROWDOWN,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:arrowdown",
-                                BITMAP_SelectSourceFile, "TBImages:arrowdown_s",
+                                BITMAP_SourceFile, TBImage("arrowdown"),
+                                BITMAP_SelectSourceFile, TBImage("arrowdown_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1630,8 +1743,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_ARROWLEFT,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:arrowleft",
-                                BITMAP_SelectSourceFile, "TBImages:arrowleft_s",
+                                BITMAP_SourceFile, TBImage("arrowleft"),
+                                BITMAP_SelectSourceFile, TBImage("arrowleft_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,
@@ -1640,8 +1753,8 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                             GA_ID, GADID_ARROWRIGHT,
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, "TBImages:arrowright",
-                                BITMAP_SelectSourceFile, "TBImages:arrowright_s",
+                                BITMAP_SourceFile, TBImage("arrowright"),
+                                BITMAP_SelectSourceFile, TBImage("arrowright_s"),
                                 BITMAP_Masking, TRUE,
                             EndObject,
                             GA_RelVerify, TRUE,

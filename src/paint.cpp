@@ -4,14 +4,16 @@
 #include <stdio.h>
 #include <graphics/rastport.h>
 #include <graphics/rpattr.h>
-#include <libraries/picasso96.h>
+#include <libraries/Picasso96.h>
 #include <proto/graphics.h>
 #include <proto/exec.h>
-#include <proto/picasso96API.h>
+#include <proto/Picasso96API.h>
 
 #define min(a,b) ((a)<(b)?(a):(b))
 #define max(a,b) ((a)>(b)?(a):(b))
 #define abs(a) ((a)>=0?(a):-(a))
+
+extern struct RastPort arearp;
 
 void CGUI :: CopyARGBToAlpha()
 {
@@ -63,6 +65,7 @@ void CGUI :: Redo()
     struct Operation *op;
     struct RastPort rp, alpharp, *currp;
     int radius[2];
+    int i, j;
 
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
@@ -87,9 +90,15 @@ void CGUI :: Redo()
     for (op = (struct Operation *)m_currentop[m_state]; (op != (struct Operation *)m_undobuffer[m_state].lh_Head) && (op->mode != OP_CHECKPOINT); op = (struct Operation *)op->node.ln_Pred)
     {
         if (op->alphamode == 0)
+        {
             currp = &rp;
+            arearp.BitMap = m_proj->GetBitMap(m_state);
+        }
         else
+        {
             currp = &alpharp;
+            arearp.BitMap = m_proj->GetAlphaBitMap(m_state);
+        }
         switch (op->mode)
         {
         case OP_FREEHAND: case OP_LINE:
@@ -149,6 +158,33 @@ void CGUI :: Redo()
                 IGraphics->DrawEllipse(&alpharp, op->startx, op->starty, radius[0], radius[1]);
             }
             break;
+        case OP_FILLED_POLYGON:
+            IGraphics->SetRPAttrs(&arearp, RPTAG_APenColor, op->color, TAG_DONE);
+            if (op->polycount != 0)
+            {
+                IGraphics->AreaMove(&arearp, op->startx, op->starty);
+                IGraphics->Move(&arearp, op->startx, op->starty);
+                for (i = 1; i <= op->polycount; i++)
+                {
+                    IGraphics->Draw(&arearp, op->polyx[i], op->polyy[i]);
+                    IGraphics->AreaDraw(&arearp, op->polyx[i], op->polyy[i]);
+                }
+                IGraphics->AreaEnd(&arearp);
+                if (op->alphamode == 0)
+                {
+                    arearp.BitMap = m_proj->GetAlphaBitMap(m_state);
+                    IGraphics->SetRPAttrs(&arearp, RPTAG_APenColor, (op->color >> 24) * 0x00010101, TAG_DONE);
+                    IGraphics->AreaMove(&arearp, op->startx, op->starty);
+                    IGraphics->Move(&arearp, op->startx, op->starty);
+                    for (j = 1; j <= op->polycount; j++)
+                    {
+                        IGraphics->Draw(&arearp, op->polyx[j], op->polyy[j]);
+                        IGraphics->AreaDraw(&arearp, op->polyx[j], op->polyy[j]);
+                    }
+                    IGraphics->AreaEnd(&arearp);
+                }
+            }
+            break;
         case OP_CLEAR:
             IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
             IP96->p96RectFill(&alpharp, 0, 0, 255, 255, 0);
@@ -157,6 +193,7 @@ void CGUI :: Redo()
     }
     m_currentop[m_state] = op;
     CopyAlphaToARGB();
+    m_begin = FALSE;
 }
 
 void CGUI :: Undo()
@@ -164,6 +201,7 @@ void CGUI :: Undo()
     struct Operation *op, *checkpoint;
     struct RastPort rp, alpharp, *currp;
     int radius[2];
+    int i, j;
 
     if (m_currentop[m_state] == NULL)
         return;
@@ -189,9 +227,15 @@ void CGUI :: Undo()
     for (op = (struct Operation *)m_undobuffer[m_state].lh_TailPred; op != m_currentop[m_state]; op = (struct Operation *)op->node.ln_Pred)
     {
         if (op->alphamode == 0)
+        {
             currp = &rp;
+            arearp.BitMap = m_proj->GetBitMap(m_state);
+        }
         else
+        {
             currp = &alpharp;
+            arearp.BitMap = m_proj->GetAlphaBitMap(m_state);
+        }
         switch (op->mode)
         {
         case OP_FREEHAND: case OP_LINE:
@@ -251,6 +295,33 @@ void CGUI :: Undo()
                 IGraphics->DrawEllipse(&alpharp, op->startx, op->starty, radius[0], radius[1]);
             }
             break;
+        case OP_FILLED_POLYGON:
+            IGraphics->SetRPAttrs(&arearp, RPTAG_APenColor, op->color, TAG_DONE);
+            if (op->polycount != 0)
+            {
+                IGraphics->AreaMove(&arearp, op->startx, op->starty);
+                IGraphics->Move(&arearp, op->startx, op->starty);
+                for (i = 1; i <= op->polycount; i++)
+                {
+                    IGraphics->Draw(&arearp, op->polyx[i], op->polyy[i]);
+                    IGraphics->AreaDraw(&arearp, op->polyx[i], op->polyy[i]);
+                }
+                IGraphics->AreaEnd(&arearp);
+                if (op->alphamode == 0)
+                {
+                    arearp.BitMap = m_proj->GetAlphaBitMap(m_state);
+                    IGraphics->SetRPAttrs(&arearp, RPTAG_APenColor, (op->color >> 24) * 0x00010101, TAG_DONE);
+                    IGraphics->AreaMove(&arearp, op->startx, op->starty);
+                    IGraphics->Move(&arearp, op->startx, op->starty);
+                    for (j = 1; j <= op->polycount; j++)
+                    {
+                        IGraphics->Draw(&arearp, op->polyx[j], op->polyy[j]);
+                        IGraphics->AreaDraw(&arearp, op->polyx[j], op->polyy[j]);
+                    }
+                    IGraphics->AreaEnd(&arearp);
+                }
+            }
+            break;
         case OP_CLEAR:
             IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
             IP96->p96RectFill(&alpharp, 0, 0, 255, 255, 0);
@@ -258,6 +329,7 @@ void CGUI :: Undo()
         }
     }
     CopyAlphaToARGB();
+    m_begin = FALSE;
 }
 
 void CGUI :: CopyBuffer(int state)
@@ -332,6 +404,78 @@ void CGUI :: StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, ui
     }
 }
 
+void CGUI :: StorePolygon()
+{
+    struct Operation *op;
+    int i;
+
+    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) != NULL)
+    {
+        op->mode = OP_FILLED_POLYGON;
+        op->startx = m_startx;
+        op->starty = m_starty;
+        op->endx = m_endx;
+        op->endy = m_endy;
+        op->polycount = m_polycount;
+        for (i = 0; i <= m_polycount; i++)
+        {
+            op->polyx[i] = m_polyx[i];
+            op->polyy[i] = m_polyy[i];
+        }
+        if (m_alphamode)
+            op->color = (m_color >> 24) * 0x00010101;
+        else
+            op->color = m_color;
+        op->alphamode = m_alphamode;
+        FlushTop();
+        IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
+        m_currentop[m_state] = op;
+    }
+}
+
+void CGUI :: StoreTemp()
+{
+    struct BitMap *curbm;
+
+    if (m_alphamode == 0)
+        curbm = m_proj->GetBitMap(m_state);
+    else
+        curbm = m_proj->GetAlphaBitMap(m_state);
+    IGraphics->BltBitMap(curbm, 0, 0, m_tempbm, 0, 0, 256, 256, 0xC0, 0xFF, NULL);
+}
+
+void CGUI :: RestoreTemp()
+{
+    struct BitMap *curbm;
+
+    if (m_mode == GADID_FILLED_POLYGON)
+    {
+        if (!m_begin)
+            return;
+        if (m_alphamode == 0)
+            curbm = m_proj->GetBitMap(m_state);
+        else
+            curbm = m_proj->GetAlphaBitMap(m_state);
+        IGraphics->BltBitMap(m_tempbm, 0, 0, curbm, 0, 0, 256, 256, 0xC0, 0xFF, NULL);
+        m_begin = FALSE;
+    }
+}
+
+void CGUI :: CreateFilledPolygon()
+{
+    int i;
+
+    if (m_polycount != 0)
+    {
+        IGraphics->AreaMove(&arearp, m_startx, m_starty);
+        for (i = 1; i <= m_polycount; i++)
+            IGraphics->AreaDraw(&arearp, m_polyx[i], m_polyy[i]);
+        IGraphics->AreaEnd(&arearp);
+        StoreTemp();
+        RedrawIconPart(0, 0, m_proj->GetWidth() - 1, m_proj->GetHeight() - 1);
+    }
+}
+
 void CGUI :: StoreCheckpoint()
 {
     struct Operation *op;
@@ -363,14 +507,17 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
         currp = &rp;
         color = m_color;
         currp->BitMap = curbm = m_proj->GetBitMap(m_state);
+        arearp.BitMap = curbm;
     }
     else
     {
         currp = &alpharp;
         color = m_alpha * 0x00010101;
         currp->BitMap = curbm = m_proj->GetAlphaBitMap(m_state);
+        arearp.BitMap = curbm;
     }
     IGraphics->SetRPAttrs(currp, RPTAG_APenColor, color, TAG_DONE);
+    IGraphics->SetRPAttrs(&arearp, RPTAG_APenColor, color, TAG_DONE);
     began = m_begin;
     if (mx >= 0 && mx < (box->Width - m_scale) && my >= 0 && my < (box->Height - m_scale))
     {
@@ -380,7 +527,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
         my += m_yoffset;
         if (mx < m_proj->GetWidth() && my < m_proj->GetHeight())
         {
-            if (m_mode == GADID_PIPETTE)
+            if (m_mode == GADID_PIPETTE && selected)
             {
                 if (m_alphamode == 0)
                 {
@@ -512,13 +659,77 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                     m_begin = FALSE;
                 }
             }
+            else if (m_mode == GADID_FILLED_POLYGON)
+            {
+                if (!m_begin && selected)
+                {
+                    StoreTemp();
+                    m_begin = TRUE;
+                    m_polydone = FALSE;
+                    m_polyclick = FALSE;
+                    m_startx = mx;
+                    m_starty = my;
+                    m_polyx[0] = m_startx;
+                    m_polyy[0] = m_starty;
+                    m_polycount = 0;
+                    IGraphics->WritePixel(currp, mx, my);
+                    RedrawIconPart(mx, my, mx, my);
+                }
+                else if (m_begin)
+                {
+                    if (selected)
+                        m_polyclick = TRUE;
+                    else if (m_polyclick)
+                    {
+                        m_polyclick = FALSE;
+                        if (m_startx == mx && m_starty == my)
+                        {
+                            if (m_polycount > 0)
+                            {
+                                m_polycount++;
+                                if (m_polycount < POLYPOINTS)
+                                {
+                                    m_polyx[m_polycount] = mx;
+                                    m_polyy[m_polycount] = my;
+                                }
+                                else
+                                    m_polycount--;
+                                m_begin = FALSE;
+                                m_polydone = TRUE;
+                            }
+                        }
+                        else
+                        {
+                            m_polycount++;
+                            m_polyx[m_polycount] = mx;
+                            m_polyy[m_polycount] = my;
+                            if (m_polycount >= POLYPOINTS - 1)
+                            {
+                                m_begin = FALSE;
+                                m_polydone = TRUE;
+                            }
+                            IGraphics->Move(&arearp, m_polyx[m_polycount - 1], m_polyy[m_polycount - 1]);
+                            IGraphics->Draw(&arearp, mx, my);
+                            RedrawIconPart(min(m_polyx[m_polycount - 1], mx), min(m_polyy[m_polycount - 1], my), max(m_polyx[m_polycount - 1], mx), max(m_polyy[m_polycount - 1], my));
+                        }
+                    }
+                }
+            }
         }
-        else
+        else if (m_mode != GADID_FILLED_POLYGON)
             m_begin = FALSE;
     }
-    else
+    else if (m_mode != GADID_FILLED_POLYGON)
         m_begin = FALSE;
-    if (began && (m_begin == FALSE))
+    if (m_mode == GADID_FILLED_POLYGON && m_polydone)
+    {
+        CreateFilledPolygon();
+        m_polydone = FALSE;
+        m_begin = FALSE;
+        StorePolygon();
+        StoreCheckpoint();
+    }
+    else if (began && (m_begin == FALSE))
     {
         op = OP_NOOP;
         if (m_mode == GADID_LINE)

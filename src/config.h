@@ -8,6 +8,8 @@
 
 class CGUI;
 
+extern const UBYTE defaultpalette[];
+
 struct config
 {
     int version;
@@ -32,6 +34,8 @@ private:
 public:
         CConfig()
         {
+                int i;
+
                 toolbarwinbox.Left = 0;
                 toolbarwinbox.Top = 35;
                 toolbarwinbox.Width = 730;
@@ -52,6 +56,8 @@ public:
                 palettewinbox.Top = 600;
                 palettewinbox.Width = 680;
                 palettewinbox.Height = 75;
+                for (i = 0; i < 32 * 3; i++)
+                        colors[i] = (uint32)defaultpalette[i] * 0x01010101;
         }
         struct IBox *GetEditWinBox()
         {
