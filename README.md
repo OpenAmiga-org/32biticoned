@@ -56,3 +56,5 @@ The OpenAmiga.org project page described the goal like this:
 The project was created on OpenAmiga.org in 2008. Robert Szacki wrote iconed
 in 2010-2011 in the OpenAmiga.org Subversion repository. Moved to GitHub in
 November 2026, with its full commit history.
+
+MIT: see `LICENSE`.
