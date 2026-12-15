@@ -1,0 +1,69 @@
+@DATABASE "IconEditorNG Instructions"
+@AUTHOR "Robert Szacki"
+@NODE MAIN "Instructions for Icon Editor NG"
+
+Welcome to the Icon Editor NG. With this tool you will be able to form simple 32-bit icons for AmigaOS4.x system.
+The program allows to choose from a variety of paint tools and enables you to edit alpha mask of the icon.
+
+@{"    The Windows     " LINK NODE1}
+@{"     The Menu       " LINK NODE2}
+@ENDNODE
+
+@NODE NODE1 "The Windows"
+
+The program appears on own screen with a couple of windows on it. These windows are:
+
+* Edit Window - here all editing takes place. This window contains also some buttons to the right.
+	* Zoom In 		- zooms in the image
+	* Zoom Out 		- zooms out the image
+	* Image 		- changes between normal/selected image
+	* Transparency 		- changes between 32bit image/8bit Alpha editing mode
+	* Grid 			- turns grid on/off
+	* Arrows		- moves image within sketchboard (note: it clears undo buffer)
+
+* Project Window - here you can create new/load and save icon. The buttons are:
+	* Create new		- creates new icon
+	* Open			- opens icon from file
+	* Save			- saves icon
+	* Save as		- saves icon under new name
+
+* Toolbar Window - here you can select paint tool and perform some extra operations
+	* Freehand
+	* Freehand points
+	* Line
+	* Rectangle
+	* Filled Rectangle
+	* Ellipse
+	* Filled Polygon
+	* Pipette 		- obtains color from picture
+	* Undo
+	* Redo
+	* Clear			- clears image
+
+* Palette Window - here you can select colour and form a handy palette of 32 entries.
+
+* Preview Window - here the icon preview is shown in its both states.
+
+@ENDNODE	
+
+@NODE NODE2 "The Menu"
+
+The menus are: 
+
+* Project menu which allows to:
+	* New Icon			- creates new icon
+	* Open Icon...			- opens icon from disk
+	* Save Icon			- saves icon to disk
+	* Save Icon as...-		- saves icon to disk under new name
+	* Quit				- quits program
+	
+* Icon type menu allows to change the type of icon. To create a new icon of that type
+  select New Icon option.
+  
+* The Sketchboard menu allows to change the sketchboard size.
+
+* The Image menu allows to:
+	* Copy Image		- copies icon image from current to opposite state
+	* Load Image...		- loads image file from disk to current state
+
+@ENDNODE

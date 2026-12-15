@@ -5,21 +5,61 @@ C (1.0, 1.2) and C++ (final release, 2011) versions. By Robert Szacki.
 iconed is an
 [OpenAmiga.org project](http://openamiga.org/?function=gitproject&name=32biticoned).
 
-There is no readme or release archive; this README describes what the
-repository holds.
-
-Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&file=graphics/iconedit/32biticoned.lha) (the icon editor, version 1.5).
+Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&file=graphics/iconedit/32biticoned.lha) (the icon editor; version 1.5 there). Version 1.6 is built from this repository (see Building).
 
 ## Layout
 
-| Folder | Version | Notes |
-|---|---|---|
-| `old/1.0/` | 1.0 (2011-01-05) | C; the first versions from 2010 |
-| `old/1.2/` | 1.2 (2011-01-09) | C; includes a built `iconed` |
-| `src/` | "final release" (2011-04-10) | C++, ReAction GUI, with a config file |
+- `src/`: iconed 1.6, the C++ version with a ReAction GUI (the 2011
+  "final release" plus the 1.5 features, see Design notes).
+- `old/1.0/`, `old/1.2/`: the first C versions (2011-01-05, 2011-01-09);
+  `old/1.2/` includes a built `iconed`.
+- `package/32biticoned.readme`: the OS4Depot readme.
+- `package/32biticoned/`: files for the archive: `GettingStarted.guide`
+  and `Images/`, toolbar images for systems without AISS.
+- `package/icons/`: the release icons (`.info`) and their pictures.
+- `tools/make_lha.sh`: packs `dist/32biticoned.lha`.
+- `tools/make_icons.py`: prepares the icon pictures for mkicon.
+- `tools/update_readme.py`: makes the Changelog below from the readme.
 
-Each folder has its own `makefile` (GCC/G++ on AmigaOS 4, `-lauto`; the C++
-version also `-lraauto`) that builds `iconed`.
+## Installation
+
+Unpack `32biticoned.lha` and drag the `32biticoned` drawer to where you
+want it. Start `iconed`; `GettingStarted.guide` is the manual. The
+window positions and palette are saved in `ENV:` and
+`ENVARC:32biticoned.config`.
+
+## Building
+
+`src/makefile` builds `iconed` with the adtools GCC 11 cross compiler,
+for example in walkero's Docker image:
+
+    docker run --rm -v "$PWD":/work -w /work/src \
+        walkero/amigagccondocker:os4-gcc11-3.7.0 make CXX=ppc-amigaos-g++
+
+GCC 13 and 15 from adtools do not build it: their C++ front end
+miscompiles calls through AmigaOS interfaces
+([AmigaLabs/adtools#64](https://github.com/AmigaLabs/adtools/issues/64)).
+On AmigaOS 4 itself, run `make` in `src/` (`CXX` is `g++`).
+
+Then pack the release (needs `ppc-amigaos-strip` and LHa for UNIX):
+
+    tools/make_lha.sh
+
+## Design notes
+
+- The source of 1.5 (OS4Depot, 11.04.2011) was never committed; the
+  repository's last commit was one day older. Version 1.6 adds its
+  changes back, reconstructed from the 1.5 binary: the filled polygon
+  tool (`StorePolygon`, `StoreTemp`, `RestoreTemp`,
+  `CreateFilledPolygon` and an area rastport in `main.cpp`), the pipette
+  fix, the colour wheel's first colour, alpha channels of datatype
+  pictures in `CProject::LoadImage`. 1.5's `PROGDIR:IconEditor.config`
+  became `ENV:`/`ENVARC:32biticoned.config` in 1.6 (the old file is
+  still read when there is no new one), with a built-in default palette
+  (the colours of the config file that came with 1.5).
+- Toolbar images: `TBImage()` in `gui.cpp` takes `TBImages:<name>` when
+  that file exists (requesters off while it looks), else
+  `PROGDIR:Images/<name>`.
 
 ## Original project description
 
@@ -51,10 +91,30 @@ The OpenAmiga.org project page described the goal like this:
 >   them into a paint program and later import it back into the icon editor.
 > - Convert other icon types to 32Bit, such as PNG icons to AmigaOS icons
 
+## Changelog
+
+<!-- changelog start: made by tools/update_readme.py from package/32biticoned.readme -->
+- **1.6** (2026-12-15):
+  - First release from the OpenAmiga.org repository, rebuilt with a current compiler (adtools GCC 11).
+  - The features of 1.5 are back in the source (its source was never committed): the filled polygon tool, the pipette fix, the colour wheel's first colour and alpha channels of datatype pictures.
+  - Toolbar images that are not in `TBImages:` come from the new `Images` drawer, so AISS is no longer required.
+  - The settings are saved in `ENV:` and `ENVARC:32biticoned.config` instead of the program's drawer; 1.5's `IconEditor.config` is read when there is none yet. A missing file no longer gives a random palette: the default palette is built in.
+  - New icons in the AmigaOS 4.1 style.
+  - Released under the MIT licence.
+- **1.5** (2011-04-11):
+  - Fixed loading images with alpha mask through datatypes.
+  - Fixed pipette tool bug.
+  - Fixed initial colorwheel state.
+  - Configuration saved to directory with program.
+  - Added Filled Polygon tool.
+<!-- changelog end -->
+
 ## History
 
 The project was created on OpenAmiga.org in 2008. Robert Szacki wrote iconed
 in 2010-2011 in the OpenAmiga.org Subversion repository. Moved to GitHub in
-November 2026, with its full commit history.
+November 2026, with its full commit history. Made public under the MIT
+licence in December 2026, with Robert's permission; 1.6 is the first
+release built from the repository.
 
 MIT: see `LICENSE`.

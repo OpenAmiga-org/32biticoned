@@ -1,0 +1,101 @@
+name: 32biticoned
+description: 32-bit icon editor (iconed)
+version: @VERSION@
+date: @DATE@
+author: Robert Szacki
+submitter: Björn Hagström
+email:
+url: http://openamiga.org/?function=gitproject&name=32biticoned
+category: graphics/iconedit
+replaces:
+requirements: AmigaOS 4.1, AISS (optional)
+license: Other
+minosversion: 4.1
+texttype: Markdown
+distribute: yes
+hend:
+
+# 32biticoned @VERSION@ - 32-bit icon editor
+
+**iconed** is an editor for AmigaOS 4 icons with 32-bit images (24-bit
+colour and an 8-bit alpha channel). It loads any kind of icon, old or
+new, palette-mapped or not, and always saves it as a 32-bit AmigaOS 4
+icon. Robert Szacki wrote it in 2010-2011 for the OpenAmiga.org bounty
+for a 32-bit replacement of the AmigaOS 4 Icon Editor.
+
+32biticoned is an [OpenAmiga.org project](http://openamiga.org/?function=gitproject&name=32biticoned).
+The source code, test versions and bug reports are at
+<https://github.com/OpenAmiga-org/32biticoned>.
+
+## Features
+
+- Edits the normal and the selected image of an icon.
+- Paint tools: freehand, dotted freehand, line, rectangle, filled
+  rectangle, ellipse, filled polygon and a pipette.
+- Edits the 32-bit image, or only its alpha channel as an 8-bit
+  greyscale image.
+- Undo and redo of nearly every change.
+- Loads any picture that datatypes can read as an icon image, with its
+  alpha channel.
+- Icons up to 256x256 pixels.
+- A palette of 32 colours that is kept between runs.
+
+## Installation
+
+Drag the `32biticoned` drawer to where you want it. The toolbar uses
+the AISS images in `TBImages:` when AISS is installed; any image that is
+missing there comes from the `Images` drawer next to `iconed`, so iconed
+also works without AISS.
+
+## Contents
+
+- `32biticoned/iconed`: the program.
+- `32biticoned/Images/`: toolbar images for systems without AISS.
+- `32biticoned/GettingStarted.guide`: the manual.
+- `32biticoned/LICENSE`: the licence.
+
+## Using it
+
+Start `iconed` from its icon. It opens its own screen with an edit
+window, a project window, a toolbox, a palette and a preview of both
+icon images. `GettingStarted.guide` describes the windows, the tools and
+the menus. Quit with the close gadget of the edit window or Project/Quit.
+
+To draw a filled polygon, click the start point, then click each corner;
+click the start point again to fill it (up to 20 points).
+
+iconed keeps the window positions and the palette in
+`ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
+defaults; settings saved by 1.5 (`IconEditor.config` in the program's
+drawer) are taken over once.
+
+## License
+
+MIT, see `LICENSE` (Robert Szacki, with his permission). The toolbar
+images in `Images/` were drawn for this release and are public domain.
+
+## History
+
+### 1.6 (15.12.2026)
+
+- First release from the OpenAmiga.org repository, rebuilt with a
+  current compiler (adtools GCC 11).
+- The features of 1.5 are back in the source (its source was never
+  committed): the filled polygon tool, the pipette fix, the colour
+  wheel's first colour and alpha channels of datatype pictures.
+- Toolbar images that are not in `TBImages:` come from the new `Images`
+  drawer, so AISS is no longer required.
+- The settings are saved in `ENV:` and `ENVARC:32biticoned.config`
+  instead of the program's drawer; 1.5's `IconEditor.config` is read
+  when there is none yet. A missing file no longer gives a random
+  palette: the default palette is built in.
+- New icons in the AmigaOS 4.1 style.
+- Released under the MIT licence.
+
+### 1.5 (11.04.2011)
+
+- Fixed loading images with alpha mask through datatypes.
+- Fixed pipette tool bug.
+- Fixed initial colorwheel state.
+- Configuration saved to directory with program.
+- Added Filled Polygon tool.
