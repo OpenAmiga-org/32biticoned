@@ -97,6 +97,7 @@ The OpenAmiga.org project page described the goal like this:
 - **1.6** (2026-12-15):
   - First release from the OpenAmiga.org repository, rebuilt with a current compiler (adtools GCC 11).
   - The features of 1.5 are back in the source (its source was never committed): the filled polygon tool, the pipette fix, the colour wheel's first colour and alpha channels of datatype pictures.
+  - Tooltips (help bubbles) for all toolbar buttons. The toolbox and the project window are normal windows now, so that their tooltips show when they are active; Ctrl+Z and Ctrl+Y work in them too.
   - Toolbar images that are not in `TBImages:` come from the new `Images` drawer, so AISS is no longer required.
   - The settings are saved in `ENV:` and `ENVARC:32biticoned.config` instead of the program's drawer; 1.5's `IconEditor.config` is read when there is none yet. A missing file no longer gives a random palette: the default palette is built in.
   - New icons in the AmigaOS 4.1 style.

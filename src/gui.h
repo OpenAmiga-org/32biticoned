@@ -100,6 +100,7 @@ private:
         void    SetSketchboard();
         void    StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color);
         void    StoreCheckpoint();
+        void    HandleKey(struct InputEvent *ie);
         void    StorePolygon();
         void    StoreTemp();
         void    RestoreTemp();

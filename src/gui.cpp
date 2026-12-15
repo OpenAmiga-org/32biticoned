@@ -797,6 +797,40 @@ void CGUI :: SetSketchboard()
     }
 }
 
+/* Ctrl+Z (undo) and Ctrl+Y (redo), from the edit window, the toolbox and
+   the project window. */
+void CGUI :: HandleKey(struct InputEvent *ie)
+{
+    struct Window *win;
+
+    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    if (!(ie->ie_Code & IECODE_UP_PREFIX))
+    {
+        //printf("%X\n", code);
+        if (ie->ie_Qualifier & IEQUALIFIER_CONTROL)
+        {
+            if (ie->ie_Code == 0x31)
+            {
+                Undo();
+                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+            }
+            else if (ie->ie_Code == 0x15)
+            {
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
+                Redo();
+                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+            }
+        }
+    }
+}
+
 int CGUI :: Handle()
 {
     int returncode=0;
@@ -858,6 +892,10 @@ int CGUI :: Handle()
     {
         switch (result & WMHI_CLASSMASK)
         {
+        case WMHI_RAWKEY:
+            IIntuition->GetAttr(WINDOW_InputEvent, m_toolbarwin, (uint32 *)&ie);
+            HandleKey(ie);
+            break;
         case WMHI_GADGETUP:
             switch (result & WMHI_GADGETMASK)
             {
@@ -1088,31 +1126,7 @@ int CGUI :: Handle()
             break;
         case WMHI_RAWKEY:
             IIntuition->GetAttr(WINDOW_InputEvent, m_editwin, (uint32 *)&ie);
-            if (!(ie->ie_Code & IECODE_UP_PREFIX))
-            {
-                //printf("%X\n", code);
-                if (ie->ie_Qualifier & IEQUALIFIER_CONTROL)
-                {
-                    if (ie->ie_Code == 0x31)
-                    {
-                        Undo();
-                        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                    }
-                    else if (ie->ie_Code == 0x15)
-                    {
-                        if (m_mode == GADID_FILLED_POLYGON)
-                            RestoreTemp();
-                        Redo();
-                        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                    }
-                }
-            }
+            HandleKey(ie);
             break;
         }
     }
@@ -1120,6 +1134,10 @@ int CGUI :: Handle()
     {
         switch (result & WMHI_CLASSMASK)
         {
+        case WMHI_RAWKEY:
+            IIntuition->GetAttr(WINDOW_InputEvent, m_toolboxwin, (uint32 *)&ie);
+            HandleKey(ie);
+            break;
         case WMHI_GADGETUP:
             switch (result & WMHI_GADGETMASK)
             {
@@ -1343,13 +1361,14 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                 //WA_CloseGadget, TRUE,
                 //WA_DepthGadget, TRUE,
                 WA_DragBar,             TRUE,
-                WA_IDCMP,               IDCMP_CLOSEWINDOW,
+                WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_RAWKEY,
                 WA_CustomScreen,        m_s,
-                WA_ToolBox,     TRUE,
+                WINDOW_GadgetHelp,      TRUE,
                 WINDOW_Layout, HGroupObject,
                     LAYOUT_ShrinkWrap, FALSE,
                     LAYOUT_AddChild, m_gad[GADID_NEW] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_NEW,
+                        GA_HintInfo, "New icon",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("new"),
@@ -1362,6 +1381,7 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                     LAYOUT_AddChild, m_gad[GADID_OPEN] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_OPEN,
+                        GA_HintInfo, "Open icon...",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("open"),
@@ -1374,6 +1394,7 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                     LAYOUT_AddChild, m_gad[GADID_SAVE] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_SAVE,
+                        GA_HintInfo, "Save icon",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("save"),
@@ -1386,6 +1407,7 @@ Object *CGUI :: SetupToolbarWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                     LAYOUT_AddChild, m_gad[GADID_SAVEAS] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_SAVEAS,
+                        GA_HintInfo, "Save icon as...",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("saveas"),
@@ -1424,13 +1446,14 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                 //WA_CloseGadget, TRUE,
                 //WA_DepthGadget, TRUE,
                 WA_DragBar,             TRUE,
-                WA_IDCMP,               IDCMP_CLOSEWINDOW,
+                WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_RAWKEY,
                 WA_CustomScreen,        m_s,
-                WA_ToolBox,     TRUE,
+                WINDOW_GadgetHelp,      TRUE,
                 WINDOW_Layout, VGroupObject,
                     LAYOUT_ShrinkWrap, FALSE,
                     LAYOUT_AddChild, m_gad[GADID_FREEHAND] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_FREEHAND,
+                        GA_HintInfo, "Freehand",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("freehand"),
@@ -1445,6 +1468,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_POINTS] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_POINTS,
+                        GA_HintInfo, "Freehand dots",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("freehandpoints"),
@@ -1458,6 +1482,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_LINE] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_LINE,
+                        GA_HintInfo, "Line",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("line"),
@@ -1471,6 +1496,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_RECTANGLE] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_RECTANGLE,
+                        GA_HintInfo, "Rectangle",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("quadrat"),
@@ -1484,6 +1510,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_FILLED_RECTANGLE] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_FILLED_RECTANGLE,
+                        GA_HintInfo, "Filled rectangle",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("quadratfilled"),
@@ -1497,6 +1524,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_ELLIPSE] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_ELLIPSE,
+                        GA_HintInfo, "Ellipse",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("elypse"),
@@ -1510,6 +1538,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_FILLED_POLYGON] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_FILLED_POLYGON,
+                        GA_HintInfo, "Filled polygon",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("hexagonfilled"),
@@ -1523,6 +1552,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_PIPETTE] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_PIPETTE,
+                        GA_HintInfo, "Pick colour",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("pipette"),
@@ -1536,6 +1566,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_UNDO] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_UNDO,
+                        GA_HintInfo, "Undo",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("undo"),
@@ -1548,6 +1579,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_REDO] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_REDO,
+                        GA_HintInfo, "Redo",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("redo"),
@@ -1560,6 +1592,7 @@ Object *CGUI :: SetupToolboxWin(CConfig *cfg)
                    CHILD_WeightedHeight, 0,
                    LAYOUT_AddChild, m_gad[GADID_CLEAR] = (struct Gadget *)ButtonObject,
                         GA_ID, GADID_CLEAR,
+                        GA_HintInfo, "Clear image",
                         GA_Image, BitMapObject,
                             BITMAP_Screen, m_s,
                             BITMAP_SourceFile, TBImage("delete"),
@@ -1647,6 +1680,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                 WA_Activate,    TRUE,
                 WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
                 WA_CustomScreen,        m_s,
+                WINDOW_GadgetHelp,      TRUE,
                 WINDOW_VertProp,        1,
                 WINDOW_HorizProp,       1,
                 WINDOW_IDCMPHook,       &idcmphook,
@@ -1668,6 +1702,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         LAYOUT_FixedVert, FALSE,
                         LAYOUT_AddChild, m_gad[GADID_ZOOMIN] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_ZOOMIN,
+                            GA_HintInfo, "Zoom in",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("zoom_in"),
@@ -1678,6 +1713,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_ZOOMOUT] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_ZOOMOUT,
+                            GA_HintInfo, "Zoom out",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("zoom_out"),
@@ -1688,6 +1724,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_STATE] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_STATE,
+                            GA_HintInfo, "Switch normal/selected image",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("images"),
@@ -1699,6 +1736,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_TRANSPARENCY] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_TRANSPARENCY,
+                            GA_HintInfo, "Edit colours/alpha channel",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("transparence"),
@@ -1710,6 +1748,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_GRID] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_GRID,
+                            GA_HintInfo, "Grid on/off",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("grid"),
@@ -1721,6 +1760,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_ARROWUP] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_ARROWUP,
+                            GA_HintInfo, "Move image up",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("arrowup"),
@@ -1731,6 +1771,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_ARROWDOWN] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_ARROWDOWN,
+                            GA_HintInfo, "Move image down",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("arrowdown"),
@@ -1741,6 +1782,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_ARROWLEFT] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_ARROWLEFT,
+                            GA_HintInfo, "Move image left",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("arrowleft"),
@@ -1751,6 +1793,7 @@ Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
                         EndObject,
                         LAYOUT_AddChild, m_gad[GADID_ARROWRIGHT] = (struct Gadget *)ButtonObject,
                             GA_ID, GADID_ARROWRIGHT,
+                            GA_HintInfo, "Move image right",
                             GA_Image, BitMapObject,
                                 BITMAP_Screen, m_s,
                                 BITMAP_SourceFile, TBImage("arrowright"),

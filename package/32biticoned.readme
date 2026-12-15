@@ -35,6 +35,7 @@ The source code, test versions and bug reports are at
 - Edits the 32-bit image, or only its alpha channel as an 8-bit
   greyscale image.
 - Undo and redo of nearly every change.
+- Tooltips for all toolbar buttons.
 - Loads any picture that datatypes can read as an icon image, with its
   alpha channel.
 - Icons up to 256x256 pixels.
@@ -83,6 +84,9 @@ images in `Images/` were drawn for this release and are public domain.
 - The features of 1.5 are back in the source (its source was never
   committed): the filled polygon tool, the pipette fix, the colour
   wheel's first colour and alpha channels of datatype pictures.
+- Tooltips (help bubbles) for all toolbar buttons. The toolbox and
+  the project window are normal windows now, so that their tooltips
+  show when they are active; Ctrl+Z and Ctrl+Y work in them too.
 - Toolbar images that are not in `TBImages:` come from the new `Images`
   drawer, so AISS is no longer required.
 - The settings are saved in `ENV:` and `ENVARC:32biticoned.config`
