@@ -14,9 +14,9 @@ Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&
 
 | Folder | Version | Notes |
 |---|---|---|
-| `source/` | 1.0 (2011-01-05) | C; the first versions from 2010 |
-| `source2/` | 1.2 (2011-01-09) | C; includes a built `iconed` |
-| `source3/` | "final release" (2011-04-10) | C++, ReAction GUI, with a config file |
+| `old/1.0/` | 1.0 (2011-01-05) | C; the first versions from 2010 |
+| `old/1.2/` | 1.2 (2011-01-09) | C; includes a built `iconed` |
+| `src/` | "final release" (2011-04-10) | C++, ReAction GUI, with a config file |
 
 Each folder has its own `makefile` (GCC/G++ on AmigaOS 4, `-lauto`; the C++
 version also `-lraauto`) that builds `iconed`.
