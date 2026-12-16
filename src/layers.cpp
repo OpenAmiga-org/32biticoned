@@ -1,0 +1,453 @@
+/* Layers: the Layers panel (Add, Remove, Merge, Rename, Move up/down and
+   the list) and project files, which keep the layers. The current
+   layer's images are the project's own bitmaps and its undo is in CGUI,
+   so painting, undo and the effects work on the current layer only. */
+
+#define ALL_REACTION_CLASSES
+#define ALL_REACTION_MACROS
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <reaction/reaction.h>
+#include <reaction/reaction_macros.h>
+#include <libraries/Picasso96.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+#include <proto/Picasso96API.h>
+#include <proto/listbrowser.h>
+#include <proto/requester.h>
+#include <gadgets/listbrowser.h>
+#include <classes/requester.h>
+#include "gui.h"
+#include "project.h"
+
+#define SIZE 256
+
+extern char defname[];
+char *RequestProjectFile(struct Window *parentwin, BOOL savemode, char *drawer, const char *initial);
+static char projdrawer[1024] = "";
+
+/* Frees the undo of a layer that is not the current one. */
+static void FreeLayerUndo(struct IconLayer *l)
+{
+    struct Node *node;
+    int s;
+
+    for (s = 0; s < 2; s++)
+    {
+        while ((node = IExec->RemHead(&l->undo[s])) != NULL)
+            FreeOperation(node);
+        if (l->undobm[s] != NULL)
+            IGraphics->FreeBitMap(l->undobm[s]);
+        l->undobm[s] = NULL;
+        l->currentop[s] = NULL;
+    }
+}
+
+/* Frees the undo of all layers but the current one (before FreeIcon). */
+void FreeLayersUndo(CProject *proj)
+{
+    int i;
+
+    for (i = 0; i < proj->GetNumLayers(); i++)
+        if (i != proj->GetCurLayer())
+            FreeLayerUndo(proj->GetLayer(i));
+}
+
+/* A new icon has one layer; a loaded project's other layers get their
+   undo (it starts at the layer as it is). */
+void CGUI :: SetupLayers()
+{
+    int i, s;
+
+    m_proj->InitLayers();
+    for (i = 0; i < m_proj->GetNumLayers(); i++)
+    {
+        struct IconLayer *l = m_proj->GetLayer(i);
+
+        if (i == m_proj->GetCurLayer())
+            continue;
+        for (s = 0; s < 2; s++)
+            if (l->undobm[s] == NULL &&
+                (l->undobm[s] = IGraphics->AllocBitMap(SIZE, SIZE, 32, BMF_CLEAR, m_s->RastPort.BitMap)) != NULL)
+                IGraphics->BltBitMap(l->bm[s], 0, 0, l->undobm[s], 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+    }
+}
+
+/* Makes layer i the current one; its undo comes with it. */
+void CGUI :: SelectLayer(int i)
+{
+    struct IconLayer *l;
+    int cur, s;
+
+    if (m_proj == NULL || i < 0 || i >= m_proj->GetNumLayers() || i == m_proj->GetCurLayer())
+        return;
+    CancelStroke();
+    EndPolygon();
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    cur = m_proj->GetCurLayer();
+    l = m_proj->GetLayer(cur);
+    for (s = 0; s < 2; s++)
+    {
+        l->undobm[s] = m_undobm[s];
+        MoveList(&m_undobuffer[s], &l->undo[s]);
+        l->currentop[s] = (struct Node *)m_currentop[s];
+    }
+    m_proj->SetCurLayer(i);
+    l = m_proj->GetLayer(i);
+    for (s = 0; s < 2; s++)
+    {
+        m_undobm[s] = l->undobm[s];
+        MoveList(&l->undo[s], &m_undobuffer[s]);
+        m_currentop[s] = (struct Operation *)l->currentop[s];
+        l->undobm[s] = NULL;
+        l->currentop[s] = NULL;
+    }
+    m_begin = FALSE;
+    if (m_alphamode)
+        CopyARGBToAlpha();
+}
+
+/* The image (all layers) and the previews are drawn again. */
+void CGUI :: LayersChanged()
+{
+    UpdateLayerList();
+    Redraw();
+    RedrawPreview();
+}
+
+void CGUI :: AddLayer()
+{
+    struct Window *win;
+    struct IconLayer *l;
+    int cur, s;
+
+    if (m_proj == NULL)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (m_proj->GetNumLayers() >= MAXLAYERS)
+    {
+        struct EasyStruct es =
+        {
+            sizeof(struct EasyStruct), 0, "32BitIconEd",
+            "An icon can have %ld layers at most.", "OK"
+        };
+        IIntuition->EasyRequest(win, &es, 0, MAXLAYERS);
+        return;
+    }
+    if ((l = m_proj->NewLayer()) == NULL)
+        return;
+    for (s = 0; s < 2; s++)
+    {
+        if ((l->undobm[s] = IGraphics->AllocBitMap(SIZE, SIZE, 32, BMF_CLEAR, m_s->RastPort.BitMap)) == NULL)
+        {
+            FreeLayerUndo(l);
+            m_proj->FreeLayer(l);
+            return;
+        }
+        ClearBitMap(l->undobm[s]);
+    }
+    cur = m_proj->GetCurLayer();
+    if (!m_proj->InsertLayer(cur + 1, l))
+    {
+        FreeLayerUndo(l);
+        m_proj->FreeLayer(l);
+        return;
+    }
+    SelectLayer(cur + 1);
+    MarkChanged();
+    LayersChanged();
+}
+
+void CGUI :: RemoveLayer()
+{
+    struct Window *win;
+    struct IconLayer *l;
+    int cur;
+    struct EasyStruct es =
+    {
+        sizeof(struct EasyStruct), 0, "32BitIconEd",
+        "Remove the layer \"%s\"?\nThis cannot be undone.", "Remove|Cancel"
+    };
+
+    if (m_proj == NULL || m_proj->GetNumLayers() <= 1)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    cur = m_proj->GetCurLayer();
+    if (IIntuition->EasyRequest(win, &es, 0, m_proj->GetLayer(cur)->name) == 0)
+        return;
+    /* The layer below (or above, for the bottom one) becomes current. */
+    SelectLayer(cur > 0 ? cur - 1 : 1);
+    if ((l = m_proj->RemoveLayer(cur)) != NULL)
+    {
+        FreeLayerUndo(l);
+        m_proj->FreeLayer(l);
+    }
+    MarkChanged();
+    LayersChanged();
+}
+
+/* The current layer goes onto the one below, as one undo step there. */
+void CGUI :: MergeLayer()
+{
+    struct RenderInfo ri = {NULL, SIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    struct IconLayer *l;
+    struct Window *win;
+    uint32 *upper, *lower;
+    int cur, s, oldstate, oldalpha, x, y, w, h;
+    BOOL ok = TRUE;
+    struct EasyStruct es =
+    {
+        sizeof(struct EasyStruct), 0, "32BitIconEd",
+        "Merge the layer \"%s\" into \"%s\"?\n"
+        "Undo on \"%s\" takes the merge back, but the layer\n"
+        "\"%s\" itself cannot be brought back.", "Merge|Cancel"
+    };
+
+    if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (IIntuition->EasyRequest(win, &es, 0, m_proj->GetLayer(cur)->name, m_proj->GetLayer(cur - 1)->name,
+        m_proj->GetLayer(cur - 1)->name, m_proj->GetLayer(cur)->name) == 0)
+        return;
+    upper = (uint32 *)malloc(SIZE * SIZE * 4);
+    lower = (uint32 *)malloc(SIZE * SIZE * 4);
+    if (upper == NULL || lower == NULL)
+    {
+        free(upper);
+        free(lower);
+        return;
+    }
+    SelectLayer(cur - 1);
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    w = m_proj->GetWidth();
+    h = m_proj->GetHeight();
+    oldstate = m_state;
+    oldalpha = m_alphamode;
+    m_alphamode = 0;
+    IGraphics->InitRastPort(&rp);
+    for (s = 0; s < 2; s++)
+    {
+        m_state = s;
+        ri.Memory = upper;
+        rp.BitMap = m_proj->LayerBitMap(cur, s);
+        IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, SIZE, SIZE);
+        ReadCurrent(lower);
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+                lower[y * SIZE + x] = OverPixel(lower[y * SIZE + x], upper[y * SIZE + x]);
+        if (StoreRegion(lower, SIZE, 0, 0, w, h))
+            WriteRegion(lower, SIZE, 0, 0, w, h);
+        else
+            ok = FALSE;
+    }
+    m_state = oldstate;
+    m_alphamode = oldalpha;
+    if (m_alphamode)
+        CopyARGBToAlpha();
+    free(upper);
+    free(lower);
+    /* Out of memory for the undo step: the upper layer stays. */
+    if (ok && (l = m_proj->RemoveLayer(cur)) != NULL)
+    {
+        FreeLayerUndo(l);
+        m_proj->FreeLayer(l);
+    }
+    MarkChanged();
+    LayersChanged();
+}
+
+void CGUI :: RenameLayer()
+{
+    struct Window *win;
+    struct IconLayer *l;
+    Object *req;
+    char buf[LAYERNAMELEN];
+    uint32 result;
+
+    if (m_proj == NULL || m_proj->GetNumLayers() == 0)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    l = m_proj->GetLayer(m_proj->GetCurLayer());
+    strcpy(buf, l->name);
+    if ((req = RequesterObject,
+        REQ_TitleText, "Rename layer",
+        REQ_BodyText, "Name of the layer:",
+        REQ_Type, REQTYPE_STRING,
+        REQS_Buffer, buf,
+        REQS_MaxChars, LAYERNAMELEN - 1,
+        REQ_GadgetText, "_Rename|_Cancel",
+    EndObject) == NULL)
+        return;
+    result = IIntuition->IDoMethod(req, RM_OPENREQ, NULL, win, NULL);
+    IIntuition->DisposeObject(req);
+    if (result != 1 || buf[0] == '\0' || strcmp(buf, l->name) == 0)
+        return;
+    strcpy(l->name, buf);
+    MarkChanged();
+    UpdateLayerList();
+}
+
+/* Moves the current layer up (dir 1) or down (-1) in the stack. */
+void CGUI :: MoveLayer(int dir)
+{
+    int cur;
+
+    if (m_proj == NULL)
+        return;
+    cur = m_proj->GetCurLayer();
+    if (cur + dir < 0 || cur + dir >= m_proj->GetNumLayers())
+        return;
+    CancelStroke();
+    EndPolygon();
+    m_proj->SwapLayers(cur, cur + dir);
+    MarkChanged();
+    LayersChanged();
+}
+
+/* The list shows the top layer first. */
+void CGUI :: UpdateLayerList()
+{
+    struct Window *win;
+    struct Node *node;
+    int i, n, cur;
+    BOOL off;
+
+    if (m_win == NULL || m_layerlist == NULL)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->SetGadgetAttrs(m_layerlist, win, NULL, LISTBROWSER_Labels, ~0, TAG_DONE);
+    IListBrowser->FreeListBrowserList(&m_layerlabels);
+    n = m_proj != NULL ? m_proj->GetNumLayers() : 0;
+    cur = m_proj != NULL ? m_proj->GetCurLayer() : 0;
+    for (i = n - 1; i >= 0; i--)
+        if ((node = IListBrowser->AllocListBrowserNode(1, LBNCA_CopyText, TRUE, LBNCA_Text, m_proj->GetLayer(i)->name, TAG_DONE)) != NULL)
+            IExec->AddTail(&m_layerlabels, node);
+    IIntuition->SetGadgetAttrs(m_layerlist, win, NULL,
+        LISTBROWSER_Labels, &m_layerlabels,
+        LISTBROWSER_Selected, n > 0 ? n - 1 - cur : -1,
+        LISTBROWSER_MakeVisible, n > 0 ? n - 1 - cur : 0,
+        GA_Disabled, n == 0,
+    TAG_DONE);
+    IIntuition->RefreshGList(m_layerlist, win, NULL, 1);
+    off = (m_proj == NULL || m_proj->GetNumLayers() == 0);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || n >= MAXLAYERS, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[1], win, NULL, GA_Disabled, off || n <= 1, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[4], win, NULL, GA_Disabled, off || cur >= n - 1, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[5], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);
+}
+
+/* A row of the list was clicked. */
+void CGUI :: LayerClicked()
+{
+    struct Window *win;
+    uint32 sel = ~0;
+
+    if (m_proj == NULL)
+        return;
+    IIntuition->GetAttr(LISTBROWSER_Selected, (Object *)m_layerlist, &sel);
+    if ((int32)sel < 0 || (int)sel >= m_proj->GetNumLayers())
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    SelectLayer(m_proj->GetNumLayers() - 1 - sel);
+    LayersChanged();
+}
+
+/* ---- project files ----------------------------------------------------- */
+
+/* Saves the current icon with its layers; ask (or no project file yet)
+   brings up the file requester. */
+BOOL CGUI :: SaveProject(BOOL ask)
+{
+    struct Window *win;
+    char *name, initial[256], path[1024];
+
+    if (m_proj == NULL)
+        return FALSE;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    CancelStroke();
+    EndPolygon();
+    if (m_alphamode == 0)
+        CopyARGBToAlpha();
+    else
+        CopyAlphaToARGB();
+    if (ask || m_proj->GetProjName()[0] == '\0')
+    {
+        snprintf(initial, sizeof(initial), "%s" PROJECT_SUFFIX, IDOS->FilePart(m_proj->GetName()));
+        if ((name = RequestProjectFile(win, TRUE, projdrawer, initial)) == NULL)
+            return FALSE;
+        strncpy(path, name, sizeof(path) - sizeof(PROJECT_SUFFIX) - 1);
+        path[sizeof(path) - sizeof(PROJECT_SUFFIX) - 1] = '\0';
+        if (strlen(path) < strlen(PROJECT_SUFFIX) ||
+            strcasecmp(path + strlen(path) - strlen(PROJECT_SUFFIX), PROJECT_SUFFIX) != 0)
+            strcat(path, PROJECT_SUFFIX);
+    }
+    else
+        strcpy(path, m_proj->GetProjName());
+    if (m_proj->SaveProject(path) != SUCCESS)
+    {
+        struct EasyStruct es =
+        {
+            sizeof(struct EasyStruct), 0, "32BitIconEd",
+            "Could not save the project\n%s", "OK"
+        };
+        IIntuition->EasyRequest(win, &es, 0, path);
+        ShowDoc();
+        return FALSE;
+    }
+    m_changed = FALSE;
+    ShowDoc();
+    return TRUE;
+}
+
+/* Opens a project in a new tab. An untouched "Unnamed" icon in the
+   current tab makes way for it. */
+void CGUI :: LoadProject()
+{
+    CProject *newproj;
+    struct Window *win;
+    char *name;
+    int old;
+    BOOL untouched;
+
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if ((name = RequestProjectFile(win, FALSE, projdrawer, "")) == NULL)
+        return;
+    newproj = new CProject;
+    if (newproj->LoadProject(name) != SUCCESS)
+    {
+        struct EasyStruct es =
+        {
+            sizeof(struct EasyStruct), 0, "32BitIconEd",
+            "Could not load the project\n%s", "OK"
+        };
+        IIntuition->EasyRequest(win, &es, 0, name);
+        delete newproj;
+        return;
+    }
+    old = m_curdoc;
+    untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 &&
+        IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]) && m_proj->GetNumLayers() <= 1;
+    if (AddDoc(newproj))
+    {
+        if (untouched)
+        {
+            FreeDocAt(old);
+            m_curdoc = m_numdocs - 1;
+            ShowDoc();
+        }
+    }
+    else
+    {
+        FreeLayersUndo(newproj);
+        newproj->FreeIcon();
+        delete newproj;
+    }
+}

@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o tools.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o tools.o layers.o
 
 iconed : $(objects)
 	$(CXX) $(objects) -lauto -lraauto -athread=single -o iconed
@@ -30,3 +30,6 @@ effectswin.o : effectswin.cpp effects.h gui.h project.h
 
 tools.o : tools.cpp gui.h project.h
 	$(CXX) tools.cpp -c $(CXXFLAGS)
+
+layers.o : layers.cpp gui.h project.h
+	$(CXX) layers.cpp -c $(CXXFLAGS)

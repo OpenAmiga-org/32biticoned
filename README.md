@@ -102,6 +102,8 @@ The OpenAmiga.org project page described the goal like this:
   - Effects window: brightness, glow and size of the image, shown live, with undo/redo; its Default buttons give the look of the AmigaOS 4 selected images. Ctrl + mouse wheel zooms the image.
   - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
   - Filled ellipse tool.
+  - Layers: add, remove, merge, rename and move them; each has its own undo; the icon is saved with the layers merged.
+  - Project files (.iconproject) keep the layers and the whole icon; Load project, Save project and Save project as in the toolbar and the Project menu.
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.

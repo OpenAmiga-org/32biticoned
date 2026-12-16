@@ -33,6 +33,7 @@ enum
 struct FxState
 {
     uint32_t *src, *dst;    /* 256 pixels per row */
+    uint32_t *below, *above;    /* the other layers, or NULL with one layer */
     int w, h, zoom;
     struct FxParams hist[FX_HISTORY];
     int pos, top;           /* current entry, last entry */
@@ -62,7 +63,10 @@ static ULONG fxrenderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
         {
-            uint32_t c = fx->dst[(y / zoom) * 256 + x / zoom];
+            int i = (y / zoom) * 256 + x / zoom;
+            uint32_t c = fx->dst[i];
+            if (fx->below != NULL)
+                c = OverPixel(OverPixel(fx->below[i], c), fx->above[i]);
             uint32 bg = (((x / CHECK) ^ (y / CHECK)) & 1) ? 0x99 : 0xCC;
             uint32 a = c >> 24;
             uint32 r = (((c >> 16) & 0xFF) * a + bg * (255 - a)) / 255;
@@ -204,6 +208,24 @@ void CGUI :: Effects()
     ri.Memory = fx->src;
     IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
     memcpy(fx->dst, fx->src, 256 * 256 * 4);
+    fx->below = fx->above = NULL;
+    if (m_proj->GetNumLayers() > 1)
+    {
+        /* The preview shows the image with the other layers. */
+        fx->below = (uint32_t *)calloc(256 * 256, 4);
+        fx->above = (uint32_t *)calloc(256 * 256, 4);
+        if (fx->below != NULL && fx->above != NULL)
+        {
+            m_proj->Compose(m_state, 0, m_proj->GetCurLayer(), 0, 0, fx->w - 1, fx->h - 1, (uint32 *)fx->below);
+            m_proj->Compose(m_state, m_proj->GetCurLayer() + 1, m_proj->GetNumLayers(), 0, 0, fx->w - 1, fx->h - 1, (uint32 *)fx->above);
+        }
+        else
+        {
+            free(fx->below);
+            free(fx->above);
+            fx->below = fx->above = NULL;
+        }
+    }
     FxReset(&fx->hist[0]);
     fx->zoom = FX_VIEW / (fx->w > fx->h ? fx->w : fx->h);
     if (fx->zoom < 1)
@@ -405,5 +427,7 @@ void CGUI :: Effects()
         ApplyImage((const uint32 *)fx->dst);
     free(fx->src);
     free(fx->dst);
+    free(fx->below);
+    free(fx->above);
     free(fx);
 }

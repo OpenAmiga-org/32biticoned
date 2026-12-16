@@ -29,16 +29,25 @@
 #define GADID_PENSIZE    106
 #define GADID_ANTIALIAS  107
 #define GADID_PENPAGE    108
+#define GADID_LAYERADD   109   /* the Layers panel */
+#define GADID_LAYERREM   110
+#define GADID_LAYERMERGE 111
+#define GADID_LAYERNAME  112
+#define GADID_LAYERUP    113
+#define GADID_LAYERDOWN  114
+#define GADID_LAYERLIST  115
+
+#define PROJECT_SUFFIX ".iconproject"
 
 #define PENSIZE_MAX 16
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
-#define MAXIMAGES 40
+#define MAXIMAGES 64
 
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 16
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_LOADPROJ, GADID_SAVEPROJ, GADID_SAVEPROJAS, GADID_NUMGADS};
 
 #define MENU_PROJECT 0
 #define MENU_ICONTYPE 1
@@ -49,7 +58,10 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define ITEM_SAVE 4
 #define ITEM_SAVEAS 5
 #define ITEM_CLOSE 6
-#define ITEM_QUIT 8
+#define ITEM_LOADPROJ 8
+#define ITEM_SAVEPROJ 9
+#define ITEM_SAVEPROJAS 10
+#define ITEM_QUIT 12
 #define ITEM_SET_SKETCHBOARD 0
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
@@ -77,6 +89,9 @@ struct Operation
 
 void FreeOperation(struct Node *node);
 void FreeClipboard();
+void MoveList(struct List *from, struct List *to);
+class CProject;
+void FreeLayersUndo(CProject *proj);
 
 /* An open icon that is not the current one. The current icon's state is
    in CGUI's own members (m_proj, m_undobm, ...), so the paint code works
@@ -143,6 +158,8 @@ private:
         int     m_pensize;
         BOOL    m_antialias;
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage;
+        struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Rename, Up, Down */
+        struct List m_layerlabels;
         uint32  *m_sbase, *m_sbuf, *m_slayer;   /* 256 x 256 ARGB */
         unsigned char *m_smask;                 /* 256 x 256 coverage */
         BOOL    m_stroking;
@@ -165,6 +182,19 @@ private:
         void    PostRedraw();
 public:
         void    CancelStroke();
+        /* layers.cpp */
+        void    SetupLayers();
+        void    SelectLayer(int i);
+        void    LayersChanged();
+        void    AddLayer();
+        void    RemoveLayer();
+        void    MergeLayer();
+        void    RenameLayer();
+        void    MoveLayer(int dir);
+        void    UpdateLayerList();
+        void    LayerClicked();
+        BOOL    SaveProject(BOOL ask);
+        void    LoadProject();
         void    PreviewLost();
         void    BrushPreview(BOOL show, int32 wx, int32 wy);
         BOOL    PreviewTool();
@@ -200,6 +230,7 @@ private:
 public:
         void    MarkChanged();
 private:
+        struct Gadget *LayerButton(int id, const char *image, const char *hint);
         Object *ImageButton(int id, const char *image, const char *hint, BOOL push, BOOL selected);
         Object *CreateToolbar();
         Object *CreateToolbox();
@@ -260,6 +291,9 @@ public:
                 m_pensize = 1;
                 m_antialias = FALSE;
                 m_pensizegad = m_antialiasgad = m_penpage = NULL;
+                m_layerlist = NULL;
+                memset(m_layergad, 0, sizeof(m_layergad));
+                IExec->NewList(&m_layerlabels);
                 m_sbase = m_sbuf = m_slayer = NULL;
                 m_smask = NULL;
                 m_stroking = FALSE;

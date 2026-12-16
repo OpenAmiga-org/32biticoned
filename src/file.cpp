@@ -63,3 +63,30 @@ char *RequestPicFile( struct Window *parentwin, BOOL savemode, char *drawer )
         else
                 return NULL;
 }
+
+/* A project file (.iconproject); initial is the suggested file name. */
+char *RequestProjectFile( struct Window *parentwin, BOOL savemode, char *drawer, const char *initial )
+{
+        struct FileRequester *req;
+        BOOL result=FALSE;
+        static char name[1024];
+
+        if ((req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL)) != NULL)
+        {
+                if (IAsl->AslRequestTags((APTR)req, ASLFR_Window, parentwin, ASLFR_DoSaveMode, savemode,
+                        ASLFR_TitleText, savemode ? "Save project" : "Load project",
+                        ASLFR_DoPatterns, TRUE, ASLFR_InitialPattern, "#?.iconproject",
+                        ASLFR_InitialDrawer, drawer, ASLFR_InitialFile, initial, TAG_DONE))
+                {
+                        strcpy(name, req->fr_Drawer);
+                        strcpy(drawer, name);
+                        IDOS->AddPart(name, req->fr_File, sizeof(name) - 1);
+                        result = req->fr_File[0] != '\0';
+                }
+                IAsl->FreeAslRequest((APTR)req);
+        }
+        if (result)
+                return name;
+        else
+                return NULL;
+}

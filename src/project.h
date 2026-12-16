@@ -9,6 +9,40 @@
 #define SUCCESS 0
 #define FAILURE -1
 
+#define MAXLAYERS 16
+#define LAYERNAMELEN 32
+
+/* A layer: its two images (normal, selected) and, while it is not the
+   current layer, its undo. The current layer's images are the project's
+   own bitmaps (GetBitMap) and its undo is in CGUI, so the paint code
+   works on it as on a single image. Layer 0 is the bottom one. */
+struct IconLayer
+{
+        char name[LAYERNAMELEN];
+        struct BitMap *bm[2], *alphabm[2];      /* not the current layer */
+        struct BitMap *undobm[2];               /* not the current layer */
+        struct List undo[2];
+        struct Node *currentop[2];
+};
+
+void ClearBitMap(struct BitMap *bm);
+
+/* src over dst, both ARGB with straight (not premultiplied) alpha. */
+static inline uint32 OverPixel(uint32 d, uint32 s)
+{
+        uint32 sa = s >> 24, da = d >> 24, oa, out, k;
+
+        if (sa == 0)
+                return d;
+        if (sa == 255 || da == 0)
+                return s;
+        oa = sa * 255 + da * (255 - sa);        /* alpha, times 255 */
+        out = ((oa + 127) / 255) << 24;
+        for (k = 0; k < 24; k += 8)
+                out |= ((((s >> k) & 0xFF) * sa * 255 + ((d >> k) & 0xFF) * da * (255 - sa) + oa / 2) / oa) << k;
+        return out;
+}
+
 class CProject
 {
 private:
@@ -16,13 +50,25 @@ private:
         struct DiskObject *m_dobj;
         struct BitMap *m_bm[2], *m_alphabm[2];
         uint32 m_width, m_height;
+        struct IconLayer *m_layer[MAXLAYERS];
+        int m_numlayers, m_curlayer, m_layerseq;
+        struct BitMap *m_viewbm[2];             /* all layers together */
+        uint32 *m_viewbuf, *m_tmpbuf;           /* 256 x 256 ARGB each */
+        char m_projname[1024];                   /* project file, "" if none */
         int LoadIcon();
+        BOOL Buffers();
 public:
         CProject()
         {
                 m_name[0] = '\0';
                 m_dobj = NULL;
                 m_bm[0] = m_bm[1] = NULL;
+                m_alphabm[0] = m_alphabm[1] = NULL;
+                m_numlayers = m_curlayer = 0;
+                m_layerseq = 0;
+                m_viewbm[0] = m_viewbm[1] = NULL;
+                m_viewbuf = m_tmpbuf = NULL;
+                m_projname[0] = '\0';
         }
         int LoadDefaultIcon(int type);
         int LoadDiskIcon(char *name);
@@ -68,6 +114,31 @@ public:
         void MoveRight(int state);
         void MoveUp(int state);
         void MoveDown(int state);
+
+        /* Layers (layers in project.cpp). */
+        BOOL InitLayers();
+        int GetNumLayers() { return m_numlayers; }
+        int GetCurLayer() { return m_curlayer; }
+        struct IconLayer *GetLayer(int i) { return m_layer[i]; }
+        struct IconLayer *NewLayer();
+        void FreeLayer(struct IconLayer *l);
+        BOOL InsertLayer(int at, struct IconLayer *l);
+        struct IconLayer *RemoveLayer(int i);
+        void SetCurLayer(int i);
+        void SwapLayers(int a, int b);
+        struct BitMap *LayerBitMap(int i, int state);
+        void Compose(int state, int lo, int hi, int x0, int y0, int x1, int y1, uint32 *out);
+        struct BitMap *GetViewBitMap(int state, int x0, int y0, int x1, int y1);
+        struct BitMap *GetViewBitMap(int state)
+        {
+            return GetViewBitMap(state, 0, 0, m_width - 1, m_height - 1);
+        }
+        int SaveProject(char *name);
+        int LoadProject(char *name);
+    private:
+        int ReadProject(char *name);
+    public:
+        char *GetProjName() { return m_projname; }
 };
 
 #endif

@@ -1,6 +1,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <new>
 #include "project.h"
 #include <proto/icon.h>
 #include <proto/graphics.h>
@@ -12,6 +13,7 @@
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/bitmap.h>
+#include <proto/dos.h>
 
 extern struct BitMap *g_friendbm;
 extern uint32 colortable[256];
@@ -28,6 +30,32 @@ void CProject :: FreeIcon()
         IGraphics->FreeBitMap(m_bm[1]);
     if (m_dobj != NULL)
         IIcon->FreeDiskObject(m_dobj);
+    m_alphabm[0] = m_alphabm[1] = m_bm[0] = m_bm[1] = NULL;
+    m_dobj = NULL;
+    /* The other layers (their undo was freed by CGUI). */
+    for (int i = 0; i < m_numlayers; i++)
+    {
+        if (i != m_curlayer)
+        {
+            for (int s = 0; s < 2; s++)
+            {
+                if (m_layer[i]->bm[s] != NULL)
+                    IGraphics->FreeBitMap(m_layer[i]->bm[s]);
+                if (m_layer[i]->alphabm[s] != NULL)
+                    IGraphics->FreeBitMap(m_layer[i]->alphabm[s]);
+            }
+        }
+        delete m_layer[i];
+    }
+    m_numlayers = 0;
+    m_curlayer = 0;
+    for (int s = 0; s < 2; s++)
+        if (m_viewbm[s] != NULL)
+            IGraphics->FreeBitMap(m_viewbm[s]);
+    m_viewbm[0] = m_viewbm[1] = NULL;
+    free(m_viewbuf);
+    free(m_tmpbuf);
+    m_viewbuf = m_tmpbuf = NULL;
 }
 
 int CProject :: LoadDefaultIcon(int type)
@@ -39,7 +67,7 @@ int CProject :: LoadDefaultIcon(int type)
     {
         if (LoadIcon() == SUCCESS)
             return SUCCESS;
-        IIcon->FreeDiskObject(m_dobj);
+        { IIcon->FreeDiskObject(m_dobj); m_dobj = NULL; }
     }
     return FAILURE;
 }
@@ -55,7 +83,7 @@ int CProject :: LoadDiskIcon(char *name)
         IIcon->IconControl(m_dobj, ICONCTRLA_GetImageDataFormat, &format, TAG_DONE);
         if (format == IDFMT_BITMAPPED)
         {
-                IIcon->FreeDiskObject(m_dobj);
+                { IIcon->FreeDiskObject(m_dobj); m_dobj = NULL; }
                 if ((m_dobj = IIcon->GetIconTags(name, ICONGETA_GetPaletteMappedIcon, FALSE, TAG_DONE)) != NULL)
                 {
                         if (LoadBitMappedIcon() == SUCCESS)
@@ -64,7 +92,7 @@ int CProject :: LoadDiskIcon(char *name)
         }
         else if (format == IDFMT_PALETTEMAPPED)
         {
-                IIcon->FreeDiskObject(m_dobj);
+                { IIcon->FreeDiskObject(m_dobj); m_dobj = NULL; }
                 if ((m_dobj = IIcon->GetIconTags(name, ICONGETA_GetPaletteMappedIcon, TRUE, TAG_DONE)) != NULL)
                 {
                         if (LoadPaletteMappedIcon() == SUCCESS)
@@ -73,7 +101,7 @@ int CProject :: LoadDiskIcon(char *name)
         }
         else if (LoadIcon() == SUCCESS)
             return SUCCESS;
-        IIcon->FreeDiskObject(m_dobj);
+        { IIcon->FreeDiskObject(m_dobj); m_dobj = NULL; }
     }
     return FAILURE;
 }
@@ -132,11 +160,11 @@ int CProject :: LoadBitMappedIcon()
                                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00FFFFFF);
                                         return SUCCESS;
                                 }
-                                IGraphics->FreeBitMap(m_alphabm[0]);
+                                { IGraphics->FreeBitMap(m_alphabm[0]); m_alphabm[0] = NULL; }
                         }
-                        IGraphics->FreeBitMap(m_bm[1]);
+                        { IGraphics->FreeBitMap(m_bm[1]); m_bm[1] = NULL; }
                 }
-                IGraphics->FreeBitMap(m_bm[0]);
+                { IGraphics->FreeBitMap(m_bm[0]); m_bm[0] = NULL; }
         }
         return FAILURE;
 }
@@ -195,11 +223,11 @@ int CProject :: LoadPaletteMappedIcon()
                                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00FFFFFF);
                                         return SUCCESS;
                                 }
-                                IGraphics->FreeBitMap(m_alphabm[0]);
+                                { IGraphics->FreeBitMap(m_alphabm[0]); m_alphabm[0] = NULL; }
                         }
-                        IGraphics->FreeBitMap(m_bm[1]);
+                        { IGraphics->FreeBitMap(m_bm[1]); m_bm[1] = NULL; }
                 }
-                IGraphics->FreeBitMap(m_bm[0]);
+                { IGraphics->FreeBitMap(m_bm[0]); m_bm[0] = NULL; }
         }
         return FAILURE;
 }
@@ -291,11 +319,11 @@ int CProject :: LoadIcon()
                                                         }
                                                         return SUCCESS;
                                                 }
-                                                IGraphics->FreeBitMap(m_alphabm[0]);
+                                                { IGraphics->FreeBitMap(m_alphabm[0]); m_alphabm[0] = NULL; }
                     }
-                    IGraphics->FreeBitMap(m_bm[1]);
+                    { IGraphics->FreeBitMap(m_bm[1]); m_bm[1] = NULL; }
                 }
-                IGraphics->FreeBitMap(m_bm[0]);
+                { IGraphics->FreeBitMap(m_bm[0]); m_bm[0] = NULL; }
             }
         }
     return FAILURE;
@@ -316,7 +344,7 @@ int CProject :: SaveIcon(char *name)
                                 BLITA_DestY,                    0,
                                 BLITA_Width,                    m_width,
                                 BLITA_Height,                   m_height,
-                                BLITA_Source,                   m_bm[0],
+                                BLITA_Source,                   GetViewBitMap(0),
                                 BLITA_DestBytesPerRow,  m_width * 4,
                                 BLITA_Dest,                     data,
                                 BLITA_SrcType,                  BLITT_BITMAP,
@@ -329,7 +357,7 @@ int CProject :: SaveIcon(char *name)
                                 BLITA_DestY,                    0,
                                 BLITA_Width,                    m_width,
                                 BLITA_Height,                   m_height,
-                                BLITA_Source,                   m_bm[1],
+                                BLITA_Source,                   GetViewBitMap(1),
                                 BLITA_DestBytesPerRow,  m_width * 4,
                                 BLITA_Dest,                     data2,
                                 BLITA_SrcType,                  BLITT_BITMAP,
@@ -470,4 +498,479 @@ void CProject :: MoveDown(int state)
         rp.BitMap = m_bm[state];
         for (i = 0; i < 256; i++)
                 IP96->p96WritePixel(&rp, i, 0, 0x00000000);
+}
+
+/* ---- layers ------------------------------------------------------------ */
+
+#define LSIZE 256
+
+/* Makes every pixel 0x00000000 (BMF_CLEAR leaves the screen's background
+   colour, opaque). */
+void ClearBitMap(struct BitMap *bm)
+{
+    struct RastPort rp;
+
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = bm;
+    IP96->p96RectFill(&rp, 0, 0, LSIZE - 1, LSIZE - 1, 0x00000000);
+}
+
+static struct BitMap *AllocLayerBitMap()
+{
+    struct BitMap *bm;
+
+    if ((bm = IGraphics->AllocBitMap(LSIZE, LSIZE, 32, BMF_CLEAR, g_friendbm)) != NULL)
+        ClearBitMap(bm);
+    return bm;
+}
+
+BOOL CProject :: Buffers()
+{
+    if (m_viewbuf == NULL)
+        m_viewbuf = (uint32 *)malloc(LSIZE * LSIZE * 4);
+    if (m_tmpbuf == NULL)
+        m_tmpbuf = (uint32 *)malloc(LSIZE * LSIZE * 4);
+    return m_viewbuf != NULL && m_tmpbuf != NULL;
+}
+
+/* The icon's images become "Layer 0", the only layer. */
+BOOL CProject :: InitLayers()
+{
+    struct IconLayer *l;
+
+    if (m_numlayers > 0)
+        return TRUE;
+    if ((l = new (std::nothrow) IconLayer) == NULL)
+        return FALSE;
+    memset(l, 0, sizeof(*l));
+    IExec->NewList(&l->undo[0]);
+    IExec->NewList(&l->undo[1]);
+    strcpy(l->name, "Layer 0");
+    m_layer[0] = l;
+    m_numlayers = 1;
+    m_curlayer = 0;
+    m_layerseq = 1;
+    return TRUE;
+}
+
+/* A new, empty layer named "Layer n" (not in the list yet). */
+struct IconLayer *CProject :: NewLayer()
+{
+    struct IconLayer *l;
+    int s;
+
+    if ((l = new (std::nothrow) IconLayer) == NULL)
+        return NULL;
+    memset(l, 0, sizeof(*l));
+    IExec->NewList(&l->undo[0]);
+    IExec->NewList(&l->undo[1]);
+    snprintf(l->name, LAYERNAMELEN, "Layer %d", m_layerseq++);
+    for (s = 0; s < 2; s++)
+    {
+        l->bm[s] = AllocLayerBitMap();
+        l->alphabm[s] = AllocLayerBitMap();
+        if (l->bm[s] == NULL || l->alphabm[s] == NULL)
+        {
+            FreeLayer(l);
+            return NULL;
+        }
+    }
+    return l;
+}
+
+/* Frees a layer that is not in the list and not the current one (its
+   undo must be freed already). */
+void CProject :: FreeLayer(struct IconLayer *l)
+{
+    int s;
+
+    for (s = 0; s < 2; s++)
+    {
+        if (l->bm[s] != NULL)
+            IGraphics->FreeBitMap(l->bm[s]);
+        if (l->alphabm[s] != NULL)
+            IGraphics->FreeBitMap(l->alphabm[s]);
+    }
+    delete l;
+}
+
+BOOL CProject :: InsertLayer(int at, struct IconLayer *l)
+{
+    int i;
+
+    if (m_numlayers >= MAXLAYERS || at < 0 || at > m_numlayers)
+        return FALSE;
+    for (i = m_numlayers; i > at; i--)
+        m_layer[i] = m_layer[i - 1];
+    m_layer[at] = l;
+    m_numlayers++;
+    if (at <= m_curlayer && m_numlayers > 1)
+        m_curlayer++;
+    return TRUE;
+}
+
+/* Takes a layer that is not the current one out of the list. */
+struct IconLayer *CProject :: RemoveLayer(int i)
+{
+    struct IconLayer *l;
+    int j;
+
+    if (i < 0 || i >= m_numlayers || i == m_curlayer)
+        return NULL;
+    l = m_layer[i];
+    for (j = i; j < m_numlayers - 1; j++)
+        m_layer[j] = m_layer[j + 1];
+    m_numlayers--;
+    if (i < m_curlayer)
+        m_curlayer--;
+    return l;
+}
+
+/* Makes layer i the current one: its images become the project's own. */
+void CProject :: SetCurLayer(int i)
+{
+    struct IconLayer *old = m_layer[m_curlayer], *l = m_layer[i];
+    int s;
+
+    if (i == m_curlayer)
+        return;
+    for (s = 0; s < 2; s++)
+    {
+        old->bm[s] = m_bm[s];
+        old->alphabm[s] = m_alphabm[s];
+        m_bm[s] = l->bm[s];
+        m_alphabm[s] = l->alphabm[s];
+        l->bm[s] = l->alphabm[s] = NULL;
+    }
+    m_curlayer = i;
+}
+
+/* Swaps two layers in the stack (the current one goes with its place). */
+void CProject :: SwapLayers(int a, int b)
+{
+    struct IconLayer *t = m_layer[a];
+
+    m_layer[a] = m_layer[b];
+    m_layer[b] = t;
+    if (m_curlayer == a)
+        m_curlayer = b;
+    else if (m_curlayer == b)
+        m_curlayer = a;
+}
+
+struct BitMap *CProject :: LayerBitMap(int i, int state)
+{
+    return i == m_curlayer ? m_bm[state] : m_layer[i]->bm[state];
+}
+
+/* Puts layers lo .. hi-1 together (bottom first) into out (256 pixels
+   per row), for the rectangle x0, y0 - x1, y1. */
+void CProject :: Compose(int state, int lo, int hi, int x0, int y0, int x1, int y1, uint32 *out)
+{
+    struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    int i, x, y, w, h;
+
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > LSIZE - 1) x1 = LSIZE - 1;
+    if (y1 > LSIZE - 1) y1 = LSIZE - 1;
+    w = x1 - x0 + 1;
+    h = y1 - y0 + 1;
+    if (w <= 0 || h <= 0)
+        return;
+    for (y = y0; y <= y1; y++)
+        memset(out + y * LSIZE + x0, 0, w * 4);
+    if (!Buffers())
+        return;
+    IGraphics->InitRastPort(&rp);
+    ri.Memory = m_tmpbuf;
+    for (i = lo; i < hi; i++)
+    {
+        rp.BitMap = LayerBitMap(i, state);
+        IP96->p96ReadPixelArray(&ri, x0, y0, &rp, x0, y0, w, h);
+        for (y = y0; y <= y1; y++)
+            for (x = x0; x <= x1; x++)
+                out[y * LSIZE + x] = OverPixel(out[y * LSIZE + x], m_tmpbuf[y * LSIZE + x]);
+    }
+}
+
+/* The image as it looks, all layers together; with one layer it is the
+   layer itself. Only the rectangle given is brought up to date. */
+struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int y1)
+{
+    struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+
+    if (m_numlayers <= 1)
+        return m_bm[state];
+    if (m_viewbm[state] == NULL && (m_viewbm[state] = IGraphics->AllocBitMap(LSIZE, LSIZE, 32, BMF_CLEAR, m_bm[state])) == NULL)
+        return m_bm[state];
+    if (!Buffers())
+        return m_bm[state];
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > LSIZE - 1) x1 = LSIZE - 1;
+    if (y1 > LSIZE - 1) y1 = LSIZE - 1;
+    if (x0 > x1 || y0 > y1)
+        return m_viewbm[state];
+    Compose(state, 0, m_numlayers, x0, y0, x1, y1, m_viewbuf);
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = m_viewbm[state];
+    ri.Memory = m_viewbuf;
+    IP96->p96WritePixelArray(&ri, x0, y0, &rp, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    return m_viewbm[state];
+}
+
+/* ---- project files ------------------------------------------------------
+
+   A project keeps an icon with all its layers:
+     "IEDP", version (1), width, height, number of layers, current layer,
+     layer counter, length of the icon file, icon name (256 bytes),
+     the icon file (.info, everything but the images: tool types, default
+     tool, type, position, ...; its images are the layers together),
+     then per layer: name (32 bytes), normal image, selected image
+     (width x height ARGB each). All numbers are 32 bit big endian. */
+
+#define PROJ_MAGIC 0x49454450   /* "IEDP" */
+#define PROJ_VERSION 1
+
+/* A temporary icon file, named after this task so that two iconeds don't
+   share it. */
+static void TempName(char *buf, int len)
+{
+    snprintf(buf, len, "T:iconed_project_%08lx", (unsigned long)IExec->FindTask(NULL));
+}
+
+struct ProjHeader
+{
+    uint32 magic, version, width, height, numlayers, curlayer, layerseq, infosize;
+    char iconname[256];
+};
+
+static BOOL WriteAll(BPTR fh, const void *buf, int32 len)
+{
+    return IDOS->Write(fh, buf, len) == len;
+}
+
+static BOOL ReadAll(BPTR fh, void *buf, int32 len)
+{
+    return IDOS->Read(fh, buf, len) == len;
+}
+
+int CProject :: SaveProject(char *name)
+{
+    struct ProjHeader hd;
+    struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    BPTR fh, ifh;
+    uint8 *info = NULL;
+    int64 isize;
+    int i, s, y;
+    BOOL ok;
+    char temp[64], tempinfo[72], newname[1040];
+    BOOL deleted;
+
+    if (!Buffers())
+        return FAILURE;
+    TempName(temp, sizeof(temp));
+    snprintf(tempinfo, sizeof(tempinfo), "%s.info", temp);
+    /* The icon file as Save would write it. */
+    if (!SaveIcon(temp))
+    {
+        IDOS->Delete(tempinfo);
+        return FAILURE;
+    }
+    if ((ifh = IDOS->Open(tempinfo, MODE_OLDFILE)) == ZERO)
+    {
+        IDOS->Delete(tempinfo);
+        return FAILURE;
+    }
+    isize = IDOS->GetFileSize(ifh);
+    if (isize > 0 && isize < 16 * 1024 * 1024 && (info = (uint8 *)malloc(isize)) != NULL)
+        ok = ReadAll(ifh, info, (int32)isize);
+    else
+        ok = FALSE;
+    IDOS->Close(ifh);
+    IDOS->Delete(tempinfo);
+    if (!ok)
+    {
+        free(info);
+        return FAILURE;
+    }
+    memset(&hd, 0, sizeof(hd));
+    hd.magic = PROJ_MAGIC;
+    hd.version = PROJ_VERSION;
+    hd.width = m_width;
+    hd.height = m_height;
+    hd.numlayers = m_numlayers;
+    hd.curlayer = m_curlayer;
+    hd.layerseq = m_layerseq;
+    hd.infosize = (uint32)isize;
+    strncpy(hd.iconname, m_name, sizeof(hd.iconname) - 1);
+    /* Written under a new name first: a failed save leaves the old file. */
+    snprintf(newname, sizeof(newname), "%s.new", name);
+    if ((fh = IDOS->Open(newname, MODE_NEWFILE)) == ZERO)
+    {
+        free(info);
+        return FAILURE;
+    }
+    ok = WriteAll(fh, &hd, sizeof(hd)) && WriteAll(fh, info, hd.infosize);
+    free(info);
+    IGraphics->InitRastPort(&rp);
+    ri.Memory = m_tmpbuf;
+    for (i = 0; ok && i < m_numlayers; i++)
+    {
+        ok = WriteAll(fh, m_layer[i]->name, LAYERNAMELEN);
+        for (s = 0; ok && s < 2; s++)
+        {
+            rp.BitMap = LayerBitMap(i, s);
+            IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, m_width, m_height);
+            for (y = 0; ok && y < (int)m_height; y++)
+                ok = WriteAll(fh, m_tmpbuf + y * LSIZE, m_width * 4);
+        }
+    }
+    if (!IDOS->Close(fh))
+        ok = FALSE;
+    deleted = FALSE;
+    if (ok)
+    {
+        deleted = IDOS->Delete(name);
+        ok = IDOS->Rename(newname, name);
+    }
+    if (!ok)
+    {
+        /* With the old file gone, the new one is all there is: keep it. */
+        if (!deleted)
+            IDOS->Delete(newname);
+        return FAILURE;
+    }
+    strncpy(m_projname, name, sizeof(m_projname) - 1);
+    m_projname[sizeof(m_projname) - 1] = '\0';
+    return SUCCESS;
+}
+
+/* Writes ARGB pixels (256 per row) into an image and its grey alpha. */
+static void PutPixels(uint32 *buf, uint32 *grey, struct BitMap *bm, struct BitMap *abm, uint32 w, uint32 h)
+{
+    struct RenderInfo ri = {buf, LSIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 i;
+
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = bm;
+    IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, w, h);
+    for (i = 0; i < LSIZE * LSIZE; i++)
+        grey[i] = (buf[i] >> 24) * 0x00010101;
+    ri.Memory = grey;
+    rp.BitMap = abm;
+    IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, w, h);
+}
+
+/* Loads a project into this (empty) CProject; on failure it is empty
+   again. */
+int CProject :: LoadProject(char *name)
+{
+    if (ReadProject(name) == SUCCESS)
+        return SUCCESS;
+    FreeIcon();
+    return FAILURE;
+}
+
+int CProject :: ReadProject(char *name)
+{
+    struct ProjHeader hd;
+    BPTR fh, ifh;
+    uint8 *info;
+    uint32 i, s, y;
+    BOOL ok;
+    char temp[64], tempinfo[72];
+
+    TempName(temp, sizeof(temp));
+    snprintf(tempinfo, sizeof(tempinfo), "%s.info", temp);
+
+    if (!Buffers())
+        return FAILURE;
+    if ((fh = IDOS->Open(name, MODE_OLDFILE)) == ZERO)
+        return FAILURE;
+    if (!ReadAll(fh, &hd, sizeof(hd)) || hd.magic != PROJ_MAGIC || hd.version != PROJ_VERSION ||
+        hd.width < 1 || hd.width > LSIZE || hd.height < 1 || hd.height > LSIZE ||
+        hd.numlayers < 1 || hd.numlayers > MAXLAYERS || hd.curlayer >= hd.numlayers ||
+        hd.infosize == 0 || hd.infosize > 16 * 1024 * 1024 || (info = (uint8 *)malloc(hd.infosize)) == NULL)
+    {
+        IDOS->Close(fh);
+        return FAILURE;
+    }
+    hd.iconname[sizeof(hd.iconname) - 1] = '\0';
+    /* The icon file: everything but the layers. */
+    ok = ReadAll(fh, info, hd.infosize);
+    if (ok && (ifh = IDOS->Open(tempinfo, MODE_NEWFILE)) != ZERO)
+    {
+        ok = WriteAll(ifh, info, hd.infosize);
+        IDOS->Close(ifh);
+    }
+    else
+        ok = FALSE;
+    free(info);
+    if (ok)
+        ok = LoadDiskIcon(temp) == SUCCESS;
+    IDOS->Delete(tempinfo);
+    if (!ok)
+    {
+        IDOS->Close(fh);
+        return FAILURE;
+    }
+    if (m_width != hd.width || m_height != hd.height)
+        ok = FALSE;
+    /* The layers. */
+    m_numlayers = 0;
+    m_layerseq = 0;
+    m_curlayer = -1;    /* until the current layer is read */
+    for (i = 0; ok && i < hd.numlayers; i++)
+    {
+        struct IconLayer *l;
+
+        if (i == hd.curlayer)
+        {
+            if ((l = new (std::nothrow) IconLayer) == NULL)
+            {
+                ok = FALSE;
+                break;
+            }
+            memset(l, 0, sizeof(*l));
+            IExec->NewList(&l->undo[0]);
+            IExec->NewList(&l->undo[1]);
+        }
+        else if ((l = NewLayer()) == NULL)
+        {
+            ok = FALSE;
+            break;
+        }
+        m_layer[m_numlayers++] = l;
+        if (i == hd.curlayer)
+            m_curlayer = i;
+        ok = ReadAll(fh, l->name, LAYERNAMELEN);
+        l->name[LAYERNAMELEN - 1] = '\0';
+        for (s = 0; ok && s < 2; s++)
+        {
+            memset(m_tmpbuf, 0, LSIZE * LSIZE * 4);
+            for (y = 0; ok && y < hd.height; y++)
+                ok = ReadAll(fh, m_tmpbuf + y * LSIZE, hd.width * 4);
+            if (ok)
+            {
+                if (i == hd.curlayer)
+                    PutPixels(m_tmpbuf, m_viewbuf, m_bm[s], m_alphabm[s], LSIZE, LSIZE);
+                else
+                    PutPixels(m_tmpbuf, m_viewbuf, l->bm[s], l->alphabm[s], LSIZE, LSIZE);
+            }
+        }
+    }
+    IDOS->Close(fh);
+    m_layerseq = hd.layerseq > m_numlayers ? hd.layerseq : m_numlayers;
+    if (!ok || m_numlayers != (int)hd.numlayers)
+        return FAILURE;
+    SetName(hd.iconname);
+    strncpy(m_projname, name, sizeof(m_projname) - 1);
+    m_projname[sizeof(m_projname) - 1] = '\0';
+    return SUCCESS;
 }

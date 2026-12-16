@@ -98,6 +98,10 @@ struct NewMenu mymenu[]=
     {NM_ITEM,  "Save Icon as...", "A", 0, 0, 0},
     {NM_ITEM,  "Close Icon     ", "W", 0, 0, 0},
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
+    {NM_ITEM,  "Load Project...   ", "L", 0, 0, 0},
+    {NM_ITEM,  "Save Project      ", "P", 0, 0, 0},
+    {NM_ITEM,  "Save Project as...", 0, 0, 0, 0},
+    {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
     {NM_ITEM,  "Quit           ", "Q", 0, 0, 0},
     {NM_TITLE, "Icon Type", 0, 0, 0, 0},
     {NM_ITEM,  "Disk   ", "1", CHECKIT, 30, 0}, // 1
@@ -247,7 +251,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     width = x2 - x1 + 1;
     height = y2 - y1 + 1;
     if (m_alphamode == 0)
-        friendbm = m_proj->GetBitMap(m_state);
+        friendbm = m_proj->GetViewBitMap(m_state, x1, y1, x2, y2);
     else
         friendbm = m_proj->GetAlphaBitMap(m_state);
     if ((bm = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
@@ -396,7 +400,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     }
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
     if ((alphamode = gui->GetAlphaMode()) == 0)
-        friendbm = proj->GetBitMap(gui->GetState());
+        friendbm = proj->GetViewBitMap(gui->GetState());
     else
         friendbm = proj->GetAlphaBitMap(gui->GetState());
     if ((bm = IGraphics->AllocBitMap(box->Width, box->Height, 32, BMF_CLEAR, friendbm)) == NULL)
@@ -549,7 +553,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     state = (((struct Gadget *)space)->GadgetID == GADID_PREVIEW1) ? 1 : 0;
     if (gui->GetPreviewFlip() == state)
         state ^= 1;
-    friendbm = proj->GetBitMap(state);
+    friendbm = proj->GetViewBitMap(state);
     width = box->Width;
     height = box->Height;
     iw = (proj->GetWidth() < width) ? proj->GetWidth() : width;
@@ -803,7 +807,7 @@ void CGUI :: SetProps()
    paint code needs no changes; m_docs[m_curdoc] is out of date while its
    icon is the current one. StoreDoc() and FetchDoc() move it out and in. */
 
-static void MoveList(struct List *from, struct List *to)
+void MoveList(struct List *from, struct List *to)
 {
     struct Node *node;
 
@@ -881,6 +885,7 @@ void CGUI :: FreeDocAt(int i)
     }
     if (d->proj != NULL)
     {
+        FreeLayersUndo(d->proj);
         d->proj->FreeIcon();
         delete d->proj;
     }
@@ -939,6 +944,7 @@ BOOL CGUI :: AddDoc(CProject *proj)
     m_docs[m_curdoc].proj = proj;
     IExec->NewList(&m_docs[m_curdoc].undobuffer[0]);
     IExec->NewList(&m_docs[m_curdoc].undobuffer[1]);
+    SetupLayers();
     ShowDoc();
     return TRUE;
 }
@@ -1029,7 +1035,9 @@ BOOL CGUI :: SaveDoc(BOOL ask)
         ShowDoc();
         return FALSE;
     }
-    m_changed = FALSE;
+    /* The icon holds the layers merged: they are only kept by a project. */
+    if (m_proj->GetNumLayers() <= 1)
+        m_changed = FALSE;
     ShowDoc();
     return TRUE;
 }
@@ -1113,13 +1121,15 @@ void CGUI :: UpdateGadgets()
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
         GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS,
-        GADID_COPY, GADID_PASTE
+        GADID_COPY, GADID_PASTE, GADID_SAVEPROJ, GADID_SAVEPROJAS
     };
     static const uint32 menus[] =
     {
         FULLMENUNUM(MENU_PROJECT, ITEM_SAVE, NOSUB),
         FULLMENUNUM(MENU_PROJECT, ITEM_SAVEAS, NOSUB),
         FULLMENUNUM(MENU_PROJECT, ITEM_CLOSE, NOSUB),
+        FULLMENUNUM(MENU_PROJECT, ITEM_SAVEPROJ, NOSUB),
+        FULLMENUNUM(MENU_PROJECT, ITEM_SAVEPROJAS, NOSUB),
         FULLMENUNUM(MENU_SKETCHBOARD, NOITEM, NOSUB),
         FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
     };
@@ -1148,7 +1158,8 @@ static BOOL NeedsIcon(uint32 id)
 {
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS ||
-        id == GADID_COPY || id == GADID_PASTE;
+        id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVEPROJ || id == GADID_SAVEPROJAS ||
+        (id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -1159,6 +1170,7 @@ void CGUI :: ShowDoc()
         return;
     UpdateGadgets();
     UpdateClipGadgets();
+    UpdateLayerList();
     SetTitle();
     SetProps();
     Redraw();
@@ -1202,7 +1214,8 @@ void CGUI :: LoadIcon()
     {
         newproj->SetName(name);
         old = m_curdoc;
-        untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]);
+        untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]) &&
+            m_proj->GetNumLayers() <= 1;
         if (AddDoc(newproj))
         {
             if (untouched)
@@ -1438,6 +1451,36 @@ int CGUI :: Handle()
             case GADID_SAVE:
                 SaveDoc(FALSE);
                 break;
+            case GADID_LOADPROJ:
+                LoadProject();
+                break;
+            case GADID_SAVEPROJ:
+                SaveProject(FALSE);
+                break;
+            case GADID_SAVEPROJAS:
+                SaveProject(TRUE);
+                break;
+            case GADID_LAYERADD:
+                AddLayer();
+                break;
+            case GADID_LAYERREM:
+                RemoveLayer();
+                break;
+            case GADID_LAYERMERGE:
+                MergeLayer();
+                break;
+            case GADID_LAYERNAME:
+                RenameLayer();
+                break;
+            case GADID_LAYERUP:
+                MoveLayer(1);
+                break;
+            case GADID_LAYERDOWN:
+                MoveLayer(-1);
+                break;
+            case GADID_LAYERLIST:
+                LayerClicked();
+                break;
             case GADID_TABS:
                 {
                     uint32 closed = ~0, current = 0;
@@ -1607,7 +1650,7 @@ int CGUI :: Handle()
             menunum = MENUNUM(menu);
             itemnum = ITEMNUM(menu);
             if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_PROJECT &&
-                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN || itemnum == ITEM_QUIT)))
+                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN || itemnum == ITEM_LOADPROJ || itemnum == ITEM_QUIT)))
                 break;
             if (menunum == MENU_PROJECT)
             {
@@ -1621,6 +1664,12 @@ int CGUI :: Handle()
                     SaveDoc(TRUE);
                 else if (itemnum == ITEM_CLOSE)
                     CloseDoc(TRUE);
+                else if (itemnum == ITEM_LOADPROJ)
+                    LoadProject();
+                else if (itemnum == ITEM_SAVEPROJ)
+                    SaveProject(FALSE);
+                else if (itemnum == ITEM_SAVEPROJAS)
+                    SaveProject(TRUE);
                 else if (itemnum == ITEM_QUIT)
                 {
                     if (ConfirmQuit())
@@ -1674,6 +1723,21 @@ int CGUI :: Handle()
 }
 
 /* A toolbar button with an AISS image (or the one in PROGDIR:Images/). */
+/* A small image button of the Layers panel. */
+struct Gadget *CGUI :: LayerButton(int id, const char *image, const char *hint)
+{
+    char selimage[32];
+
+    strcpy(selimage, image);
+    strcat(selimage, "_s");
+    return (struct Gadget *)ButtonObject,
+        GA_ID, id,
+        GA_RelVerify, TRUE,
+        GA_HintInfo, hint,
+        GA_Image, MakeImage(TBImage(image), TBImage(selimage)),
+    EndObject;
+}
+
 Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL push, BOOL selected)
 {
         char selimage[32];
@@ -1704,6 +1768,14 @@ Object *CGUI :: CreateToolbar()
                 LAYOUT_AddChild, ImageButton(GADID_SAVE, "save", "Save icon", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_SAVEAS, "saveas", "Save icon as...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_LOADPROJ, "projectopen", "Load project (all layers)...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_SAVEPROJ, "projectsave", "Save project (all layers)", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_SAVEPROJAS, "projectsaveas", "Save project as...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
                 CHILD_WeightedWidth, 0,
@@ -1881,7 +1953,32 @@ Object *CGUI :: CreateView()
                                 PAGE_Current, 0,
                         EndObject,
                         CHILD_WeightedHeight, 0,
-                        LAYOUT_AddChild, SpaceObject, EndObject,
+                        LAYOUT_AddChild, VGroupObject,
+                                LAYOUT_BevelStyle, BVS_GROUP,
+                                LAYOUT_Label, "Layers",
+                                LAYOUT_AddChild, HGroupObject,
+                                        LAYOUT_EvenSize, TRUE,
+                                        LAYOUT_AddChild, m_layergad[0] = LayerButton(GADID_LAYERADD, "layeradd", "Adds a layer above the current one"),
+                                        LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
+                                        LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
+                                        LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Renames the current layer"),
+                                EndGroup,
+                                CHILD_WeightedHeight, 0,
+                                LAYOUT_AddChild, m_layerlist = (struct Gadget *)ListBrowserObject,
+                                        GA_ID, GADID_LAYERLIST,
+                                        GA_RelVerify, TRUE,
+                                        LISTBROWSER_Labels, &m_layerlabels,
+                                        LISTBROWSER_ShowSelected, TRUE,
+                                        LISTBROWSER_AutoFit, TRUE,
+                                EndObject,
+                                CHILD_MinHeight, 60,
+                                LAYOUT_AddChild, HGroupObject,
+                                        LAYOUT_EvenSize, TRUE,
+                                        LAYOUT_AddChild, m_layergad[4] = LayerButton(GADID_LAYERUP, "layerup", "Moves the current layer up"),
+                                        LAYOUT_AddChild, m_layergad[5] = LayerButton(GADID_LAYERDOWN, "layerdown", "Moves the current layer down"),
+                                EndGroup,
+                                CHILD_WeightedHeight, 0,
+                        EndGroup,
                 EndGroup,
                 CHILD_WeightedWidth, 0,
         EndGroup;
@@ -2164,7 +2261,12 @@ void CGUI :: SetState(int state)
 
     CancelStroke();
     EndPolygon();
+    /* The alpha image is the true one while the alpha channel is edited. */
+    if (m_alphamode)
+        CopyAlphaToARGB();
     m_state = state ? 1 : 0;
+    if (m_alphamode)
+        CopyARGBToAlpha();
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_STATE], win, NULL, GA_Selected, m_state, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, RADIOBUTTON_Selected, m_state, TAG_DONE);
@@ -2328,6 +2430,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         }
         FreeImages();
         FreeStateLabels();
+        IListBrowser->FreeListBrowserList(&m_layerlabels);
         IIntuition->CloseScreen(m_s);
         m_s = NULL;
         return FAILURE;
@@ -2347,6 +2450,7 @@ void CGUI :: Shutdown()
             IClickTab->FreeClickTabNode(node);
         FreeImages();
         FreeStateLabels();
+        IListBrowser->FreeListBrowserList(&m_layerlabels);
         free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask); free(m_bpsave);
         m_sbase = m_sbuf = m_slayer = NULL;
         m_smask = NULL;

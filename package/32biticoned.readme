@@ -61,19 +61,20 @@ also works without AISS.
 ## Using it
 
 Start `iconed` from its icon. It opens its own screen with one window:
-the main toolbar (new, open, save, save as, zoom, image, alpha channel,
-grid, move, copy, paste, effects) at the top, the paint tools on the
-left, the zoomed image with a preview of both icon images in the middle
-and the colours below the image. The radio buttons above the previews
-choose the image you edit (normal or selected); hold the mouse button on
-a preview to see the other image there. Each open icon has a tab above
-the image; New and Open add a tab, the tab's close button or
-Project/Close Icon closes it. When the last one is closed, the view says
-"No icon loaded" until New or Open adds a tab again. A tab marked with
-`*` has changes that are not saved; iconed asks before it closes or
-quits without saving them. `GettingStarted.guide` describes the tools
-and the menus (it still shows the windows of 1.x). Quit with the close
-gadget of the window or Project/Quit.
+the main toolbar (new, open, save, save as, load project, save project,
+save project as, zoom, image, alpha channel, grid, move, copy, paste,
+effects) at the top, the paint tools on the left, the zoomed image with
+a preview of both icon images in the middle and the colours below the
+image. The radio buttons above the previews choose the image you edit
+(normal or selected); hold the mouse button on a preview to see the
+other image there. Each open icon has a tab above the image; New and
+Open add a tab, the tab's close button or Project/Close Icon closes it.
+When the last one is closed, the view says "No icon loaded" until New or
+Open adds a tab again. A tab marked with `*` has changes that are not
+saved; iconed asks before it closes or quits without saving them.
+`GettingStarted.guide` describes the tools and the menus (it still shows
+the windows of 1.x). Quit with the close gadget of the window or
+Project/Quit.
 
 For an ellipse or a filled ellipse, press at the centre and drag
 outwards; the filled ellipse is smooth with Anti-alias on. To draw a
@@ -100,6 +101,25 @@ icon anywhere in it, for example to the middle, with a frame around
 it. All tools but the filled polygon and the pipette can be used
 outside the icon too; only what falls inside the icon is painted, so a
 brush or a shape can be put half over the edge.
+
+Each icon has layers, listed under "Layers" below the previews with the
+top layer first. A new or loaded icon has one, "Layer 0". Click a layer
+to make it the current one: drawing, the effects, copy and paste, Clear
+and Undo/Redo work on the current layer only (each layer has its own
+undo), while the view and the previews show all layers together, the
+bottom one first. Add puts a new, empty layer above the current one;
+Remove deletes the current layer (it asks first, and it cannot be
+undone); Merge puts the current layer onto the one below (it asks first;
+Undo on that layer takes the merge back, but the merged layer itself is
+gone); Rename gives the layer a new name; Move up and Move down change
+its place in the stack. Both images of the icon (normal and selected)
+share the layers. Saving the icon saves the layers merged into one
+image, so with more than one layer the tab stays marked as changed until
+you save a project. To keep the layers, use Save project (or Project /
+Save Project): it writes a .iconproject file with the layers and
+everything else of the icon (tool types, default tool, type, position).
+Load project opens one in a new tab; Save project then writes to the
+same file, Save project as asks for a name.
 
 The effects button opens the Effects window for the image you edit. It
 shows the image zoomed and at its real size, with the effects applied
@@ -149,6 +169,11 @@ images in `Images/` were drawn for this release and are public domain.
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.
 - Filled ellipse tool.
+- Layers: add, remove, merge, rename and move them; each has its own
+  undo; the icon is saved with the layers merged.
+- Project files (.iconproject) keep the layers and the whole icon;
+  Load project, Save project and Save project as in the toolbar and
+  the Project menu.
 - The view is larger than the icon: the icon can be scrolled anywhere
   in it, and drawing over its edges paints only the part inside.
 - iconed asks before it closes an icon or quits with changes that are

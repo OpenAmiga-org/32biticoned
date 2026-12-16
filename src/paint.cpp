@@ -218,7 +218,7 @@ void CGUI :: Undo()
     int i, j;
 
     CancelStroke();
-    if (m_currentop[m_state] == NULL)
+    if (m_currentop[m_state] == NULL || m_undobm[m_state] == NULL)
         return;
     MarkChanged();
     IGraphics->InitRastPort(&rp);
@@ -353,6 +353,8 @@ void CGUI :: Undo()
 
 void CGUI :: CopyBuffer(int state)
 {
+    if (m_undobm[state] == NULL)
+        return;
     IGraphics->BltBitMap(m_proj->GetBitMap(state), 0, 0, m_undobm[state], 0, 0, 256, 256, 0xC0, 0xFF, NULL);
     FlushBuffer(state);
 }
@@ -561,7 +563,11 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
             {
                 if (m_alphamode == 0)
                 {
-                    color = IP96->p96ReadPixel(&rp, mx, my);
+                    /* The colour as it is seen, all layers together. */
+                    struct RastPort vrp;
+                    IGraphics->InitRastPort(&vrp);
+                    vrp.BitMap = m_proj->GetViewBitMap(m_state, mx, my, mx, my);
+                    color = IP96->p96ReadPixel(&vrp, mx, my);
                     SetAlphaComponent(color >> 24);
                     SetRedComponent((color >> 16) & 0xFF);
                     SetGreenComponent((color >> 8) & 0xFF);
