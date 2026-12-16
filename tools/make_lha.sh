@@ -58,7 +58,8 @@ cp "$BIN" "$D/iconed"
 "$STRIP" "$D/iconed"
 cp "$ROOT"/package/32biticoned/Images/* "$D/Images/"
 cp "$ROOT/package/32biticoned/GettingStarted.guide" "$D/"
-cp "$ROOT/LICENSE" "$D/"
+# the licence names people with non-ASCII letters: ISO-8859-1 too
+iconv -f UTF-8 -t ISO-8859-1 "$ROOT/LICENSE" > "$D/LICENSE"
 # Amiga readmes are ISO-8859-1
 sed -e "s/@VERSION@/$ver/g" -e "s/@DATE@/$date/g" "$ROOT/package/32biticoned.readme" \
 	| iconv -f UTF-8 -t ISO-8859-1 > "$STAGE/32biticoned.readme"

@@ -30,6 +30,12 @@ want it. Start `iconed`; `GettingStarted.guide` is the manual. The
 window positions and palette are saved in `ENV:` and
 `ENVARC:32biticoned.config`.
 
+## License
+
+MIT, see [LICENSE](LICENSE): Robert Szacki (1.x, with his permission)
+and Björn Hagström (2.0). Contributions are accepted under the MIT
+licence; each contributor keeps the copyright of their own changes.
+
 ## Building
 
 `src/makefile` builds `iconed` with the adtools GCC 11 cross compiler,

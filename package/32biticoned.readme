@@ -160,8 +160,10 @@ defaults; the palette of settings saved by 1.x is taken over.
 
 ## License
 
-MIT, see `LICENSE` (Robert Szacki, with his permission). The toolbar
-images in `Images/` were drawn for this release and are public domain.
+MIT, see `LICENSE`: Robert Szacki (with his permission) and Björn
+Hagström. Contributions are accepted under the same licence. The
+toolbar images in `Images/` were drawn for this release and are public
+domain.
 
 ## History
 
