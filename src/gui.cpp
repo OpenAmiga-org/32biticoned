@@ -656,8 +656,44 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
             return 0;
         gui->SetProps();
         break;
+    case IDCMP_EXTENDEDMOUSE:
+        /* Ctrl + mouse wheel over the image zooms in or out. */
+        if ((gui = (CGUI *)hook->h_Data) == NULL || msg->Code != IMSGCODE_INTUIWHEELDATA ||
+            !(msg->Qualifier & IEQUALIFIER_CONTROL) || gui->GetProject() == NULL)
+            return 0;
+        {
+            struct IntuiWheelData *wd = (struct IntuiWheelData *)msg->IAddress;
+
+            box = NULL;
+            IIntuition->GetAttr(SPACE_AreaBox, (Object *)gui->GetSpaceGadget(), (uint32 *)&box);
+            if (wd == NULL || wd->WheelY == 0 || box == NULL ||
+                msg->MouseX < box->Left || msg->MouseX >= box->Left + box->Width ||
+                msg->MouseY < box->Top || msg->MouseY >= box->Top + box->Height)
+                return 0;
+            if ((mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
+            {
+                mymsg->type = MYMSG_ZOOM;
+                mymsg->value = wd->WheelY < 0 ? 1 : -1;
+                IExec->PutMsg(gui->GetMsgPort(), (struct Message *)mymsg);
+            }
+        }
+        break;
     }
     return 0;
+}
+
+/* Zooms in (delta > 0) or out by one step. */
+void CGUI :: Zoom(int delta)
+{
+    struct Window *win;
+    int scale = m_scale + delta;
+
+    if (m_proj == NULL || scale < 6 || scale > 16)
+        return;
+    m_scale = scale;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    SetProps();
+    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
 }
 
 void CGUI :: GetOffsets(uint32 *xoffset, uint32 *yoffset)
@@ -768,7 +804,7 @@ void CGUI :: FreeDocAt(int i)
     for (s = 0; s < 2; s++)
     {
         while ((node = IExec->RemHead(&d->undobuffer[s])) != NULL)
-            IExec->FreeMem(node, sizeof(struct Operation));
+            FreeOperation(node);
         if (d->undobm[s] != NULL)
             IGraphics->FreeBitMap(d->undobm[s]);
     }
@@ -1003,7 +1039,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
-        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR
+        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS
     };
     static const uint32 menus[] =
     {
@@ -1037,7 +1073,7 @@ void CGUI :: UpdateGadgets()
 static BOOL NeedsIcon(uint32 id)
 {
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
-        id == GADID_CLEAR || id == GADID_STATERADIO;
+        id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS;
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -1261,7 +1297,9 @@ int CGUI :: Handle()
     redrawpreview = 0;
     while ((mymsg = (struct MyMessage *)IExec->GetMsg(m_port)) != NULL)
     {
-        if (mymsg->type == MYMSG_REDRAW)
+        if (mymsg->type == MYMSG_ZOOM)
+            Zoom(mymsg->value);
+        else if (mymsg->type == MYMSG_REDRAW)
             refresh = 1;
         else if (mymsg->type == MYMSG_REDRAW_PREVIEW)
             redrawpreview = 1;
@@ -1333,21 +1371,14 @@ int CGUI :: Handle()
                     UpdateTabs();
                 }
                 break;
+            case GADID_EFFECTS:
+                Effects();
+                break;
             case GADID_ZOOMIN:
-                if (m_scale < 16)
-                {
-                    m_scale++;
-                    SetProps();
-                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                }
+                Zoom(1);
                 break;
             case GADID_ZOOMOUT:
-                if (m_scale > 6)
-                {
-                    m_scale--;
-                    SetProps();
-                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                }
+                Zoom(-1);
                 break;
             case GADID_STATE:
             case GADID_STATERADIO:
@@ -1583,6 +1614,10 @@ Object *CGUI :: CreateToolbar()
                 LAYOUT_AddChild, ImageButton(GADID_ARROWLEFT, "arrowleft", "Move image left", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ARROWRIGHT, "arrowright", "Move image right", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Effects...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, EndObject,
         EndGroup;
@@ -2052,11 +2087,11 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         WA_DragBar,     TRUE,
                         WA_SizeGadget,  TRUE,
                         WA_Activate,    TRUE,
-                        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE,
+                        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE,
                         WA_CustomScreen, m_s,
                         WINDOW_GadgetHelp,      TRUE,
                         WINDOW_IDCMPHook,       &idcmphook,
-                        WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE,
+                        WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_EXTENDEDMOUSE,
                         WINDOW_NewMenu,         &mymenu,
                         WINDOW_Layout, VGroupObject,
                             LAYOUT_DeferLayout, TRUE,

@@ -1,0 +1,37 @@
+#ifndef EFFECTS_H
+#define EFFECTS_H
+
+/* Image effects: size, brightness and glow, applied in that order to an
+   ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
+   Amiga calls, so it can be tested on any machine. */
+
+#include <stdint.h>
+
+#define FX_BRIGHT_MIN   -255
+#define FX_BRIGHT_MAX   255
+#define FX_GLOW_MAX     20
+#define FX_SIZE_MIN     50
+#define FX_SIZE_MAX     150
+
+struct FxParams
+{
+    int brightness; /* added to every colour channel, 0 = unchanged */
+    int glow;       /* glow width in pixels, 0 = no glow */
+    int size;       /* percent, 100 = unchanged */
+};
+
+/* The AmigaOS 4 selected-image look (measured on the stock icons). */
+extern const int fx_default_brightness;
+extern const int fx_default_glow;
+
+void FxReset(struct FxParams *p);
+
+/* A size (percent) that leaves room for a glow of the given width around
+   the picture's pixels; 100 when there is room already. */
+int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int glow);
+
+/* src and dst are w x h with `stride` pixels per row; they must not
+   overlap. Returns 0 when out of memory (dst then has no glow). */
+int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p);
+
+#endif

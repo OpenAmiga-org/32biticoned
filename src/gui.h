@@ -14,6 +14,7 @@
 #define CLOSE_APP -1
 #define MYMSG_REDRAW 1
 #define MYMSG_REDRAW_PREVIEW 2
+#define MYMSG_ZOOM 3
 #define COLORS 32
 #define POLYPOINTS 20
 
@@ -32,7 +33,7 @@
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 16
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_NUMGADS};
 
 #define MENU_PROJECT 0
 #define MENU_ICONTYPE 1
@@ -48,12 +49,13 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
 
-enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP};
+enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE};
 
 struct MyMessage
 {
     struct Message msg;
     int type;
+    int value;
 };
 
 struct Operation
@@ -65,7 +67,10 @@ struct Operation
     int polycount;
     uint32 color;
     int alphamode;
+    uint32 *pixels;     /* OP_IMAGE: the whole image, 256 x 256 ARGB */
 };
+
+void FreeOperation(struct Node *node);
 
 /* An open icon that is not the current one. The current icon's state is
    in CGUI's own members (m_proj, m_undobm, ...), so the paint code works
@@ -141,6 +146,9 @@ private:
         BOOL    SaveDoc(BOOL ask);
         void    ShowDoc();
         void    UpdateGadgets();
+        void    Zoom(int delta);
+        void    Effects();
+        void    ApplyImage(const uint32 *argb);
         BOOL    m_gadsoff;
         void    UpdateTabs();
         void    SetTitle();
@@ -242,6 +250,10 @@ public:
         }
         void GetOffsets(uint32 *xoffset, uint32 *yoffset);
         void SetProps(void);
+        Object *GetSpaceGadget()
+        {
+            return (Object *)m_spacegad;
+        }
         struct MsgPort *GetMsgPort()
         {
             return m_port;

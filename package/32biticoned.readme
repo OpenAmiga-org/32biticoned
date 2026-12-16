@@ -62,21 +62,42 @@ also works without AISS.
 
 Start `iconed` from its icon. It opens its own screen with one window:
 the main toolbar (new, open, save, save as, zoom, image, alpha channel,
-grid, move) at the top, the paint tools on the left, the zoomed image
-with a preview of both icon images in the middle and the colours below
-the image. The radio buttons above the previews choose the image you
-edit (normal or selected); hold the mouse button on a preview to see
-the other image there. Each open icon has a tab above the image; New
-and Open add a tab, the tab's close button or Project/Close Icon closes
-it. When the last one is closed, the view says "No icon loaded" until
-New or Open adds a tab again. A tab
-marked with `*` has changes that are not saved; iconed asks before it
-closes or quits without saving them. `GettingStarted.guide` describes
-the tools and the menus (it still shows the windows of 1.x). Quit with
-the close gadget of the window or Project/Quit.
+grid, move, effects) at the top, the paint tools on the left, the zoomed
+image with a preview of both icon images in the middle and the colours
+below the image. The radio buttons above the previews choose the image
+you edit (normal or selected); hold the mouse button on a preview to see
+the other image there. Each open icon has a tab above the image; New and
+Open add a tab, the tab's close button or Project/Close Icon closes it.
+When the last one is closed, the view says "No icon loaded" until New or
+Open adds a tab again. A tab marked with `*` has changes that are not
+saved; iconed asks before it closes or quits without saving them.
+`GettingStarted.guide` describes the tools and the menus (it still shows
+the windows of 1.x). Quit with the close gadget of the window or
+Project/Quit.
 
 To draw a filled polygon, click the start point, then click each corner;
-click the start point again to fill it (up to 20 points).
+click the start point again to fill it (up to 20 points). Hold Ctrl and
+turn the mouse wheel over the image to zoom in or out.
+
+The effects button opens the Effects window for the image you edit. It
+shows the image zoomed and at its real size, with the effects applied
+while you drag:
+
+- Brightness: left darker, right brighter.
+- Glow: a yellow glow around the picture, wider to the right; off at
+  the left end. Its Default button sets the glow and the darkness of
+  the AmigaOS 4 selected images (every colour 84 darker, a 5 pixel
+  glow), measured on the icons that come with AmigaOS 4.
+- Size: shrinks (left) or enlarges (right) the picture about the
+  centre of the icon; the icon keeps its size, and what grows past its
+  edges is cut off. Its Default button shrinks the picture just enough
+  for the glow to fit.
+
+The effects are applied in that order (size, brightness, glow), so the
+brightness does not change the glow. Undo and Redo step through your
+changes in the window, Reset removes all effects, Use puts the result
+into the image (one step of the main Undo) and Cancel leaves the image
+as it was.
 
 iconed keeps the window position and the palette in
 `ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
@@ -99,6 +120,9 @@ images in `Images/` were drawn for this release and are public domain.
   tab's close button closes one. Closing the last one leaves an empty
   view ("No icon loaded"); the buttons and menu items that need an
   icon are disabled until New or Open.
+- Effects window: brightness, glow and size of the image, shown live,
+  with undo/redo; its Default buttons give the look of the AmigaOS 4
+  selected images. Ctrl + mouse wheel zooms the image.
 - iconed asks before it closes an icon or quits with changes that are
   not saved. Save on a new icon asks for a file name.
 - The settings keep one window position (default: the whole screen);

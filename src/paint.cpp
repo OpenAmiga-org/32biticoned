@@ -1,5 +1,6 @@
 
 #include <stdlib.h>
+#include <string.h>
 #include "gui.h"
 #include <stdio.h>
 #include <graphics/rastport.h>
@@ -14,6 +15,24 @@
 #define abs(a) ((a)>=0?(a):-(a))
 
 extern struct RastPort arearp;
+
+/* Frees an undo step and what it holds. */
+void FreeOperation(struct Node *node)
+{
+    free(((struct Operation *)node)->pixels);
+    IExec->FreeMem(node, sizeof(struct Operation));
+}
+
+/* Puts a whole ARGB image (256 x 256) into the current image's bitmaps. */
+static void WriteImage(CProject *proj, int state, const uint32 *argb)
+{
+    struct RenderInfo ri = {(APTR)argb, 256 * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = proj->GetBitMap(state);
+    IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
+}
 
 void CGUI :: CopyARGBToAlpha()
 {
@@ -190,6 +209,10 @@ void CGUI :: Redo()
             IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
             IP96->p96RectFill(&alpharp, 0, 0, 255, 255, 0);
             break;
+        case OP_IMAGE:
+            WriteImage(m_proj, m_state, op->pixels);
+            CopyARGBToAlpha();
+            break;
         }
     }
     m_currentop[m_state] = op;
@@ -328,6 +351,10 @@ void CGUI :: Undo()
             IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
             IP96->p96RectFill(&alpharp, 0, 0, 255, 255, 0);
             break;
+        case OP_IMAGE:
+            WriteImage(m_proj, m_state, op->pixels);
+            CopyARGBToAlpha();
+            break;
         }
     }
     CopyAlphaToARGB();
@@ -354,7 +381,7 @@ void CGUI :: FlushTop()
     while (prev->ln_Pred != NULL)
     {
         IExec->Remove(node);
-        IExec->FreeMem(node, sizeof(struct Operation));
+        FreeOperation(node);
         node = prev;
         prev = prev->ln_Pred;
     }
@@ -375,7 +402,7 @@ void CGUI :: FlushBuffer(int state)
         //if (op == m_currentop[state])
             //printf("Above is current.\n");
         IExec->Remove(node);
-        IExec->FreeMem(node, sizeof(struct Operation));
+        FreeOperation(node);
         node = next;
         next = next->ln_Succ;
     }
@@ -770,3 +797,29 @@ void CGUI :: ClearIcon(int state)
     StoreCheckpoint();
 }
 
+
+/* Replaces the current image (effects), as one undo step. */
+void CGUI :: ApplyImage(const uint32 *argb)
+{
+    struct Operation *op;
+
+    if (m_proj == NULL)
+        return;
+    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) == NULL)
+        return;
+    if ((op->pixels = (uint32 *)malloc(256 * 256 * 4)) == NULL)
+    {
+        IExec->FreeMem(op, sizeof(struct Operation));
+        return;
+    }
+    memcpy(op->pixels, argb, 256 * 256 * 4);
+    op->mode = OP_IMAGE;
+    MarkChanged();
+    FlushTop();
+    IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
+    m_currentop[m_state] = op;
+    WriteImage(m_proj, m_state, argb);
+    CopyARGBToAlpha();
+    StoreCheckpoint();
+    ShowDoc();
+}

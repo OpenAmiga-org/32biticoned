@@ -1,0 +1,323 @@
+/* Image effects: size, brightness and glow. See effects.h. */
+
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "effects.h"
+
+/* The stock AmigaOS 4 selected images, measured on the icons in SYS:
+   (darkness on about 420 of 550 icons, the glow fitted on the icons
+   whose selected image has the same shape as the normal one):
+   every colour channel 84 darker, and a glow in (250,200,0) behind the
+   picture. The glow at a pixel is the largest alpha(neighbour) / 255 *
+   glow_profile[distance] (fitted to within about 3 alpha levels). */
+#define GLOW_R 250
+#define GLOW_G 200
+#define GLOW_B 0
+static const double glow_profile[] = {191, 182, 118, 62, 24, 0};
+#define PROFILE_LEN ((int)(sizeof(glow_profile) / sizeof(glow_profile[0])))
+
+const int fx_default_brightness = -84;
+const int fx_default_glow = PROFILE_LEN - 1;
+
+void FxReset(struct FxParams *p)
+{
+    p->brightness = 0;
+    p->glow = 0;
+    p->size = 100;
+}
+
+static inline int clamp255(int v)
+{
+    return v < 0 ? 0 : (v > 255 ? 255 : v);
+}
+
+/* ---- size --------------------------------------------------------- */
+
+/* Premultiplied bilinear sample at (x, y) in pixel-centre coordinates;
+   outside the picture is transparent. */
+static void sample(const uint32_t *src, int w, int h, int stride, double x, double y, double acc[4])
+{
+    int x0 = (int)floor(x), y0 = (int)floor(y);
+    double fx = x - x0, fy = y - y0;
+    int i, j;
+
+    for (j = 0; j < 2; j++)
+    {
+        int yy = y0 + j;
+        double wy = j ? fy : 1.0 - fy;
+        if (yy < 0 || yy >= h || wy == 0.0)
+            continue;
+        for (i = 0; i < 2; i++)
+        {
+            int xx = x0 + i;
+            double wt = wy * (i ? fx : 1.0 - fx);
+            uint32_t c;
+            double a;
+            if (xx < 0 || xx >= w || wt == 0.0)
+                continue;
+            c = src[yy * stride + xx];
+            a = (c >> 24) * wt;
+            acc[0] += a;
+            acc[1] += ((c >> 16) & 0xFF) * a;
+            acc[2] += ((c >> 8) & 0xFF) * a;
+            acc[3] += (c & 0xFF) * a;
+        }
+    }
+}
+
+/* Scales the pixels about the centre of the picture; the picture keeps
+   its size. Pixels moved outside are lost. */
+static void resize(const uint32_t *src, uint32_t *dst, int w, int h, int stride, int percent)
+{
+    double k = percent / 100.0;
+    double cx = w / 2.0, cy = h / 2.0;
+    int n = k < 1.0 ? (int)ceil(1.0 / k) + 1 : 1;   /* samples per axis */
+    int x, y, i, j;
+
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            double acc[4] = {0, 0, 0, 0};
+            uint32_t out = 0;
+            for (j = 0; j < n; j++)
+                for (i = 0; i < n; i++)
+                {
+                    double dx = x + (i + 0.5) / n, dy = y + (j + 0.5) / n;
+                    sample(src, w, h, stride, cx + (dx - cx) / k - 0.5, cy + (dy - cy) / k - 0.5, acc);
+                }
+            if (acc[0] > 0.0)
+            {
+                int a = clamp255((int)(acc[0] / (n * n) + 0.5));
+                out = (uint32_t)a << 24 |
+                    (uint32_t)clamp255((int)(acc[1] / acc[0] + 0.5)) << 16 |
+                    (uint32_t)clamp255((int)(acc[2] / acc[0] + 0.5)) << 8 |
+                    (uint32_t)clamp255((int)(acc[3] / acc[0] + 0.5));
+                if (a == 0)
+                    out = 0;
+            }
+            dst[y * stride + x] = out;
+        }
+}
+
+/* ---- glow ---------------------------------------------------------- */
+
+#define INF 1e20
+
+/* One dimension of the exact Euclidean distance transform (Felzenszwalb
+   and Huttenlocher): f in, squared distances out. */
+static void edt1d(const double *f, double *d, int n, int *v, double *z)
+{
+    int k = 0, q;
+
+    v[0] = 0;
+    z[0] = -INF;
+    z[1] = INF;
+    for (q = 1; q < n; q++)
+    {
+        double s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k]);
+        while (s <= z[k])
+        {
+            k--;
+            s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k]);
+        }
+        k++;
+        v[k] = q;
+        z[k] = s;
+        z[k + 1] = INF;
+    }
+    k = 0;
+    for (q = 0; q < n; q++)
+    {
+        while (z[k + 1] < q)
+            k++;
+        d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+}
+
+/* Squared distance of every pixel to the nearest pixel of the mask. */
+static int distances(const unsigned char *mask, double *dist, int w, int h)
+{
+    int n = w > h ? w : h;
+    double *f = (double *)malloc(n * sizeof(double));
+    double *d = (double *)malloc(n * sizeof(double));
+    double *z = (double *)malloc((n + 1) * sizeof(double));
+    int *v = (int *)malloc(n * sizeof(int));
+    int x, y;
+
+    if (f == NULL || d == NULL || z == NULL || v == NULL)
+    {
+        free(f); free(d); free(z); free(v);
+        return 0;
+    }
+    for (x = 0; x < w; x++)
+    {
+        for (y = 0; y < h; y++)
+            f[y] = mask[y * w + x] ? 0.0 : INF;
+        edt1d(f, d, h, v, z);
+        for (y = 0; y < h; y++)
+            dist[y * w + x] = d[y];
+    }
+    for (y = 0; y < h; y++)
+    {
+        for (x = 0; x < w; x++)
+            f[x] = dist[y * w + x];
+        edt1d(f, d, w, v, z);
+        for (x = 0; x < w; x++)
+            dist[y * w + x] = d[x];
+    }
+    free(f); free(d); free(z); free(v);
+    return 1;
+}
+
+/* The glow profile stretched to a glow `width` wide. */
+static double glow_alpha(double d, int width)
+{
+    double t = d * fx_default_glow / width;
+    int i;
+
+    if (t >= PROFILE_LEN - 1)
+        return 0.0;
+    i = (int)t;
+    return glow_profile[i] + (glow_profile[i + 1] - glow_profile[i]) * (t - i);
+}
+
+struct Offset
+{
+    int dx, dy;
+    double a;   /* profile value at this distance */
+};
+
+static int cmpoffset(const void *p, const void *q)
+{
+    double a = ((const struct Offset *)p)->a, b = ((const struct Offset *)q)->a;
+    return a < b ? 1 : (a > b ? -1 : 0);
+}
+
+/* Puts a glow behind the picture (in place). */
+static int glow(uint32_t *img, int w, int h, int stride, int width)
+{
+    unsigned char *mask = (unsigned char *)malloc(w * h);
+    double *dist = (double *)malloc(w * h * sizeof(double));
+    struct Offset *offs = (struct Offset *)malloc((2 * width + 1) * (2 * width + 1) * sizeof(struct Offset));
+    int x, y, i, noffs = 0;
+
+    if (mask == NULL || dist == NULL || offs == NULL)
+    {
+        free(mask); free(dist); free(offs);
+        return 0;
+    }
+    /* Offsets within reach, strongest first. */
+    for (y = -width; y <= width; y++)
+        for (x = -width; x <= width; x++)
+        {
+            double a = glow_alpha(sqrt((double)(x * x + y * y)), width);
+            if (a > 0.0)
+            {
+                offs[noffs].dx = x;
+                offs[noffs].dy = y;
+                offs[noffs].a = a;
+                noffs++;
+            }
+        }
+    qsort(offs, noffs, sizeof(struct Offset), cmpoffset);
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+            mask[y * w + x] = (img[y * stride + x] >> 24) != 0;
+    if (!distances(mask, dist, w, h))
+    {
+        free(mask); free(dist); free(offs);
+        return 0;
+    }
+    /* The glow alpha of each pixel, kept in dist. */
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            double best = 0.0;
+            if ((img[y * stride + x] >> 24) != 255 && dist[y * w + x] < (double)width * width)
+                for (i = 0; i < noffs && offs[i].a > best; i++)
+                {
+                    int xx = x + offs[i].dx, yy = y + offs[i].dy;
+                    double v;
+                    if (xx < 0 || yy < 0 || xx >= w || yy >= h)
+                        continue;
+                    v = (img[yy * stride + xx] >> 24) * offs[i].a / 255.0;
+                    if (v > best)
+                        best = v;
+                }
+            dist[y * w + x] = best;
+        }
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            uint32_t c = img[y * stride + x];
+            double ga = dist[y * w + x];
+            double fa = (c >> 24) / 255.0, ba = ga / 255.0;
+            double oa = fa + ba * (1.0 - fa);
+            int r, g, b;
+
+            if (ga <= 0.0 || fa >= 1.0)
+                continue;
+            /* The picture over the glow. */
+            r = (int)((((c >> 16) & 0xFF) * fa + GLOW_R * ba * (1.0 - fa)) / oa + 0.5);
+            g = (int)((((c >> 8) & 0xFF) * fa + GLOW_G * ba * (1.0 - fa)) / oa + 0.5);
+            b = (int)(((c & 0xFF) * fa + GLOW_B * ba * (1.0 - fa)) / oa + 0.5);
+            img[y * stride + x] = (uint32_t)clamp255((int)(oa * 255.0 + 0.5)) << 24 |
+                (uint32_t)clamp255(r) << 16 | (uint32_t)clamp255(g) << 8 | (uint32_t)clamp255(b);
+        }
+    free(mask); free(dist); free(offs);
+    return 1;
+}
+
+/* ---- all ----------------------------------------------------------- */
+
+int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int width)
+{
+    int x, y, minx = w, miny = h, maxx = -1, maxy = -1;
+    double k = 1.0, cx = w / 2.0, cy = h / 2.0;
+
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+            if ((src[y * stride + x] >> 24) >= 128)
+            {
+                if (x < minx) minx = x;
+                if (x > maxx) maxx = x;
+                if (y < miny) miny = y;
+                if (y > maxy) maxy = y;
+            }
+    if (maxx < 0)
+        return 100;
+    /* Each side of the shrunk picture plus the glow must stay inside. */
+    if (cx - minx > 0) k = fmin(k, (cx - width) / (cx - minx));
+    if (maxx + 1 - cx > 0) k = fmin(k, (w - cx - width) / (maxx + 1 - cx));
+    if (cy - miny > 0) k = fmin(k, (cy - width) / (cy - miny));
+    if (maxy + 1 - cy > 0) k = fmin(k, (h - cy - width) / (maxy + 1 - cy));
+    x = (int)floor(k * 100.0);
+    return x < FX_SIZE_MIN ? FX_SIZE_MIN : (x > 100 ? 100 : x);
+}
+
+int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p)
+{
+    int x, y, ok = 1;
+
+    if (p->size != 100)
+        resize(src, dst, w, h, stride, p->size);
+    else
+        for (y = 0; y < h; y++)
+            memcpy(dst + y * stride, src + y * stride, w * sizeof(uint32_t));
+    if (p->brightness != 0)
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+            {
+                uint32_t c = dst[y * stride + x];
+                if ((c >> 24) == 0)
+                    continue;
+                dst[y * stride + x] = (c & 0xFF000000) |
+                    (uint32_t)clamp255((int)((c >> 16) & 0xFF) + p->brightness) << 16 |
+                    (uint32_t)clamp255((int)((c >> 8) & 0xFF) + p->brightness) << 8 |
+                    (uint32_t)clamp255((int)(c & 0xFF) + p->brightness);
+            }
+    if (p->glow > 0)
+        ok = glow(dst, w, h, stride, p->glow);
+    return ok;
+}
