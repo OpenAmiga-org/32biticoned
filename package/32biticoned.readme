@@ -72,9 +72,9 @@ Open add a tab, the tab's close button or Project/Close Icon closes it.
 When the last one is closed, the view says "No icon loaded" until New or
 Open adds a tab again. A tab marked with `*` has changes that are not
 saved; iconed asks before it closes or quits without saving them.
-`GettingStarted.guide` describes the tools and the menus (it still shows
-the windows of 1.x). Quit with the close gadget of the window or
-Project/Quit.
+`GettingStarted.guide` is the manual: the window, every tool, layers,
+project files, the effects, the menus and the keys. Quit with the close
+gadget of the window or Project/Quit.
 
 For an ellipse or a filled ellipse, press at the centre and drag
 outwards; the filled ellipse is smooth with Anti-alias on. To draw a
@@ -181,6 +181,7 @@ images in `Images/` were drawn for this release and are public domain.
 - Layers: add, remove, merge, rename and move them, show or hide them
   with a checkbox; each has its own undo; the icon is saved with the
   visible layers merged.
+- GettingStarted.guide rewritten for 2.0.
 - Project files (.iconproject) keep the layers and the whole icon;
   Load project, Save project and Save project as in the toolbar and
   the Project menu.

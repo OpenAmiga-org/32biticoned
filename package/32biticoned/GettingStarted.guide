@@ -1,69 +1,587 @@
-@DATABASE "IconEditorNG Instructions"
+@DATABASE "GettingStarted.guide"
+@$VER: GettingStarted.guide 2.0 (16.12.2026)
 @AUTHOR "Robert Szacki"
-@NODE MAIN "Instructions for Icon Editor NG"
+@(C) "MIT licence, see LICENSE"
+@INDEX "Index"
 
-Welcome to the Icon Editor NG. With this tool you will be able to form simple 32-bit icons for AmigaOS4.x system.
-The program allows to choose from a variety of paint tools and enables you to edit alpha mask of the icon.
+@NODE MAIN "32BitIconEd - Getting started"
 
-@{"    The Windows     " LINK NODE1}
-@{"     The Menu       " LINK NODE2}
+                     @{b}32BitIconEd 2.0 (iconed)@{ub}
+             A 32-bit icon editor for AmigaOS 4
+
+iconed edits AmigaOS 4 icons with 32-bit images: 24-bit colour and an
+8-bit alpha channel. It loads any icon, old or new, palette-mapped or
+not, and always saves a 32-bit AmigaOS 4 icon. It can also keep your
+work in layers, add effects such as a glow or a shadow, and save
+everything in a project file to go on with later.
+
+   @{" Introduction       " LINK Intro}  What iconed is, and what you need
+   @{" The window         " LINK Window}  A tour of the one window
+   @{" Icons and tabs     " LINK Tabs}  New, open, save, close
+   @{" The two images     " LINK Images}  Normal and selected image, previews
+   @{" The paint tools    " LINK Tools}  Freehand, shapes, eraser, pipette...
+   @{" Pen size           " LINK Pen}  Pen size and anti-alias
+   @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
+   @{" The view           " LINK View}  Zoom, grid, scrolling, moving
+   @{" Colours            " LINK Colours}  Palette, colour wheel, alpha
+   @{" Alpha channel      " LINK Alpha}  Editing the transparency
+   @{" Layers             " LINK Layers}  Working with layers
+   @{" Project files      " LINK Projects}  Keeping layers and everything
+   @{" Effects            " LINK Effects}  Brightness, glow, size, shadow
+   @{" Undo and redo      " LINK Undo}  Taking changes back
+   @{" The menus          " LINK Menus}  Every menu item
+   @{" Keyboard           " LINK Keys}  Shortcuts
+   @{" Settings           " LINK Settings}  What iconed remembers
+   @{" Toolbar images     " LINK TBImages}  AISS and the Images drawer
+   @{" Credits            " LINK Credits}  Author and licence
+
 @ENDNODE
 
-@NODE NODE1 "The Windows"
+@NODE Intro "Introduction"
 
-The program appears on own screen with a couple of windows on it. These windows are:
+@{b}Introduction@{ub}
 
-* Edit Window - here all editing takes place. This window contains also some buttons to the right.
-	* Zoom In 		- zooms in the image
-	* Zoom Out 		- zooms out the image
-	* Image 		- changes between normal/selected image
-	* Transparency 		- changes between 32bit image/8bit Alpha editing mode
-	* Grid 			- turns grid on/off
-	* Arrows		- moves image within sketchboard (note: it clears undo buffer)
+iconed was written by Robert Szacki in 2010-2011 for the OpenAmiga.org
+bounty for a 32-bit replacement of the AmigaOS 4 Icon Editor. Version
+2.0 puts everything into one window and adds tabs, layers, project
+files, effects and many tools.
 
-* Project Window - here you can create new/load and save icon. The buttons are:
-	* Create new		- creates new icon
-	* Open			- opens icon from file
-	* Save			- saves icon
-	* Save as		- saves icon under new name
+An icon has two images: the @{i}normal@{ui} image, shown when the icon
+is not selected, and the @{i}selected@{ui} image, shown while you click
+or select it. Each image is up to 256 x 256 pixels, and every pixel has
+a colour and an alpha value (how opaque it is). iconed edits both
+images, and keeps the rest of the icon (its type, tool types, default
+tool and position) as it was.
 
-* Toolbar Window - here you can select paint tool and perform some extra operations
-	* Freehand
-	* Freehand points
-	* Line
-	* Rectangle
-	* Filled Rectangle
-	* Ellipse
-	* Filled Polygon
-	* Pipette 		- obtains color from picture
-	* Undo
-	* Redo
-	* Clear			- clears image
+@{b}Requirements@{ub}
 
-* Palette Window - here you can select colour and form a handy palette of 32 entries.
+   - AmigaOS 4.1.
+   - AISS is optional: when it is installed, iconed uses its toolbar
+     images where it has them (see @{"Toolbar images" LINK TBImages}).
 
-* Preview Window - here the icon preview is shown in its both states.
+@{b}Installation@{ub}
 
-@ENDNODE	
+Drag the 32biticoned drawer to where you want it. Keep the Images
+drawer next to iconed; it holds the images of the buttons.
 
-@NODE NODE2 "The Menu"
+@ENDNODE
 
-The menus are: 
+@NODE Window "The window"
 
-* Project menu which allows to:
-	* New Icon			- creates new icon
-	* Open Icon...			- opens icon from disk
-	* Save Icon			- saves icon to disk
-	* Save Icon as...-		- saves icon to disk under new name
-	* Quit				- quits program
-	
-* Icon type menu allows to change the type of icon. To create a new icon of that type
-  select New Icon option.
-  
-* The Sketchboard menu allows to change the sketchboard size.
+@{b}The window@{ub}
 
-* The Image menu allows to:
-	* Copy Image		- copies icon image from current to opposite state
-	* Load Image...		- loads image file from disk to current state
+iconed opens its own screen, "32BitIconEd", with one window on it:
+
+   @{b}Top@{ub}      The @{"main toolbar" LINK Toolbar}: files, projects,
+            zoom, image, alpha, grid, moving, copy, paste, effects.
+            Below it, one tab per open icon (see @{"Icons and tabs" LINK Tabs}).
+
+   @{b}Left@{ub}     The @{"paint tools" LINK Tools}, then Undo, Redo
+            and Clear.
+
+   @{b}Middle@{ub}   The zoomed image with its scrollers (see
+            @{"The view" LINK View}).
+
+   @{b}Right@{ub}    The choice of image to edit and the two previews
+            (see @{"The two images" LINK Images}), then the pen
+            size (see @{"Pen size" LINK Pen}) and the
+            @{"Layers" LINK Layers} panel.
+
+   @{b}Bottom@{ub}   The @{"colours" LINK Colours}: palette, colour
+            wheel and the Red, Green, Blue and Alpha sliders.
+
+Rest the pointer on a button to see what it does. Quit with the close
+gadget of the window or Project/Quit; iconed asks first if an icon has
+changes that are not saved.
+
+@ENDNODE
+
+@NODE Toolbar "The main toolbar"
+
+@{b}The main toolbar@{ub}
+
+From left to right:
+
+   @{b}New icon@{ub}            A new, empty icon in a new tab. Its
+                       type is the one chosen in the Icon Type menu.
+   @{b}Open icon@{ub}           Loads an icon into a new tab.
+   @{b}Save icon@{ub}           Saves the icon (asks for a name if it
+                       has none yet).
+   @{b}Save icon as@{ub}        Saves the icon under a new name.
+
+   @{b}Load project@{ub}        Opens a @{"project file" LINK Projects}
+                       in a new tab.
+   @{b}Save project@{ub}        Saves the icon with all its layers in
+                       a project file.
+   @{b}Save project as@{ub}     The same, under a new name.
+
+   @{b}Zoom in, Zoom out@{ub}   Makes the image in the view larger or
+                       smaller.
+   @{b}Image@{ub}               Switches between the normal and the
+                       selected image.
+   @{b}Alpha channel@{ub}       Switches between editing the colours
+                       and editing the @{"alpha channel" LINK Alpha}.
+   @{b}Grid@{ub}                Shows lines between the pixels when the
+                       image is zoomed.
+   @{b}Arrows@{ub}              Move the image one pixel up, down, left
+                       or right. What leaves the icon is lost, and
+                       the new edge is transparent.
+
+   @{b}Copy, Paste@{ub}         See @{"Select and copy" LINK Copy}.
+   @{b}Effects@{ub}             Opens the @{"Effects" LINK Effects}
+                       window.
+
+Buttons that need an icon are disabled while no icon is open.
+
+@ENDNODE
+
+@NODE Tabs "Icons and tabs"
+
+@{b}Icons and tabs@{ub}
+
+Several icons can be open at the same time, each in a tab above the
+image. Click a tab to work on that icon; every icon keeps its own
+images, layers and undo.
+
+   - @{b}New icon@{ub} and @{b}Open icon@{ub} add a tab. An untouched
+     "Unnamed" icon makes way for an opened one.
+   - The close button on a tab, or Project/Close Icon (Amiga+W),
+     closes that icon.
+   - A tab marked with * has changes that are not saved. iconed asks
+     before it closes such an icon, or quits.
+   - When the last icon is closed, the view says "No icon loaded"
+     until you make or open another one.
+
+@{b}Saving@{ub}
+
+Save icon writes the icon as a 32-bit AmigaOS 4 icon (name.info). When
+the icon has @{"layers" LINK Layers}, the visible layers are merged
+into one image for the icon file; the tab then stays marked as changed
+until you save a @{"project" LINK Projects}, so the layers are not lost
+by accident.
+
+@ENDNODE
+
+@NODE Images "The two images"
+
+@{b}The normal and the selected image@{ub}
+
+The two radio buttons above the previews, "Normal image" and "Selected
+image", choose the image you edit; the Image button in the toolbar
+switches too. The view, the tools and the effects always work on the
+image you edit.
+
+The two previews show both images at their real size, each centred in
+its own square, over a checkerboard so that you can see the
+transparency. Hold the mouse button on a preview to see the other
+image in its place for a moment.
+
+To start the selected image from the normal one, use Images/Copy Image
+(see @{"The menus" LINK Menus}), then for example the
+@{"Effects" LINK Effects} window's Glow Default button.
+
+@ENDNODE
+
+@NODE Tools "The paint tools"
+
+@{b}The paint tools@{ub}
+
+The paint tools are on the left. Click one, then draw in the view with
+the left mouse button. They paint with the current colour (see
+@{"Colours" LINK Colours}).
+
+   @{b}Select@{ub}             Drag a rectangle over the image to select
+                      it; a click without dragging removes it. See
+                      @{"Select and copy" LINK Copy}.
+   @{b}Freehand@{ub}           Draws a line where you move the mouse.
+   @{b}Freehand dots@{ub}      Draws dots where you move the mouse.
+   @{b}Eraser@{ub}             Makes pixels transparent, like Freehand
+                      paints them.
+   @{b}Line@{ub}               Press at one end and drag to the other.
+   @{b}Rectangle@{ub}          Press at one corner and drag.
+   @{b}Filled rectangle@{ub}   The same, filled.
+   @{b}Ellipse@{ub}            Press at the centre and drag outwards.
+   @{b}Filled ellipse@{ub}     The same, filled; smooth with Anti-alias
+                      on.
+   @{b}Filled polygon@{ub}     Click the start point, then each corner;
+                      click the start point again to fill it (up to
+                      20 points).
+   @{b}Brush@{ub}              Paints with the copied picture. See
+                      @{"Select and copy" LINK Copy}.
+   @{b}Pick colour@{ub}        Click a pixel to make its colour the
+                      current colour.
+
+   @{b}Undo, Redo@{ub}         See @{"Undo and redo" LINK Undo}.
+   @{b}Clear@{ub}              Clears the image you edit (on the current
+                      layer).
+
+Most tools also work outside the icon in the view: only what falls
+inside the icon is painted, so a shape or a brush can lie half over
+the edge. The filled polygon and the pipette work inside the icon only.
+
+@ENDNODE
+
+@NODE Pen "Pen size and anti-alias"
+
+@{b}Pen size and anti-alias@{ub}
+
+With Freehand, Freehand dots, Eraser, Line, Rectangle and Ellipse, the
+@{b}Pen size@{ub} slider (1 to 16 pixels) and the @{b}Anti-alias@{ub}
+checkbox appear below the previews. Anti-alias draws with smooth
+edges. With the Filled ellipse only Anti-alias can be used; its Pen
+size is greyed out.
+
+While you move over the view, the pen is shown under the pointer in
+the pen colour, so you can see where it will paint. The Eraser's pen
+inverts what is under it.
+
+@ENDNODE
+
+@NODE Copy "Select, copy, paste and brush"
+
+@{b}Select, copy, paste and brush@{ub}
+
+   @{b}Select@{ub}   With the Select tool, drag a rectangle over the
+            image. A click without dragging removes the selection.
+
+   @{b}Copy@{ub}     The Copy button or Ctrl+C copies the selection, or
+            the whole image when nothing is selected.
+
+   @{b}Paste@{ub}    The Paste button or Ctrl+V puts the copy back: in
+            place of the selection, or where it was copied from.
+            While you edit the @{"alpha channel" LINK Alpha} only the
+            alpha is pasted.
+
+   @{b}Brush@{ub}    The Brush tool paints with the copy, centred on the
+            pointer. It is shown under the pointer before you click,
+            so you can place it exactly.
+
+The copy stays when you change tabs, so you can copy from one icon and
+paste into another. Copy and paste work on the current
+@{"layer" LINK Layers}.
+
+@ENDNODE
+
+@NODE View "The view"
+
+@{b}The view@{ub}
+
+The middle of the window shows the image you edit, zoomed.
+
+   - @{b}Zoom@{ub}: the Zoom in and Zoom out buttons, or hold Ctrl and
+     turn the mouse wheel over the image.
+   - @{b}Grid@{ub}: the Grid button shows lines between the pixels.
+   - @{b}Scrolling@{ub}: the view is larger than the icon. With the
+     scrollers you can move the icon anywhere in it, for example to
+     the middle; a frame shows where the icon is. You can paint
+     outside the icon, and only the part inside is painted.
+   - @{b}Moving the image@{ub}: the arrow buttons in the toolbar move
+     the image itself one pixel at a time (see
+     @{"The main toolbar" LINK Toolbar}).
+   - @{b}Size@{ub}: Sketchboard/Set sketchboard sets the width and
+     height of the icon (16 to 256 pixels).
+
+With several @{"layers" LINK Layers}, the view shows all visible
+layers together.
+
+@ENDNODE
+
+@NODE Colours "Colours"
+
+@{b}Colours@{ub}
+
+Below the image:
+
+   @{b}Palette@{ub}         32 colours. Click one to paint with it.
+                   The palette is kept between runs (see
+                   @{"Settings" LINK Settings}).
+   @{b}Colour wheel@{ub}    Click or drag in the wheel to choose the
+                   colour; the bar next to it sets its brightness.
+   @{b}Red, Green, Blue@{ub} Set the colour exactly (0 to 255).
+   @{b}Alpha@{ub}           How opaque the paint is: 255 is solid, 0
+                   is fully transparent; values between make the
+                   painted pixels partly transparent, so that lower
+                   layers and the background show through.
+
+The colour wheel and the sliders change the palette colour you chose.
+The Pick colour tool takes the colour of a pixel in the image.
+
+@ENDNODE
+
+@NODE Alpha "Alpha channel"
+
+@{b}Editing the alpha channel@{ub}
+
+Every pixel has an alpha value: how opaque it is. The Alpha channel
+button in the toolbar switches the view to the alpha channel alone, as
+a greyscale image: white is solid, black is transparent, grey is in
+between. All tools work on it as on a greyscale picture. The Alpha
+slider (see @{"Colours" LINK Colours}) sets the grey they paint with:
+255 (white) makes pixels solid, 0 (black) makes them transparent, and
+values between give anything in between. So you can shape the
+transparency exactly, for example a soft shadow edge.
+
+Click the button again to go back to the colours.
+
+@ENDNODE
+
+@NODE Layers "Layers"
+
+@{b}Layers@{ub}
+
+Layers let you keep parts of an icon apart, for example a background,
+the picture and a small emblem, and change one without touching the
+others. They work like sheets of glass: the view shows them all on top
+of each other.
+
+A new or loaded icon has one layer, "Layer 0". The @{b}Layers@{ub}
+panel on the right lists them with the top layer first. Each row has a
+checkbox and the name of the layer.
+
+   - @{b}Click a name@{ub} to make that layer the current one. Drawing,
+     Clear, Copy and Paste, the @{"effects" LINK Effects} and Undo and
+     Redo work on the current layer only; each layer has its own undo.
+   - @{b}The checkbox@{ub} shows or hides the layer. A hidden layer is
+     left out of the view, the previews and the saved icon, but it is
+     still there; tick it to bring it back.
+
+The buttons above the list:
+
+   @{b}Add@{ub}         Puts a new, empty layer above the current one.
+               New layers are named "Layer 1", "Layer 2" and so on
+               (up to 16 layers).
+   @{b}Remove@{ub}      Deletes the current layer. It asks first; this
+               cannot be undone.
+   @{b}Merge@{ub}       Puts the current layer onto the one below and
+               removes it. Both layers must be shown. It asks
+               first; Undo on the lower layer takes the merge back,
+               but the merged layer itself is gone.
+   @{b}Rename@{ub}      Gives the current layer a new name.
+
+The buttons below the list:
+
+   @{b}Move up@{ub}     Moves the current layer one place up.
+   @{b}Move down@{ub}   Moves it one place down.
+
+Both images of the icon (normal and selected) share the layers.
+
+Saving the icon merges the visible layers into one image, because an
+icon file has no layers. To keep them, save a
+@{"project file" LINK Projects}.
+
+@ENDNODE
+
+@NODE Projects "Project files"
+
+@{b}Project files@{ub}
+
+A project file (name.iconproject) keeps an icon exactly as you work on
+it: every layer with its name and whether it is hidden, both images,
+and everything else of the icon - its type, tool types, default tool
+and position. Use it to go on with an icon later; use Save icon to
+make the icon itself.
+
+   @{b}Load project@{ub}       (toolbar, or Project/Load Project...,
+                      Amiga+L) opens a project in a new tab.
+   @{b}Save project@{ub}       (toolbar, or Project/Save Project,
+                      Amiga+P) saves the project; the first time it
+                      asks for a name.
+   @{b}Save project as@{ub}    (toolbar, or Project/Save Project as...)
+                      asks for a new name.
+
+When you save over an existing project, iconed writes the new file
+first, so the old one stays if the save fails.
+
+@ENDNODE
+
+@NODE Effects "Effects"
+
+@{b}The Effects window@{ub}
+
+The Effects button opens the Effects window for the image you edit (on
+the current layer). It shows the result zoomed and at its real size
+while you move the sliders; the other visible layers are shown around
+it.
+
+   @{b}Brightness@{ub}   Left darker, right brighter.
+   @{b}Glow@{ub}         A yellow glow around the picture, wider to
+                the right; off at the left end.
+   @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
+                about the centre of the icon. The icon keeps its
+                size; what grows past its edges is cut off.
+   @{b}Shadow@{ub}       A half transparent black copy of the picture
+                behind it. @{b}Horizontal@{ub} moves it left or right,
+                @{b}Vertical@{ub} up or down, up to 16 pixels. Both
+                start in the middle, 0, which is no shadow.
+
+Each effect has a @{b}Default@{ub} button:
+
+   - Brightness: back to 0.
+   - Glow: the look of the AmigaOS 4 selected images (every colour
+     84 darker and a 5 pixel glow), measured on the icons that come
+     with AmigaOS 4.
+   - Size: shrinks the picture just enough for the glow (or the
+     default 5 pixel glow) to fit, or to 90% when it fits already.
+   - Shadow: both sliders back to 0, no shadow.
+
+The effects are applied in that order: size, brightness, glow, shadow.
+So the brightness does not change the glow, and the glow casts a
+shadow too.
+
+The buttons at the bottom:
+
+   @{b}Undo, Redo@{ub}   Step through your changes in this window
+                (keys u and o).
+   @{b}Reset@{ub}        Removes all effects.
+   @{b}Use@{ub}          Puts the result into the image; the main Undo
+                takes it back in one step.
+   @{b}Cancel@{ub}       Closes the window and leaves the image as it
+                was.
+
+@{b}A selected image in two clicks:@{ub} choose the selected image,
+use Images/Copy Image from the normal one if it is empty, open Effects
+and click the Glow and Size Default buttons, then Use.
+
+@ENDNODE
+
+@NODE Undo "Undo and redo"
+
+@{b}Undo and redo@{ub}
+
+Undo (Ctrl+Z, or the Undo button) takes the last change back, Redo
+(Ctrl+Y, or the Redo button) does it again. Each icon, each image and
+each @{"layer" LINK Layers} has its own undo, so Undo always works on
+what you see in the view.
+
+Not undone: Add, Remove, Rename and Move of layers, showing or hiding
+them, and Set sketchboard. The arrow buttons start the undo of the
+image you edit afresh, Copy Image that of the image it copies to, and
+Load Image that of both images.
+
+@ENDNODE
+
+@NODE Menus "The menus"
+
+@{b}Project@{ub}
+
+   New Icon            Amiga+N   A new icon in a new tab.
+   Load Icon...        Amiga+O   Opens an icon in a new tab.
+   Save Icon           Amiga+S   Saves the icon.
+   Save Icon as...     Amiga+A   Saves it under a new name.
+   Close Icon          Amiga+W   Closes the icon in the current tab.
+   Load Project...     Amiga+L   Opens a @{"project file" LINK Projects}.
+   Save Project        Amiga+P   Saves the icon as a project.
+   Save Project as...            Saves the project under a new name.
+   Quit                Amiga+Q   Quits iconed.
+
+@{b}Icon Type@{ub}
+
+   Disk, Drawer, Tool, Project, Garbage (Amiga+1 to Amiga+5): the type
+   of the next icon made with New Icon.
+
+@{b}Sketchboard@{ub}
+
+   Set sketchboard     Amiga+K   Sets the width and height of the icon
+                                 (16 to 256 pixels).
+
+@{b}Images@{ub}
+
+   Copy Image          Amiga+C   Copies the image you edit to the other
+                                 image (normal to selected, or back).
+   Load Image...       Amiga+J   Loads a picture (any format that
+                                 datatypes can read, with its alpha
+                                 channel) into the image you edit.
+                                 The icon takes the size of the
+                                 picture (at most 256 x 256).
+
+@ENDNODE
+
+@NODE Keys "Keyboard"
+
+@{b}Keyboard shortcuts@{ub}
+
+   Ctrl+Z                Undo
+   Ctrl+Y                Redo
+   Ctrl+C                Copy (the selection, or the whole image)
+   Ctrl+V                Paste
+   Ctrl + mouse wheel    Zoom in and out over the image
+
+   The menu shortcuts are listed in @{"The menus" LINK Menus}.
+
+In the Effects window, u and o are Undo and Redo.
+
+@ENDNODE
+
+@NODE Settings "Settings"
+
+@{b}Settings@{ub}
+
+iconed keeps the position and size of its window and the 32 colours of
+the palette in ENVARC:32biticoned.config, and saves them when it quits.
+Without the file it starts with its built-in settings (the window
+fills the screen). The palette of settings saved by iconed 1.x is
+taken over.
+
+@ENDNODE
+
+@NODE TBImages "Toolbar images"
+
+@{b}Toolbar images@{ub}
+
+Each button image is looked for in TBImages: first, where AISS keeps
+its images. When AISS is installed, iconed uses the AISS image of the
+same name; any image that is not there comes from the Images drawer
+next to iconed. So iconed looks right with or without AISS.
+
+The images in the Images drawer were drawn for iconed 2.0 and are
+public domain.
+
+@ENDNODE
+
+@NODE Credits "Credits"
+
+@{b}Credits@{ub}
+
+   iconed           Robert Szacki, 2010-2011.
+   Version 2.0      OpenAmiga.org, 2026.
+
+iconed is released under the MIT licence; see the LICENSE file. The
+source code, test versions and bug reports are at
+https://github.com/OpenAmiga-org/32biticoned
+
+@ENDNODE
+
+@NODE Index "Index"
+
+@{b}Index@{ub}
+
+   @{"Alpha channel     " LINK Alpha}
+   @{"Anti-alias        " LINK Pen}
+   @{"Brush             " LINK Copy}
+   @{"Colours           " LINK Colours}
+   @{"Copy and paste    " LINK Copy}
+   @{"Effects           " LINK Effects}
+   @{"Eraser            " LINK Tools}
+   @{"Glow              " LINK Effects}
+   @{"Grid              " LINK View}
+   @{"Icon type         " LINK Menus}
+   @{"Installation      " LINK Intro}
+   @{"Keyboard          " LINK Keys}
+   @{"Layers            " LINK Layers}
+   @{"Main toolbar      " LINK Toolbar}
+   @{"Menus             " LINK Menus}
+   @{"Normal image      " LINK Images}
+   @{"Paint tools       " LINK Tools}
+   @{"Pen size          " LINK Pen}
+   @{"Previews          " LINK Images}
+   @{"Project files     " LINK Projects}
+   @{"Selected image    " LINK Images}
+   @{"Settings          " LINK Settings}
+   @{"Shadow            " LINK Effects}
+   @{"Sketchboard       " LINK View}
+   @{"Tabs              " LINK Tabs}
+   @{"Toolbar images    " LINK TBImages}
+   @{"Undo and redo     " LINK Undo}
+   @{"Zoom              " LINK View}
 
 @ENDNODE

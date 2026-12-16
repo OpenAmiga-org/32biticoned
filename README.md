@@ -104,6 +104,7 @@ The OpenAmiga.org project page described the goal like this:
   - Filled ellipse tool.
   - Shadow effect with horizontal and vertical offset; image buttons for Undo and Redo in the Effects window.
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.
+  - GettingStarted.guide rewritten for 2.0.
   - Project files (.iconproject) keep the layers and the whole icon; Load project, Save project and Save project as in the toolbar and the Project menu.
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
