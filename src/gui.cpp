@@ -23,6 +23,12 @@
 #include <proto/utility.h>
 #include <proto/colorwheel.h>
 #include <proto/Picasso96API.h>
+#include <proto/datatypes.h>
+#include <datatypes/pictureclass.h>
+#include <gadgets/radiobutton.h>
+#include <proto/radiobutton.h>
+#include <images/bitmap.h>
+#include <proto/bitmap.h>
 
 #define min(a,b) ((a)<(b)?(a):(b))
 #define max(a,b) ((a)>(b)?(a):(b))
@@ -71,7 +77,7 @@ static const char *TBImage(const char *name)
 }
 
 char defname[]="Unnamed";
-char scrname[]="Icon Editor NG (C)2010-2011 Robert Szacki";
+char scrname[]="32BitIconEd";
 
 UWORD areapt[]={0xF0F0, 0xF0F0, 0xF0F0, 0xF0F0, 0x0F0F, 0x0F0F, 0x0F0F, 0x0F0F,
 0xF0F0, 0xF0F0, 0xF0F0, 0xF0F0, 0x0F0F, 0x0F0F, 0x0F0F, 0x0F0F};
@@ -467,15 +473,17 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     return 0;
 }
 
+/* One preview square (GADID_PREVIEW0: normal image, GADID_PREVIEW1:
+   selected image), the image centred in it. While the mouse button is
+   held on it, it shows the other image. */
 ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
 {
     CGUI *gui;
     CProject *proj;
     struct IBox *box;
-    uint32 width, height;
+    uint32 width, height, ox, oy;
     struct BitMap *bm2, *friendbm;
     struct RastPort rp;
-    struct BitScaleArgs bsa;
     int state;
 
     if ((gui = (CGUI *)hook->h_Data) == NULL)
@@ -483,49 +491,51 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     if ((proj = gui->GetProject()) == NULL)
         return 0;
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
-    for (state = 0; state < 2; state++)
-    {
-        friendbm = proj->GetBitMap(state);
-        width = box->Width;
-        height = box->Height / 2;
-        if ((bm2 = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
-           break;
-        IGraphics->InitRastPort(&rp);
-        rp.BitMap = bm2;
-        IGraphics->SetAPen(&rp, 0);
-        IGraphics->RectFill(&rp, 0, 0, width - 1, height - 1);
-        IGraphics->SetAPen(&rp, 255);
-        IGraphics->SetBPen(&rp, 254);
-        IGraphics->SetDrMd(&rp, JAM2);
-        SetAfPt(&rp, areapt, 3);
-        IGraphics->RectFill(&rp, 0, 0, proj->GetWidth() - 1, proj->GetHeight() - 1);
-        IGraphics->BltBitMapTags(
-            BLITA_SrcX, 0,
-            BLITA_SrcY, 0,
-            BLITA_DestX, 0,
-            BLITA_DestY, 0,
-            BLITA_Source, friendbm,
-            BLITA_SrcType, BLITT_BITMAP,
-            BLITA_Dest, bm2,
-            BLITA_DestType, BLITT_BITMAP,
-            BLITA_Width, proj->GetWidth(),
-            BLITA_Height, proj->GetHeight(),
-            BLITA_UseSrcAlpha, TRUE,
-        TAG_DONE);
-        IGraphics->BltBitMapTags(
-            BLITA_SrcX, 0,
-            BLITA_SrcY, 0,
-            BLITA_DestX, box->Left,
-            BLITA_DestY, box->Top + (state << 8),
-            BLITA_Source, bm2,
-            BLITA_SrcType, BLITT_BITMAP,
-            BLITA_Dest, gpr->gpr_RPort,
-            BLITA_DestType, BLITT_RASTPORT,
-            BLITA_Width, box->Width,
-            BLITA_Height, box->Height / 2,
-        TAG_DONE);
-        IGraphics->FreeBitMap(bm2);
-    }
+    state = (((struct Gadget *)space)->GadgetID == GADID_PREVIEW1) ? 1 : 0;
+    if (gui->GetPreviewFlip() == state)
+        state ^= 1;
+    friendbm = proj->GetBitMap(state);
+    width = box->Width;
+    height = box->Height;
+    ox = (width > proj->GetWidth()) ? (width - proj->GetWidth()) / 2 : 0;
+    oy = (height > proj->GetHeight()) ? (height - proj->GetHeight()) / 2 : 0;
+    if ((bm2 = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
+        return 0;
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = bm2;
+    IGraphics->SetAPen(&rp, 0);
+    IGraphics->RectFill(&rp, 0, 0, width - 1, height - 1);
+    IGraphics->SetAPen(&rp, 255);
+    IGraphics->SetBPen(&rp, 254);
+    IGraphics->SetDrMd(&rp, JAM2);
+    SetAfPt(&rp, areapt, 3);
+    IGraphics->RectFill(&rp, ox, oy, ox + proj->GetWidth() - 1, oy + proj->GetHeight() - 1);
+    IGraphics->BltBitMapTags(
+        BLITA_SrcX, 0,
+        BLITA_SrcY, 0,
+        BLITA_DestX, ox,
+        BLITA_DestY, oy,
+        BLITA_Source, friendbm,
+        BLITA_SrcType, BLITT_BITMAP,
+        BLITA_Dest, bm2,
+        BLITA_DestType, BLITT_BITMAP,
+        BLITA_Width, proj->GetWidth(),
+        BLITA_Height, proj->GetHeight(),
+        BLITA_UseSrcAlpha, TRUE,
+    TAG_DONE);
+    IGraphics->BltBitMapTags(
+        BLITA_SrcX, 0,
+        BLITA_SrcY, 0,
+        BLITA_DestX, box->Left,
+        BLITA_DestY, box->Top,
+        BLITA_Source, bm2,
+        BLITA_SrcType, BLITT_BITMAP,
+        BLITA_Dest, gpr->gpr_RPort,
+        BLITA_DestType, BLITT_RASTPORT,
+        BLITA_Width, width,
+        BLITA_Height, height,
+    TAG_DONE);
+    IGraphics->FreeBitMap(bm2);
     return 0;
 }
 
@@ -545,7 +555,9 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
         tags = (struct TagItem *)msg->IAddress;
         if ((tag = IUtility->FindTagItem(GA_ID, tags)) != NULL)
         {
-            switch (tag->ti_Data)
+            uint32 GA_ID_VALUE = tag->ti_Data;
+
+            switch (GA_ID_VALUE)
             {
             case 0xFFFD: /* Vertical prop */
             case 0xFFFC: /* Horizontal prop */
@@ -578,6 +590,21 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                break;
+            case GADID_PREVIEW0:
+            case GADID_PREVIEW1:
+                /* Held down: the preview shows the other image. */
+                if ((tag = IUtility->FindTagItem(GA_Selected, tags)) != NULL)
+                {
+                    if (gui->SetPreviewFlip(tag->ti_Data ? (GA_ID_VALUE == GADID_PREVIEW1) : -1))
+                    {
+                        if ((mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
+                        {
+                            mymsg->type = MYMSG_REDRAW_PREVIEW;
+                            IExec->PutMsg(gui->GetMsgPort(), (struct Message *)mymsg);
                         }
                     }
                 }
@@ -736,7 +763,7 @@ BOOL CGUI :: AddDoc(CProject *proj)
     {
         struct EasyStruct es =
         {
-            sizeof(struct EasyStruct), 0, "Icon Editor",
+            sizeof(struct EasyStruct), 0, "32BitIconEd",
             "There are already %ld icons open.\nClose one of them first.", "OK"
         };
         IIntuition->EasyRequest(win, &es, 0, MAXDOCS);
@@ -787,7 +814,7 @@ static BOOL AskDiscard(struct Window *win, const char *name, const char *action)
 {
     struct EasyStruct es =
     {
-        sizeof(struct EasyStruct), 0, "Icon Editor",
+        sizeof(struct EasyStruct), 0, "32BitIconEd",
         "The icon \"%s\" has changes that are not saved.", NULL
     };
 
@@ -863,7 +890,7 @@ BOOL CGUI :: SaveDoc(BOOL ask)
     {
         struct EasyStruct es =
         {
-            sizeof(struct EasyStruct), 0, "Icon Editor",
+            sizeof(struct EasyStruct), 0, "32BitIconEd",
             "Could not save the icon\n%s.info", "OK"
         };
         IIntuition->EasyRequest(win, &es, 0, m_proj->GetName());
@@ -882,7 +909,7 @@ BOOL CGUI :: ConfirmQuit()
     int i, n = 0;
     struct EasyStruct es =
     {
-        sizeof(struct EasyStruct), 0, "Icon Editor",
+        sizeof(struct EasyStruct), 0, "32BitIconEd",
         "%ld icon(s) have changes that are not saved.", "Quit anyway|Cancel"
     };
 
@@ -1009,7 +1036,7 @@ void CGUI :: LoadIcon()
     {
         struct EasyStruct es =
         {
-            sizeof(struct EasyStruct), 0, "Icon Editor",
+            sizeof(struct EasyStruct), 0, "32BitIconEd",
             "Could not load the icon\n%s.info", "OK"
         };
         IIntuition->EasyRequest(win, &es, 0, name);
@@ -1120,7 +1147,7 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 Undo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
             }
             else if (ie->ie_Code == 0x15)
@@ -1130,7 +1157,7 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 Redo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
             }
         }
@@ -1160,7 +1187,7 @@ int CGUI :: Handle()
     {
         if (mymsg->type == MYMSG_REDRAW)
             refresh = 1;
-        else if (mymsg->type == MYMSG_REDRAW_PREVIEW);
+        else if (mymsg->type == MYMSG_REDRAW_PREVIEW)
             redrawpreview = 1;
         IExec->FreeMem(mymsg, sizeof(struct MyMessage));
     }
@@ -1170,7 +1197,7 @@ int CGUI :: Handle()
     {
         if (m_alphamode)
             CopyAlphaToARGB();
-        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+        RedrawPreview();
     }
     while ((result = RA_HandleInput(m_win, &code)) != WMHI_LASTMSG)
     {
@@ -1243,10 +1270,8 @@ int CGUI :: Handle()
                 }
                 break;
             case GADID_STATE:
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
-                m_state = code;
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+            case GADID_STATERADIO:
+                SetState(code);
                 break;
             case GADID_TRANSPARENCY:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1272,7 +1297,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             case GADID_ARROWDOWN:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1284,7 +1309,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             case GADID_ARROWLEFT:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1296,7 +1321,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             case GADID_ARROWRIGHT:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1308,7 +1333,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             case GADID_FREEHAND:
             case GADID_POINTS:
@@ -1323,7 +1348,7 @@ int CGUI :: Handle()
                 {
                     RestoreTemp();
                     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                        RedrawPreview();
                     }
                 if ((result & WMHI_GADGETMASK) == GADID_FILLED_POLYGON)
                     StoreTemp();
@@ -1336,21 +1361,21 @@ int CGUI :: Handle()
             case GADID_UNDO:
                 Undo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             case GADID_REDO:
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 Redo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             case GADID_CLEAR:
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 ClearIcon(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                RedrawPreview();
                 break;
             }
             break;
@@ -1390,7 +1415,7 @@ int CGUI :: Handle()
                     MarkChanged();
                     SetProps();
                     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                        RedrawPreview();
                     }
             }
             else if (menunum == MENU_IMAGES)
@@ -1402,7 +1427,7 @@ int CGUI :: Handle()
                     m_proj->CopyImage(m_state);
                     MarkChanged();
                     CopyBuffer(m_state ^ 1);
-                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                        RedrawPreview();
                     }
                 else if (itemnum == ITEM_LOAD_IMAGE)
                 {
@@ -1435,12 +1460,7 @@ Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL pu
                 GA_RelVerify, TRUE,
                 BUTTON_PushButton, push,
                 GA_Selected, selected,
-                GA_Image, BitMapObject,
-                        BITMAP_Screen, m_s,
-                        BITMAP_SourceFile, TBImage(image),
-                        BITMAP_SelectSourceFile, TBImage(selimage),
-                        BITMAP_Masking, TRUE,
-                EndObject,
+                GA_Image, MakeImage(TBImage(image), TBImage(selimage)),
         EndObject;
         return (Object *)m_gad[id];
 }
@@ -1556,12 +1576,33 @@ Object *CGUI :: CreateView()
                         CHILD_WeightedWidth, 0,
                 EndGroup,
                 LAYOUT_AddChild, VGroupObject,
-                        LAYOUT_AddChild, m_previewgad = (struct Gadget *)SpaceObject,
-                                GA_ID, GADID_PREVIEW,
+                        LAYOUT_AddChild, m_stateradio = (struct Gadget *)RadioButtonObject,
+                                GA_ID, GADID_STATERADIO,
+                                GA_RelVerify, TRUE,
+                                GA_HintInfo, "The image you edit",
+                                RADIOBUTTON_Labels, &m_statelabels,
+                                RADIOBUTTON_Selected, m_state,
+                        EndObject,
+                        CHILD_WeightedHeight, 0,
+                        LAYOUT_AddChild, m_previewgad[0] = (struct Gadget *)SpaceObject,
+                                GA_ID, GADID_PREVIEW0,
+                                GA_HintInfo, "Normal image; hold the mouse button to see the selected one",
                                 SPACE_Transparent, TRUE,
-                                GA_ReadOnly, TRUE,
+                                GA_ReadOnly, FALSE,
                                 SPACE_MinWidth, 256,
-                                SPACE_MinHeight, 512,
+                                SPACE_MinHeight, 256,
+                                SPACE_RenderHook, &previewhook,
+                                SPACE_BevelStyle, BVS_BOX,
+                        EndObject,
+                        CHILD_WeightedWidth, 0,
+                        CHILD_WeightedHeight, 0,
+                        LAYOUT_AddChild, m_previewgad[1] = (struct Gadget *)SpaceObject,
+                                GA_ID, GADID_PREVIEW1,
+                                GA_HintInfo, "Selected image; hold the mouse button to see the normal one",
+                                SPACE_Transparent, TRUE,
+                                GA_ReadOnly, FALSE,
+                                SPACE_MinWidth, 256,
+                                SPACE_MinHeight, 256,
                                 SPACE_RenderHook, &previewhook,
                                 SPACE_BevelStyle, BVS_BOX,
                         EndObject,
@@ -1602,7 +1643,7 @@ Object *CGUI :: CreateColors()
                                 GA_ID, GADID_COLORWHEEL,
                                 WHEEL_Screen, m_s,
                                 WHEEL_GradientSlider,   m_gad[ GADID_GRADIENT ],
-                                WHEEL_KeepAspect, FALSE,
+                                WHEEL_KeepAspect, TRUE,
                                 WHEEL_Red, triplet[0],
                                 WHEEL_Green, triplet[1],
                                 WHEEL_Blue, triplet[2],
@@ -1610,7 +1651,9 @@ Object *CGUI :: CreateColors()
                                 GA_Previous, m_gad[ GADID_GRADIENT ],
                                 GA_RelVerify, TRUE,
                         EndMember,
-                        CHILD_MinWidth, 212,
+                        CHILD_WeightedWidth, 0,
+                        CHILD_MinWidth, 110,
+                        CHILD_MaxWidth, 110,
                         StartMember, VGroupObject,
                         LAYOUT_SpaceInner, FALSE,
                         LAYOUT_VertAlignment, LALIGN_CENTER,
@@ -1705,7 +1748,7 @@ void CGUI :: Redraw()
 
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-    IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+    RedrawPreview();
 }
 
 static void FreeBitMaps(struct BitMap **bm, int n)
@@ -1720,14 +1763,143 @@ static void FreeBitMaps(struct BitMap **bm, int n)
         }
 }
 
-void CGUI :: FreeCloseImage()
+/* ---- Images ---------------------------------------------------------------
+
+   bitmap.image keeps the picture's datatype object, and with it the file,
+   for as long as the image exists. iconed reads each picture once into a
+   bitmap of its own and disposes the datatype object at once, so no file
+   stays locked; FreeImages() frees the images and bitmaps at the end. */
+
+struct BitMap *CGUI :: ReadImage(const char *name, uint32 *width, uint32 *height)
 {
-    if (m_closeimage != NULL)
-        IIntuition->DisposeObject(m_closeimage);
+    Object *dto;
+    struct BitMapHeader *bmh = NULL;
+    struct BitMap *bm = NULL;
+    uint32 *argb;
+    APTR oldwin;
+
+    oldwin = IDOS->SetProcWindow((APTR)-1);
+    dto = IDataTypes->NewDTObject(name,
+        DTA_GroupID, GID_PICTURE,
+        PDTA_DestMode, PMODE_V43,
+        PDTA_Remap, FALSE,
+    TAG_DONE);
+    IDOS->SetProcWindow(oldwin);
+    if (dto == NULL)
+        return NULL;
+    if (IDataTypes->GetDTAttrs(dto, PDTA_BitMapHeader, &bmh, TAG_DONE) == 1 && bmh != NULL)
+    {
+        *width = bmh->bmh_Width;
+        *height = bmh->bmh_Height;
+        if ((argb = (uint32 *)malloc(*width * *height * 4)) != NULL)
+        {
+            IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, *width * 4, 0, 0, *width, *height);
+            if ((bm = IGraphics->AllocBitMapTags(*width, *height, 32,
+                BMATags_PixelFormat, PIXF_A8R8G8B8,
+                BMATags_Clear, TRUE,
+            TAG_DONE)) != NULL)
+                IGraphics->BltBitMapTags(
+                    BLITA_Source, argb,
+                    BLITA_SrcType, BLITT_ARGB32,
+                    BLITA_SrcBytesPerRow, *width * 4,
+                    BLITA_Dest, bm,
+                    BLITA_DestType, BLITT_BITMAP,
+                    BLITA_Width, *width,
+                    BLITA_Height, *height,
+                TAG_DONE);
+            free(argb);
+        }
+    }
+    IDataTypes->DisposeDTObject(dto);
+    return bm;
+}
+
+/* An image from a picture file, with a second picture for the selected
+   (pressed) state; NULL when the first picture cannot be read. */
+Object *CGUI :: MakeImage(const char *name, const char *selname)
+{
+    struct BitMap *bm, *selbm = NULL;
+    uint32 w, h, sw = 0, sh = 0;
+    Object *img;
+
+    if (m_numimages >= MAXIMAGES)
+        return NULL;
+    if ((bm = ReadImage(name, &w, &h)) == NULL)
+        return NULL;
+    if (selname != NULL && (selbm = ReadImage(selname, &sw, &sh)) != NULL && (sw != w || sh != h))
+    {
+        IGraphics->FreeBitMap(selbm);
+        selbm = NULL;
+    }
+    img = (Object *)IIntuition->NewObject(IBitMap->BITMAP_GetClass(), NULL,
+        BITMAP_Screen, m_s,
+        BITMAP_BitMap, bm,
+        BITMAP_Width, w,
+        BITMAP_Height, h,
+        selbm != NULL ? BITMAP_SelectBitMap : TAG_IGNORE, selbm,
+        BITMAP_SelectWidth, w,
+        BITMAP_SelectHeight, h,
+        BITMAP_Masking, TRUE,
+        BITMAP_HasAlpha, TRUE,
+    TAG_DONE);
+    if (img == NULL)
+    {
+        IGraphics->FreeBitMap(bm);
+        if (selbm != NULL)
+            IGraphics->FreeBitMap(selbm);
+        return NULL;
+    }
+    m_images[m_numimages] = img;
+    m_imagebm[m_numimages][0] = bm;
+    m_imagebm[m_numimages][1] = selbm;
+    m_numimages++;
+    return img;
+}
+
+/* After the window object (button.gadget and clicktab.gadget do not
+   dispose of their images). */
+void CGUI :: FreeImages()
+{
+    while (m_numimages > 0)
+    {
+        m_numimages--;
+        IIntuition->DisposeObject(m_images[m_numimages]);
+        IGraphics->FreeBitMap(m_imagebm[m_numimages][0]);
+        if (m_imagebm[m_numimages][1] != NULL)
+            IGraphics->FreeBitMap(m_imagebm[m_numimages][1]);
+    }
     m_closeimage = NULL;
-    if (m_dri != NULL)
-        IIntuition->FreeScreenDrawInfo(m_s, m_dri);
-    m_dri = NULL;
+}
+
+void CGUI :: FreeStateLabels()
+{
+    struct Node *node;
+
+    while ((node = IExec->RemHead(&m_statelabels)) != NULL)
+        IRadioButton->FreeRadioButtonNode(node);
+}
+
+/* Which image is edited: 0 normal, 1 selected. The toolbar button and
+   the radio buttons above the previews follow. */
+void CGUI :: SetState(int state)
+{
+    struct Window *win;
+
+    EndPolygon();
+    m_state = state ? 1 : 0;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_STATE], win, NULL, GA_Selected, m_state, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, RADIOBUTTON_Selected, m_state, TAG_DONE);
+    Redraw();
+}
+
+void CGUI :: RedrawPreview()
+{
+    struct Window *win;
+
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->DoGadgetMethod(m_previewgad[0], win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+    IIntuition->DoGadgetMethod(m_previewgad[1], win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
 }
 
 int CGUI :: Setup(CConfig *cfg, CProject *proj)
@@ -1763,12 +1935,16 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             box.Width = m_s->Width;
             box.Height = m_s->Height - box.Top;
         }
-        /* The close button of the tabs: the system's close gadget image. */
-        if ((m_dri = IIntuition->GetScreenDrawInfo(m_s)) != NULL)
-            m_closeimage = (Object *)IIntuition->NewObject(NULL, "sysiclass",
-                SYSIA_DrawInfo, m_dri,
-                SYSIA_Which, CLOSEIMAGE,
-            TAG_DONE);
+        /* The close button of the tabs: a black X. */
+        m_closeimage = MakeImage("PROGDIR:Images/tabclose", "PROGDIR:Images/tabclose_s");
+        {
+            static const char *statenames[] = { "Normal image", "Selected image" };
+            struct Node *node;
+
+            for (int i = 0; i < 2; i++)
+                if ((node = IRadioButton->AllocRadioButtonNode(0, RBNA_Label, statenames[i], TAG_DONE)) != NULL)
+                    IExec->AddTail(&m_statelabels, node);
+        }
         if (ObtainPens(cfg))
         {
             if ((m_port = IExec->CreateMsgPort()) != NULL)
@@ -1815,11 +1991,11 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                                     EndObject,
                                     CHILD_WeightedHeight, 0,
                                     LAYOUT_AddChild, CreateView(),
+                                    LAYOUT_AddChild, CreateColors(),
+                                    CHILD_WeightedHeight, 0,
+                                    CHILD_MinHeight, 110,
                                 EndGroup,
                             EndGroup,
-                            LAYOUT_AddChild, CreateColors(),
-                            CHILD_WeightedHeight, 0,
-                            CHILD_MinHeight, 110,
                         EndGroup,
                     EndObject;
                     if (m_win != NULL && (win = RA_OpenWindow(m_win)) != NULL)
@@ -1829,6 +2005,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         IIntuition->SetGadgetAttrs(m_horizprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
                         IIntuition->SetGadgetAttrs(m_vertprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
                         IIntuition->SetGadgetAttrs(m_spacegad, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->SetGadgetAttrs(m_previewgad[0], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->SetGadgetAttrs(m_previewgad[1], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
                         IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
                         m_sigmask = sigmask | (1L << m_port->mp_SigBit);
                         ShowDoc();
@@ -1838,6 +2016,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         IIntuition->DisposeObject(m_win);
                     m_win = NULL;
                 }
+                m_stateradio = NULL;
+                m_previewgad[0] = m_previewgad[1] = NULL;
                 m_tabsgad = NULL;
                 {
                     struct Node *node;
@@ -1866,7 +2046,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             for (int i = 0; i < COLORS; i++)
                 IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
         }
-        FreeCloseImage();
+        FreeImages();
+        FreeStateLabels();
         IIntuition->CloseScreen(m_s);
         m_s = NULL;
         return FAILURE;
@@ -1884,7 +2065,8 @@ void CGUI :: Shutdown()
         m_tabsgad = NULL;
         while ((node = IExec->RemHead(&m_tablabels)) != NULL)
             IClickTab->FreeClickTabNode(node);
-        FreeCloseImage();
+        FreeImages();
+        FreeStateLabels();
         if (m_curdoc >= 0)
         {
             StoreDoc();

@@ -21,8 +21,13 @@
    gives its border scrollers, which idcmpfunc() expects. */
 #define GADID_HORIZPROP 0xFFFC
 #define GADID_VERTPROP  0xFFFD
-#define GADID_PREVIEW   0xFFF0
+#define GADID_PREVIEW0  0xFFF0   /* preview of the normal image */
 #define GADID_TABS      0xFFF1
+#define GADID_PREVIEW1  0xFFF2   /* preview of the selected image */
+#define GADID_STATERADIO 0xFFF3
+
+/* Images of buttons and tabs: loaded once into our own bitmaps. */
+#define MAXIMAGES 40
 
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 16
@@ -83,7 +88,10 @@ private:
         struct Screen *m_s;
         Object *m_win;
         struct MsgPort *m_port;
-        struct Gadget *m_spacegad, *m_previewgad, *m_horizprop, *m_vertprop;
+        struct Gadget *m_spacegad, *m_previewgad[2], *m_horizprop, *m_vertprop;
+        struct Gadget *m_stateradio;
+        struct List m_statelabels;
+        int     m_previewflip;
         struct Gadget *m_gad[GADID_NUMGADS];
         uint32  m_sigmask;
         int     m_state;
@@ -116,8 +124,14 @@ private:
         BOOL    m_tabchanged;
         struct Gadget *m_tabsgad;
         Object *m_closeimage;
-        struct DrawInfo *m_dri;
-        void    FreeCloseImage();
+        Object *m_images[MAXIMAGES];
+        struct BitMap *m_imagebm[MAXIMAGES][2];
+        int     m_numimages;
+        struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
+        Object *MakeImage(const char *name, const char *selname);
+        void    FreeImages();
+        void    FreeStateLabels();
+        void    SetState(int state);
         void    StoreDoc();
         void    FetchDoc(int i);
         BOOL    AddDoc(CProject *proj);
@@ -140,6 +154,7 @@ private:
         Object *CreateColors();
         BOOL    ObtainPens(CConfig *cfg);
         void    Redraw();
+        void    RedrawPreview();
         void    NewIcon();
         void    LoadIcon();
         void    LoadImage();
@@ -186,11 +201,28 @@ public:
                 m_curdoc = -1;
                 m_tabsgad = NULL;
                 m_closeimage = NULL;
-                m_dri = NULL;
+                m_numimages = 0;
+                m_previewgad[0] = m_previewgad[1] = NULL;
+                m_stateradio = NULL;
+                m_previewflip = -1;
+                IExec->NewList(&m_statelabels);
                 m_undobm[0] = m_undobm[1] = NULL;
                 IExec->NewList(&m_tablabels);
         }
         int Setup(CConfig *cfg, CProject *proj);
+        /* The preview image held down with the mouse (it shows the other
+           image), or -1. Returns TRUE when it changed. */
+        int GetPreviewFlip()
+        {
+            return m_previewflip;
+        }
+        BOOL SetPreviewFlip(int flip)
+        {
+            if (flip == m_previewflip)
+                return FALSE;
+            m_previewflip = flip;
+            return TRUE;
+        }
         int Handle();
         void Shutdown();
         CProject *GetProject()

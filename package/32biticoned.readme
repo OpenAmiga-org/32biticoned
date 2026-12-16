@@ -63,9 +63,12 @@ also works without AISS.
 Start `iconed` from its icon. It opens its own screen with one window:
 the main toolbar (new, open, save, save as, zoom, image, alpha channel,
 grid, move) at the top, the paint tools on the left, the zoomed image
-with a preview of both icon images in the middle and the colours at the
-bottom. Each open icon has a tab above the image; New and Open add a
-tab, the tab's close button or Project/Close Icon closes it. A tab
+with a preview of both icon images in the middle and the colours below
+the image. The radio buttons above the previews choose the image you
+edit (normal or selected); hold the mouse button on a preview to see
+the other image there. Each open icon has a tab above the image; New
+and Open add a tab, the tab's close button or Project/Close Icon closes
+it. A tab
 marked with `*` has changes that are not saved; iconed asks before it
 closes or quits without saving them. `GettingStarted.guide` describes
 the tools and the menus (it still shows the windows of 1.x). Quit with
@@ -97,6 +100,13 @@ images in `Images/` were drawn for this release and are public domain.
   not saved. Save on a new icon asks for a file name.
 - The settings keep one window position (default: the whole screen);
   the palette of a 1.x settings file is taken over.
+- The previews have a square each, the image centred in it; radio
+  buttons above them choose the image to edit, and holding the mouse
+  button on a preview shows the other image.
+- The colour wheel is round, and the colours are aligned with the image
+  area. The screen is called "32BitIconEd".
+- Toolbar images are read once; iconed no longer keeps the files in
+  `Images/` locked (it never freed them, not even after quitting).
 
 ### 1.6 (15.12.2026)
 

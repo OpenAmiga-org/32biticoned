@@ -101,6 +101,9 @@ The OpenAmiga.org project page described the goal like this:
   - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the tab's close button closes one.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.
+  - The previews have a square each, the image centred in it; radio buttons above them choose the image to edit, and holding the mouse button on a preview shows the other image.
+  - The colour wheel is round, and the colours are aligned with the image area. The screen is called "32BitIconEd".
+  - Toolbar images are read once; iconed no longer keeps the files in `Images/` locked (it never freed them, not even after quitting).
 - **1.6** (2026-12-15):
   - First release from the OpenAmiga.org repository, rebuilt with a current compiler (adtools GCC 11).
   - The features of 1.5 are back in the source (its source was never committed): the filled polygon tool, the pipette fix, the colour wheel's first colour and alpha channels of datatype pictures.
