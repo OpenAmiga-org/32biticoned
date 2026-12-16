@@ -1036,7 +1036,7 @@ BOOL CGUI :: SaveDoc(BOOL ask)
         return FALSE;
     }
     /* The icon holds the layers merged: they are only kept by a project. */
-    if (m_proj->GetNumLayers() <= 1)
+    if (m_proj->GetNumLayers() == 0 || (m_proj->GetNumLayers() == 1 && !m_proj->GetLayer(0)->hidden))
         m_changed = FALSE;
     ShowDoc();
     return TRUE;
@@ -1858,6 +1858,12 @@ Object *CGUI :: CreateToolbox()
    both images at their real size. */
 Object *CGUI :: CreateView()
 {
+        /* The layer list: a checkbox (shown or hidden), then the name. */
+        if (m_layercols == NULL)
+                m_layercols = IListBrowser->AllocLBColumnInfo(2,
+                        LBCIA_Column, 0, LBCIA_Weight, 0, LBCIA_Width, 24,
+                        LBCIA_Column, 1, LBCIA_Weight, 100,
+                TAG_DONE);
         return HGroupObject,
                 LAYOUT_AddChild, HGroupObject,
                         LAYOUT_SpaceInner, FALSE,
@@ -1968,6 +1974,7 @@ Object *CGUI :: CreateView()
                                         GA_ID, GADID_LAYERLIST,
                                         GA_RelVerify, TRUE,
                                         LISTBROWSER_Labels, &m_layerlabels,
+                                        LISTBROWSER_ColumnInfo, m_layercols,
                                         LISTBROWSER_ShowSelected, TRUE,
                                         LISTBROWSER_AutoFit, TRUE,
                                 EndObject,
@@ -2431,6 +2438,9 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         FreeImages();
         FreeStateLabels();
         IListBrowser->FreeListBrowserList(&m_layerlabels);
+        if (m_layercols != NULL)
+            IListBrowser->FreeLBColumnInfo(m_layercols);
+        m_layercols = NULL;
         IIntuition->CloseScreen(m_s);
         m_s = NULL;
         return FAILURE;
@@ -2451,6 +2461,9 @@ void CGUI :: Shutdown()
         FreeImages();
         FreeStateLabels();
         IListBrowser->FreeListBrowserList(&m_layerlabels);
+        if (m_layercols != NULL)
+            IListBrowser->FreeLBColumnInfo(m_layercols);
+        m_layercols = NULL;
         free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask); free(m_bpsave);
         m_sbase = m_sbuf = m_slayer = NULL;
         m_smask = NULL;

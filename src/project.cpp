@@ -687,6 +687,8 @@ void CProject :: Compose(int state, int lo, int hi, int x0, int y0, int x1, int 
     ri.Memory = m_tmpbuf;
     for (i = lo; i < hi; i++)
     {
+        if (m_layer[i]->hidden)
+            continue;
         rp.BitMap = LayerBitMap(i, state);
         IP96->p96ReadPixelArray(&ri, x0, y0, &rp, x0, y0, w, h);
         for (y = y0; y <= y1; y++)
@@ -702,7 +704,7 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
     struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
     struct RastPort rp;
 
-    if (m_numlayers <= 1)
+    if (m_numlayers == 0 || (m_numlayers == 1 && !m_layer[0]->hidden))
         return m_bm[state];
     if (m_viewbm[state] == NULL && (m_viewbm[state] = IGraphics->AllocBitMap(LSIZE, LSIZE, 32, BMF_CLEAR, m_bm[state])) == NULL)
         return m_bm[state];
@@ -725,15 +727,16 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
 /* ---- project files ------------------------------------------------------
 
    A project keeps an icon with all its layers:
-     "IEDP", version (1), width, height, number of layers, current layer,
+     "IEDP", version (2), width, height, number of layers, current layer,
      layer counter, length of the icon file, icon name (256 bytes),
      the icon file (.info, everything but the images: tool types, default
      tool, type, position, ...; its images are the layers together),
-     then per layer: name (32 bytes), normal image, selected image
+     then per layer: name (32 bytes), flags (version 2: 1 = hidden), normal image, selected image
      (width x height ARGB each). All numbers are 32 bit big endian. */
 
 #define PROJ_MAGIC 0x49454450   /* "IEDP" */
-#define PROJ_VERSION 1
+#define PROJ_VERSION 2
+#define LAYER_HIDDEN 1
 
 /* A temporary icon file, named after this task so that two iconeds don't
    share it. */
@@ -821,7 +824,9 @@ int CProject :: SaveProject(char *name)
     ri.Memory = m_tmpbuf;
     for (i = 0; ok && i < m_numlayers; i++)
     {
-        ok = WriteAll(fh, m_layer[i]->name, LAYERNAMELEN);
+        uint32 flags = m_layer[i]->hidden ? LAYER_HIDDEN : 0;
+
+        ok = WriteAll(fh, m_layer[i]->name, LAYERNAMELEN) && WriteAll(fh, &flags, 4);
         for (s = 0; ok && s < 2; s++)
         {
             rp.BitMap = LayerBitMap(i, s);
@@ -893,7 +898,7 @@ int CProject :: ReadProject(char *name)
         return FAILURE;
     if ((fh = IDOS->Open(name, MODE_OLDFILE)) == ZERO)
         return FAILURE;
-    if (!ReadAll(fh, &hd, sizeof(hd)) || hd.magic != PROJ_MAGIC || hd.version != PROJ_VERSION ||
+    if (!ReadAll(fh, &hd, sizeof(hd)) || hd.magic != PROJ_MAGIC || (hd.version < 1 || hd.version > PROJ_VERSION) ||
         hd.width < 1 || hd.width > LSIZE || hd.height < 1 || hd.height > LSIZE ||
         hd.numlayers < 1 || hd.numlayers > MAXLAYERS || hd.curlayer >= hd.numlayers ||
         hd.infosize == 0 || hd.infosize > 16 * 1024 * 1024 || (info = (uint8 *)malloc(hd.infosize)) == NULL)
@@ -951,6 +956,13 @@ int CProject :: ReadProject(char *name)
             m_curlayer = i;
         ok = ReadAll(fh, l->name, LAYERNAMELEN);
         l->name[LAYERNAMELEN - 1] = '\0';
+        if (ok && hd.version >= 2)
+        {
+            uint32 flags;
+
+            ok = ReadAll(fh, &flags, 4);
+            l->hidden = (flags & LAYER_HIDDEN) != 0;
+        }
         for (s = 0; ok && s < 2; s++)
         {
             memset(m_tmpbuf, 0, LSIZE * LSIZE * 4);

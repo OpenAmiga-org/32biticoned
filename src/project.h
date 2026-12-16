@@ -19,6 +19,7 @@
 struct IconLayer
 {
         char name[LAYERNAMELEN];
+        BOOL hidden;                            /* left out of the picture */
         struct BitMap *bm[2], *alphabm[2];      /* not the current layer */
         struct BitMap *undobm[2];               /* not the current layer */
         struct List undo[2];

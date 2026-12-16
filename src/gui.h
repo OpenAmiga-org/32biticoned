@@ -160,6 +160,7 @@ private:
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage;
         struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Rename, Up, Down */
         struct List m_layerlabels;
+        struct ColumnInfo *m_layercols;         /* shown, name */
         uint32  *m_sbase, *m_sbuf, *m_slayer;   /* 256 x 256 ARGB */
         unsigned char *m_smask;                 /* 256 x 256 coverage */
         BOOL    m_stroking;
@@ -294,6 +295,7 @@ public:
                 m_layerlist = NULL;
                 memset(m_layergad, 0, sizeof(m_layergad));
                 IExec->NewList(&m_layerlabels);
+                m_layercols = NULL;
                 m_sbase = m_sbuf = m_slayer = NULL;
                 m_smask = NULL;
                 m_stroking = FALSE;

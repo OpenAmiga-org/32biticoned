@@ -208,7 +208,9 @@ void CGUI :: MergeLayer()
         "\"%s\" itself cannot be brought back.", "Merge|Cancel"
     };
 
-    if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0)
+    /* Both layers must be shown: merging changes what is seen. */
+    if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0 ||
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (IIntuition->EasyRequest(win, &es, 0, m_proj->GetLayer(cur)->name, m_proj->GetLayer(cur - 1)->name,
@@ -326,7 +328,21 @@ void CGUI :: UpdateLayerList()
     n = m_proj != NULL ? m_proj->GetNumLayers() : 0;
     cur = m_proj != NULL ? m_proj->GetCurLayer() : 0;
     for (i = n - 1; i >= 0; i--)
-        if ((node = IListBrowser->AllocListBrowserNode(1, LBNCA_CopyText, TRUE, LBNCA_Text, m_proj->GetLayer(i)->name, TAG_DONE)) != NULL)
+        if (m_layercols == NULL)
+        {
+            /* No columns: the names only. */
+            if ((node = IListBrowser->AllocListBrowserNode(1, LBNCA_CopyText, TRUE, LBNCA_Text, m_proj->GetLayer(i)->name, TAG_DONE)) != NULL)
+                IExec->AddTail(&m_layerlabels, node);
+        }
+        else if ((node = IListBrowser->AllocListBrowserNode(2,
+            LBNA_CheckBox, TRUE,
+            LBNA_Checked, !m_proj->GetLayer(i)->hidden,
+            LBNA_Column, 0,
+                LBNCA_Text, "",
+            LBNA_Column, 1,
+                LBNCA_CopyText, TRUE,
+                LBNCA_Text, m_proj->GetLayer(i)->name,
+            TAG_DONE)) != NULL)
             IExec->AddTail(&m_layerlabels, node);
     IIntuition->SetGadgetAttrs(m_layerlist, win, NULL,
         LISTBROWSER_Labels, &m_layerlabels,
@@ -338,20 +354,45 @@ void CGUI :: UpdateLayerList()
     off = (m_proj == NULL || m_proj->GetNumLayers() == 0);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || n >= MAXLAYERS, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[1], win, NULL, GA_Disabled, off || n <= 1, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0 ||
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[4], win, NULL, GA_Disabled, off || cur >= n - 1, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[5], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);
 }
 
-/* A row of the list was clicked. */
+/* A row of the list was clicked: its checkbox shows or hides the layer,
+   anywhere else makes it the current one. */
 void CGUI :: LayerClicked()
 {
     struct Window *win;
-    uint32 sel = ~0;
+    struct Node *node;
+    uint32 sel = ~0, event = 0, checked;
+    int i, n;
+    BOOL changed = FALSE;
 
     if (m_proj == NULL)
         return;
+    IIntuition->GetAttr(LISTBROWSER_RelEvent, (Object *)m_layerlist, &event);
+    if (event & (LBRE_CHECKED | LBRE_UNCHECKED))
+    {
+        n = m_proj->GetNumLayers();
+        i = n - 1;  /* the list has the top layer first */
+        for (node = m_layerlabels.lh_Head; node->ln_Succ != NULL && i >= 0; node = node->ln_Succ, i--)
+        {
+            checked = TRUE;
+            IListBrowser->GetListBrowserNodeAttrs(node, LBNA_Checked, &checked, TAG_DONE);
+            if (m_proj->GetLayer(i)->hidden != !checked)
+            {
+                m_proj->GetLayer(i)->hidden = !checked;
+                changed = TRUE;
+            }
+        }
+        if (changed)
+            MarkChanged();
+        LayersChanged();    /* also puts the selection back on the current layer */
+        return;
+    }
     IIntuition->GetAttr(LISTBROWSER_Selected, (Object *)m_layerlist, &sel);
     if ((int32)sel < 0 || (int)sel >= m_proj->GetNumLayers())
         return;
