@@ -183,6 +183,45 @@ Images menus stay.
     its tab if it is open already;
   - a picture opens in an image tab.
 
+### The explorer's context menu
+
+The right mouse button over the tree opens a popup menu for the entry
+under the pointer. This uses OS4's context menus: a `WA_ContextMenuHook`
+hook looks up the listbrowser node under the pointer and returns a
+menuclass menu tree for it, passing the node back in
+`ContextMenuMsg.Context`; the choice arrives as `IDCMP_MENUPICK` with
+`IMTAG_MenuType` = `IMT_CONTEXT_WINDOW` and `IMTAG_MenuContext` = that
+node. (`GA_ContextMenu` gives one fixed menu per gadget, so it cannot
+vary per entry.) What it offers depends on the entry:
+
+| Entry | Items |
+|---|---|
+| Drawer | New icon..., New drawer..., Rename..., Delete..., Build |
+| Icon | Open, Export, Build, Rename..., Delete... |
+| Picture | Open, New icon from image..., Transparency..., Rename..., Delete... |
+| Empty space (the root) | New icon..., New drawer..., Build |
+
+- **New icon...** asks for a name and the size, makes the `.iced`
+  file in that drawer and opens it in a tab. **New drawer...** asks for
+  a name and makes the drawer (no icon for it). (Drawer, as on the
+  Amiga, rather than folder.)
+- **Rename...** renames everything of the entry together: `foo.info`
+  and `foo.iced`, or a drawer or picture together with its own icon
+  (`Gfx.info`/`Gfx.iced`, `logo.png.info`/`logo.png.iced`), as
+  Workbench does. Open tabs and the per-file settings in the project
+  file follow the new name.
+- **Delete...** always asks. For an icon it deletes both `foo.info` and
+  `foo.iced`; a drawer or picture goes with its own icon; for a drawer
+  it says how many files are in it. An open tab of a deleted file
+  closes (asking first if it has changes). The copy in `build/` goes
+  with the next Rebuild all.
+- **Export** is disabled for an icon that has no `.iced` file (there is
+  nothing to export).
+- **Build** on a drawer builds the icons in it and in its drawers; on
+  an icon, only that icon; on the root, the whole project.
+- Items that need a later step (Open on a picture, Transparency...,
+  New icon from image..., Build) appear with that step.
+
 ## Sources, Save and Export
 
 - An existing `.info` is a source. A designer who already has a drawer
@@ -199,8 +238,9 @@ Images menus stay.
 ## Build
 
 - **Build** makes, for every icon entry whose source is newer than its
-  output, `build/<same path>/<name>.info`. **Rebuild all** makes every
-  one.
+  output, `build/<same path>/<name>.info`. **Rebuild all** first
+  empties `build/`, so the output of deleted or renamed icons goes, then
+  makes every one.
 - The source is the `.iced` file if there is one, otherwise the
   `.info`. A `.info` without an `.iced` file is saved again as a 32-bit
   AmigaOS 4 icon.
@@ -213,6 +253,17 @@ Open works on any file while a project is open. Such a tab is marked
 (its name in another style). It is not part of the project's session,
 Build ignores it, and Save writes it back where it came from, as in
 quick mode.
+
+## The changed mark on tabs
+
+Every tab shows whether its file has changes that are not saved: the
+tab's name gets a `*`, as in 2.0 today, and iconed asks before it
+closes such a tab, closes the project, or quits. In a project, Save writes the `.iced` file
+and takes the mark away; the mark says nothing about Export or Build.
+In quick mode, Save with layers always takes it away, while Save (the
+`.info`) takes it away only when the icon has no more than one visible
+layer, since the layers would be lost otherwise (as in 2.0 today).
+Image tabs are read-only, so they never get the mark.
 
 ## Image tabs
 
@@ -242,6 +293,14 @@ quick mode.
   entry.
 - In a project, the colours chosen are kept in the project file for
   that picture.
+- The image tab's toolbox has a **Transparency** button (and the
+  explorer's context menu a Transparency... item) that opens the window
+  again, with the current choice selected, to choose again. It also
+  works for pictures that skipped the window because they define their
+  own transparency: the window then starts with their fully transparent
+  colours selected; OK replaces the picture's own transparency
+  (including the partial alpha of a PNG), Cancel keeps it. It is
+  disabled for pictures without a palette.
 
 ## New icon from an image or a selection
 
@@ -268,10 +327,12 @@ Each step is useful on its own.
    on the window.
 4. The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
-   file; Export with its question.
+   file; Export with its question. The context menu with Open, New
+   icon, New folder, Rename, Delete and Export.
 5. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;
    everything 32-bit.
-6. The transparency window for palette pictures.
+6. The transparency window for palette pictures, with the Transparency
+   button and menu item to choose again.
 7. New icon from an image or a selection, with the size window.
 8. Build and Rebuild all.
 9. Images in the explorer, scaled to the font height.
