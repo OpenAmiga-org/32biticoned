@@ -818,11 +818,22 @@ BOOL CGUI :: CloseDoc(BOOL ask)
     else
         proj = NULL;
     i = m_curdoc;
+    if (proj != NULL)
+    {
+        /* Open the new icon first: if that fails the old one stays. */
+        if (!AddDoc(proj))
+        {
+            proj->FreeIcon();
+            delete proj;
+            return FALSE;
+        }
+        FreeDocAt(i);
+        m_curdoc = m_numdocs - 1;
+        ShowDoc();
+        return TRUE;
+    }
     StoreDoc();
     FreeDocAt(i);
-    m_curdoc = -1;
-    if (proj != NULL)
-        return AddDoc(proj);
     FetchDoc(i < m_numdocs ? i : m_numdocs - 1);
     ShowDoc();
     return TRUE;
@@ -906,7 +917,7 @@ void CGUI :: UpdateTabs()
     if (m_tabsgad != NULL && m_win != NULL)
     {
         IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-        IIntuition->SetGadgetAttrs(m_tabsgad, win, NULL, CLICKTAB_Labels, ~0, TAG_DONE);
+        IIntuition->RefreshSetGadgetAttrs(m_tabsgad, win, NULL, CLICKTAB_Labels, ~0, TAG_DONE);
     }
     while ((node = IExec->RemHead(&m_tablabels)) != NULL)
         IClickTab->FreeClickTabNode(node);
@@ -925,7 +936,7 @@ void CGUI :: UpdateTabs()
     }
     m_tabchanged = FALSE;
     if (m_tabsgad != NULL && win != NULL)
-        IIntuition->SetGadgetAttrs(m_tabsgad, win, NULL,
+        IIntuition->RefreshSetGadgetAttrs(m_tabsgad, win, NULL,
             CLICKTAB_Labels, &m_tablabels,
             CLICKTAB_Current, m_curdoc,
         TAG_DONE);
@@ -1709,6 +1720,16 @@ static void FreeBitMaps(struct BitMap **bm, int n)
         }
 }
 
+void CGUI :: FreeCloseImage()
+{
+    if (m_closeimage != NULL)
+        IIntuition->DisposeObject(m_closeimage);
+    m_closeimage = NULL;
+    if (m_dri != NULL)
+        IIntuition->FreeScreenDrawInfo(m_s, m_dri);
+    m_dri = NULL;
+}
+
 int CGUI :: Setup(CConfig *cfg, CProject *proj)
 {
         struct Window *win;
@@ -1742,6 +1763,12 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             box.Width = m_s->Width;
             box.Height = m_s->Height - box.Top;
         }
+        /* The close button of the tabs: the system's close gadget image. */
+        if ((m_dri = IIntuition->GetScreenDrawInfo(m_s)) != NULL)
+            m_closeimage = (Object *)IIntuition->NewObject(NULL, "sysiclass",
+                SYSIA_DrawInfo, m_dri,
+                SYSIA_Which, CLOSEIMAGE,
+            TAG_DONE);
         if (ObtainPens(cfg))
         {
             if ((m_port = IExec->CreateMsgPort()) != NULL)
@@ -1783,6 +1810,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                                         CLICKTAB_Labels, &m_tablabels,
                                         CLICKTAB_Current, m_curdoc,
                                         CLICKTAB_LabelTruncate, TRUE,
+                                        CLICKTAB_AutoFit, TRUE,
+                                        CLICKTAB_CloseImage, m_closeimage,
                                     EndObject,
                                     CHILD_WeightedHeight, 0,
                                     LAYOUT_AddChild, CreateView(),
@@ -1809,6 +1838,13 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         IIntuition->DisposeObject(m_win);
                     m_win = NULL;
                 }
+                m_tabsgad = NULL;
+                {
+                    struct Node *node;
+
+                    while ((node = IExec->RemHead(&m_tablabels)) != NULL)
+                        IClickTab->FreeClickTabNode(node);
+                }
                 if (m_curdoc >= 0)
                 {
                     StoreDoc();
@@ -1830,6 +1866,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             for (int i = 0; i < COLORS; i++)
                 IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
         }
+        FreeCloseImage();
         IIntuition->CloseScreen(m_s);
         m_s = NULL;
         return FAILURE;
@@ -1847,6 +1884,7 @@ void CGUI :: Shutdown()
         m_tabsgad = NULL;
         while ((node = IExec->RemHead(&m_tablabels)) != NULL)
             IClickTab->FreeClickTabNode(node);
+        FreeCloseImage();
         if (m_curdoc >= 0)
         {
             StoreDoc();

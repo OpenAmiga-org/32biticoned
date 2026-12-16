@@ -66,7 +66,6 @@ void CGUI :: Redo()
     struct RastPort rp, alpharp, *currp;
     int radius[2];
     int i, j;
-    MarkChanged();
 
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
@@ -88,6 +87,7 @@ void CGUI :: Redo()
     {
         m_currentop[m_state] = (struct Operation *)m_currentop[m_state]->node.ln_Pred;
     }
+    MarkChanged();
     for (op = (struct Operation *)m_currentop[m_state]; (op != (struct Operation *)m_undobuffer[m_state].lh_Head) && (op->mode != OP_CHECKPOINT); op = (struct Operation *)op->node.ln_Pred)
     {
         if (op->alphamode == 0)

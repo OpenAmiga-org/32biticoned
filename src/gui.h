@@ -115,6 +115,9 @@ private:
         char    m_tabtext[MAXDOCS][64];
         BOOL    m_tabchanged;
         struct Gadget *m_tabsgad;
+        Object *m_closeimage;
+        struct DrawInfo *m_dri;
+        void    FreeCloseImage();
         void    StoreDoc();
         void    FetchDoc(int i);
         BOOL    AddDoc(CProject *proj);
@@ -182,6 +185,8 @@ public:
                 m_numdocs = 0;
                 m_curdoc = -1;
                 m_tabsgad = NULL;
+                m_closeimage = NULL;
+                m_dri = NULL;
                 m_undobm[0] = m_undobm[1] = NULL;
                 IExec->NewList(&m_tablabels);
         }
