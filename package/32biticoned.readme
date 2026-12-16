@@ -89,7 +89,13 @@ puts the copy in place of the pixels at the selection, or where it was
 copied from, in the image you edit (only the alpha channel while you
 edit the alpha channel). The copy is kept when you change tabs, so you
 can copy from one icon to another. The Brush tool paints with the copy,
-centred on the pointer.
+centred on the pointer, and shows it under the pointer before you click.
+
+The view is larger than the icon: with the scrollers you can move the
+icon anywhere in it, for example to the middle, with a frame around
+it. All tools but the filled polygon and the pipette can be used
+outside the icon too; only what falls inside the icon is painted, so a
+brush or a shape can be put half over the edge.
 
 The effects button opens the Effects window for the image you edit. It
 shows the image zoomed and at its real size, with the effects applied
@@ -136,8 +142,10 @@ images in `Images/` were drawn for this release and are public domain.
   with undo/redo; its Default buttons give the look of the AmigaOS 4
   selected images. Ctrl + mouse wheel zooms the image.
 - Select, Copy, Paste (between icons too), Brush (paints with the
-  copy) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing
-  tools.
+  copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
+  anti-alias for the drawing tools.
+- The view is larger than the icon: the icon can be scrolled anywhere
+  in it, and drawing over its edges paints only the part inside.
 - iconed asks before it closes an icon or quits with changes that are
   not saved. Save on a new icon asks for a file name.
 - The settings keep one window position (default: the whole screen);

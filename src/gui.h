@@ -111,8 +111,9 @@ private:
         int     m_alphamode;
         int     m_grid;
         int     m_type;
-        uint32  m_xoffset;
-        uint32  m_yoffset;
+        int32   m_xoffset;      /* image pixel at the view's left edge (may be < 0) */
+        int32   m_yoffset;
+        int32   m_marginx, m_marginy;   /* room around the icon in the scrollers */
         int32   m_startx, m_starty, m_endx, m_endy;
         int32   m_polyx[POLYPOINTS], m_polyy[POLYPOINTS];
         int     m_polycount;
@@ -149,6 +150,9 @@ private:
         int32   m_dx0, m_dy0, m_dx1, m_dy1;     /* changed by the stroke */
         int32   m_px0, m_py0, m_px1, m_py1;     /* last shape (line, ...) */
         BOOL    m_hassel, m_selecting;
+        uint32  *m_bpsave;                      /* pixels under the brush */
+        int32   m_bpx, m_bpy, m_bpw, m_bph;
+        BOOL    m_bpvalid;
         int32   m_selx0, m_sely0, m_selx1, m_sely1;
         BOOL    NewTool();
         void    PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box);
@@ -161,6 +165,8 @@ private:
         void    PostRedraw();
 public:
         void    CancelStroke();
+        void    PreviewLost();
+        void    BrushPreview(BOOL show, int32 wx, int32 wy);
         void    UpdatePenPanel();
         void    UpdateClipGadgets();
         void    Copy();
@@ -232,6 +238,7 @@ public:
                 m_grid = 0;
                 m_type = WBPROJECT;
                 m_xoffset = m_yoffset = 0;
+                m_marginx = m_marginy = 0;
                 m_startx = m_starty = m_endx = m_endy = 0;
                 m_polycount = 0;
                 m_begin = FALSE;
@@ -256,6 +263,8 @@ public:
                 m_smask = NULL;
                 m_stroking = FALSE;
                 m_hassel = m_selecting = FALSE;
+                m_bpsave = NULL;
+                m_bpvalid = FALSE;
                 m_previewgad[0] = m_previewgad[1] = NULL;
                 m_stateradio = NULL;
                 m_previewflip = -1;
@@ -291,7 +300,7 @@ public:
         {
             return m_scale;
         }
-        void GetOffsets(uint32 *xoffset, uint32 *yoffset);
+        void GetOffsets(int32 *xoffset, int32 *yoffset);
         void SetProps(void);
         Object *GetSpaceGadget()
         {

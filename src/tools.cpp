@@ -183,6 +183,30 @@ static void Segment(unsigned char *mask, int32 w, int32 h, double ax, double ay,
     double dx, dy, len2;
     int32 x0, y0, x1, y1, x, y;
 
+    if (size == 1 && !aa)
+    {
+        /* One pixel wide: the same pixels as graphics.library's Draw(). */
+        int32 px = (int32)floor(ax + 0.5), py = (int32)floor(ay + 0.5);
+        int32 qx = (int32)floor(bx + 0.5), qy = (int32)floor(by + 0.5);
+        int32 sx = px < qx ? 1 : -1, sy = py < qy ? 1 : -1;
+        int32 ex = abs(qx - px), ey = -abs(qy - py), err = ex + ey, e2;
+
+        for (;;)
+        {
+            if (px >= 0 && py >= 0 && px < w && py < h)
+            {
+                mask[py * SIZE + px] = 255;
+                BoxAdd(box, px, py, px, py);
+            }
+            if (px == qx && py == qy)
+                break;
+            e2 = 2 * err;
+            if (e2 >= ey) { err += ey; px += sx; }
+            if (e2 <= ex) { err += ex; py += sy; }
+        }
+        return;
+    }
+
     ax += o; ay += o; bx += o; by += o;
     dx = bx - ax;
     dy = by - ay;
@@ -224,6 +248,19 @@ static void Rectangle(unsigned char *mask, int32 w, int32 h, int32 x0, int32 y0,
     Segment(mask, w, h, x0, y1, x0, y0, size, aa, box);
 }
 
+/* A filled rectangle (corners included). */
+static void Fill(unsigned char *mask, int32 w, int32 h, int32 x0, int32 y0, int32 x1, int32 y1, struct Box *box)
+{
+    int32 l = clampi(min(x0, x1), 0, w - 1), r = clampi(max(x0, x1), 0, w - 1);
+    int32 t = clampi(min(y0, y1), 0, h - 1), b = clampi(max(y0, y1), 0, h - 1), j;
+
+    if (max(x0, x1) < 0 || min(x0, x1) >= w || max(y0, y1) < 0 || min(y0, y1) >= h)
+        return;
+    for (j = t; j <= b; j++)
+        memset(mask + j * SIZE + l, 255, r - l + 1);
+    BoxAdd(box, l, t, r, b);
+}
+
 /* An ellipse around cx, cy with radii rx, ry, as a polygon. */
 static void Ellipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 cy, int32 rx, int32 ry,
     int size, BOOL aa, struct Box *box)
@@ -251,26 +288,43 @@ static void Ellipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 cy, i
     }
 }
 
+/* A filled ellipse around cx, cy with radii rx, ry. */
+static void FillEllipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 cy, int32 rx, int32 ry,
+    BOOL aa, struct Box *box)
+{
+    double ax = rx + 0.5, ay = ry + 0.5, m = ax < ay ? ax : ay;
+    int32 x0 = clampi(cx - rx - 1, 0, w - 1), x1 = clampi(cx + rx + 1, 0, w - 1);
+    int32 y0 = clampi(cy - ry - 1, 0, h - 1), y1 = clampi(cy + ry + 1, 0, h - 1), x, y;
+
+    if (cx + rx + 1 < 0 || cx - rx - 1 >= w || cy + ry + 1 < 0 || cy - ry - 1 >= h)
+        return;
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++)
+        {
+            double nx = (x - cx) / ax, ny = (y - cy) / ay, f = sqrt(nx * nx + ny * ny), c;
+            int v;
+
+            if (aa)
+                c = (1.0 - f) * m + 0.5;    /* about the distance to the edge */
+            else
+                c = f <= 1.0 ? 1.0 : 0.0;
+            if (c <= 0.0)
+                continue;
+            v = c >= 1.0 ? 255 : (int)(c * 255.0 + 0.5);
+            if (v > mask[y * SIZE + x])
+                mask[y * SIZE + x] = v;
+        }
+    BoxAdd(box, x0, y0, x1, y1);
+}
+
 /* ---- strokes ----------------------------------------------------------- */
 
-/* The tools that use this code: all of them for the eraser and the
-   brush; the others only with a pen larger than 1 or anti-alias. */
+/* The tools that use this code: all but the filled polygon and the
+   pipette. They may start and go outside the icon (the view is larger
+   than it); only what falls inside the icon is painted. */
 BOOL CGUI :: NewTool()
 {
-    switch (m_mode)
-    {
-    case GADID_SELECT:
-    case GADID_ERASER:
-    case GADID_BRUSH:
-        return TRUE;
-    case GADID_FREEHAND:
-    case GADID_POINTS:
-    case GADID_LINE:
-    case GADID_RECTANGLE:
-    case GADID_ELLIPSE:
-        return m_pensize > 1 || m_antialias;
-    }
-    return FALSE;
+    return m_mode != GADID_FILLED_POLYGON && m_mode != GADID_PIPETTE;
 }
 
 void CGUI :: StrokeBegin()
@@ -491,6 +545,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     }
     if (!m_stroking)
     {
+        BrushPreview(FALSE, 0, 0);
         StrokeBegin();
         if (!m_stroking)
             return;
@@ -532,7 +587,9 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         break;
     case GADID_LINE:
     case GADID_RECTANGLE:
+    case GADID_FILLED_RECTANGLE:
     case GADID_ELLIPSE:
+    case GADID_FILLED_ELLIPSE:
         /* The shape follows the pointer: the last one is taken away. */
         if (m_px0 <= m_px1)
         {
@@ -547,6 +604,10 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
                 Segment(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
             else if (m_mode == GADID_RECTANGLE)
                 Rectangle(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
+            else if (m_mode == GADID_FILLED_RECTANGLE)
+                Fill(m_smask, iw, ih, m_startx, m_starty, x, y, &s);
+            else if (m_mode == GADID_FILLED_ELLIPSE)
+                FillEllipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), FALSE, &s);
             else
                 Ellipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), m_pensize, m_antialias, &s);
             m_px0 = s.x0; m_py0 = s.y0; m_px1 = s.x1; m_py1 = s.y1;
@@ -713,4 +774,88 @@ void CGUI :: UpdatePenPanel()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
     ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
+}
+
+/* ---- the brush under the pointer ------------------------------------ */
+
+/* The view was drawn again: what was saved under the brush is gone. */
+void CGUI :: PreviewLost()
+{
+    m_bpvalid = FALSE;
+}
+
+/* Shows the brush at the pointer (window coordinates wx, wy) the way it
+   would be painted, or takes it away (show FALSE). The pixels under it
+   are kept and put back, like a sprite. */
+void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
+{
+    struct Window *win;
+    struct IBox *box;
+    struct RenderInfo ri = {NULL, 0, 0, RGBFB_A8R8G8B8};
+    int32 s = m_scale, ix, iy, bx, by, vx0, vy0, vx1, vy1, w, h, i, j;
+    uint32 *buf;
+
+    if (m_win == NULL)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (m_bpvalid)
+    {
+        ri.Memory = m_bpsave;
+        ri.BytesPerRow = m_bpw * 4;
+        IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, m_bpw, m_bph);
+        m_bpvalid = FALSE;
+    }
+    if (!show || m_mode != GADID_BRUSH || g_clip == NULL || m_proj == NULL || m_stroking)
+        return;
+    IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
+    if (wx < box->Left || wy < box->Top || wx >= box->Left + box->Width || wy >= box->Top + box->Height)
+        return;
+    GetOffsets(&m_xoffset, &m_yoffset);
+    ix = floordiv(wx - box->Left, s) + m_xoffset;
+    iy = floordiv(wy - box->Top, s) + m_yoffset;
+    bx = ix - g_clipw / 2;      /* brush's top left in image pixels */
+    by = iy - g_cliph / 2;
+    /* Only where it would be painted: inside the icon and the view. */
+    vx0 = max((max(bx, 0) - m_xoffset) * s, 0);
+    vy0 = max((max(by, 0) - m_yoffset) * s, 0);
+    vx1 = min((min(bx + g_clipw, (int32)m_proj->GetWidth()) - m_xoffset) * s, (box->Width / s) * s) - 1;
+    vy1 = min((min(by + g_cliph, (int32)m_proj->GetHeight()) - m_yoffset) * s, (box->Height / s) * s) - 1;
+    w = vx1 - vx0 + 1;
+    h = vy1 - vy0 + 1;
+    if (w <= 0 || h <= 0)
+        return;
+    free(m_bpsave);
+    if ((m_bpsave = (uint32 *)malloc(w * h * 4)) == NULL || (buf = (uint32 *)malloc(w * h * 4)) == NULL)
+    {
+        free(m_bpsave);
+        m_bpsave = NULL;
+        return;
+    }
+    m_bpx = box->Left + vx0;
+    m_bpy = box->Top + vy0;
+    m_bpw = w;
+    m_bph = h;
+    ri.Memory = m_bpsave;
+    ri.BytesPerRow = w * 4;
+    IP96->p96ReadPixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+        {
+            int32 cx = (vx0 + i) / s + m_xoffset - bx, cy = (vy0 + j) / s + m_yoffset - by;
+            uint32 d = m_bpsave[j * w + i], c = g_clip[cy * g_clipw + cx], a = c >> 24, out = 0;
+            int k;
+            if (m_alphamode)
+            {
+                /* The alpha view is grey: the brush's alpha adds to it
+                   the way it will be painted, as white over it. */
+                c = 0xFFFFFFFF;
+            }
+            for (k = 0; k < 24; k += 8)
+                out |= ((((c >> k) & 0xFF) * a + ((d >> k) & 0xFF) * (255 - a)) / 255) << k;
+            buf[j * w + i] = 0xFF000000 | out;
+        }
+    ri.Memory = buf;
+    IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
+    free(buf);
+    m_bpvalid = TRUE;
 }

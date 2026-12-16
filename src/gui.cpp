@@ -315,6 +315,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
             IGraphics->Draw(&rp, (width * m_scale) - 1, ((y + 1) * m_scale) - 1);
         }
     }
+    /* Only what is in the view. */
     left_src = top_src = 0;
     left_dest = x1 - m_xoffset;
     if (left_dest < 0)
@@ -323,7 +324,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
         left_src = -left_dest;
         left_dest = 0;
     }
-    maxwidth = min(box->Width / m_scale, m_proj->GetWidth());
+    maxwidth = box->Width / m_scale;
     if ((left_dest + width) > maxwidth)
         width = maxwidth - left_dest;
     top_dest = y1 - m_yoffset;
@@ -333,9 +334,15 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
         top_src = -top_dest;
         top_dest = 0;
     }
-    maxheight = min(box->Height / m_scale, m_proj->GetHeight());
+    maxheight = box->Height / m_scale;
     if ((top_dest + height) > maxheight)
         height = maxheight - top_dest;
+    if (width <= 0 || height <= 0)
+    {
+        IGraphics->FreeBitMap(bm);
+        IGraphics->FreeBitMap(bm2);
+        return;
+    }
     IGraphics->BltBitMapTags(
         BLITA_SrcX, left_src * m_scale,
         BLITA_SrcY, top_src * m_scale,
@@ -358,18 +365,17 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     CGUI *gui;
     CProject *proj;
     struct IBox *box;
-    uint32 width, height;
     struct BitMap *bm, *bm2, *friendbm;
     struct RastPort rp;
     int scale;
     struct BitScaleArgs bsa;
-    uint32 xoffset, yoffset;
+    int32 xoffset, yoffset;
     int x, y;
-    struct RenderInfo ri={NULL, 256, 0, (RGBFTYPE)(RGBFB_CLUT)};
     int alphamode;
 
     if ((gui = (CGUI *)hook->h_Data) == NULL)
         return 0;
+    gui->PreviewLost();
     if ((proj = gui->GetProject()) == NULL)
     {
         /* No icon open: "No icon loaded" in the middle. */
@@ -396,80 +402,87 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     if ((bm = IGraphics->AllocBitMap(box->Width, box->Height, 32, BMF_CLEAR, friendbm)) == NULL)
         return 0;
     scale = gui->GetScale();
-    width = min(proj->GetWidth(), box->Width / scale);
-    height = min(proj->GetHeight(), box->Height / scale);
     gui->GetOffsets(&xoffset, &yoffset);
-    if ((bm2 = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
-    {
-        IGraphics->FreeBitMap(bm);
-        return 0;
-    }
     IGraphics->InitRastPort(&rp);
-    /*
-    ri.Memory = malloc(256 * 256);
-    rp.BitMap = proj->GetAlphaBitMap(gui->GetState());;
-    IP96->p96ReadPixelArray(&ri, xoffset, yoffset, &rp, xoffset, yoffset, width, height);
-    */
-    rp.BitMap = bm2;
-    /*
-    IGraphics->SetAPen(&rp, 255);
-    IGraphics->SetBPen(&rp, 254);
-    IGraphics->SetDrMd(&rp, JAM2);
-    SetAfPt(&rp, areapt, 3);
-    IGraphics->RectFill(&rp, 0, 0, width - 1, height - 1);
-    */
-    IGraphics->BltBitMapTags(
-        BLITA_SrcX, xoffset,
-        BLITA_SrcY, yoffset,
-        BLITA_DestX, 0,
-        BLITA_DestY, 0,
-        BLITA_Source, friendbm,
-        BLITA_SrcType, BLITT_BITMAP,
-        BLITA_Dest, bm2,
-        BLITA_DestType, BLITT_BITMAP,
-        BLITA_Width, width,
-        BLITA_Height, height,
-        BLITA_UseSrcAlpha, (alphamode == 0)?(TRUE):(FALSE),
-        //BLITA_AlphaMask, (alphamode == 0)?(ri.Memory):(NULL),
-        //BLITA_CLUT, (alphamode == 0)?(NULL):(colortable),
-    TAG_DONE);
-    bsa.bsa_SrcX = 0;
-    bsa.bsa_SrcY = 0;
-    bsa.bsa_DestX = 0;
-    bsa.bsa_DestY = 0;
-    bsa.bsa_SrcWidth = min(width, box->Width / scale);
-    bsa.bsa_SrcHeight = min(height, box->Height / scale);
-    bsa.bsa_XSrcFactor = 1;
-    bsa.bsa_XDestFactor = scale;
-    bsa.bsa_YSrcFactor = 1;
-    bsa.bsa_YDestFactor = scale;
-    bsa.bsa_SrcBitMap = bm2;
-    bsa.bsa_DestBitMap = bm;
-    bsa.bsa_Flags = 0;
-    IGraphics->BitMapScale(&bsa);
-    if (gui->GetGrid())
     {
+        /* The part of the icon that is in the view, wherever the icon is. */
+        int32 vw = box->Width / scale, vh = box->Height / scale;
+        int32 iw = proj->GetWidth(), ih = proj->GetHeight();
+        int32 ix0 = max(0, xoffset), iy0 = max(0, yoffset);
+        int32 ix1 = min(iw, xoffset + vw), iy1 = min(ih, yoffset + vh);
+        int32 w = ix1 - ix0, h = iy1 - iy0;
+        int32 dx = (ix0 - xoffset) * scale, dy = (iy0 - yoffset) * scale;
+        int32 l, t, r, b;
+
+        if (w > 0 && h > 0 && (bm2 = IGraphics->AllocBitMap(w, h, 32, BMF_CLEAR, friendbm)) != NULL)
+        {
+            IGraphics->BltBitMapTags(
+                BLITA_SrcX, ix0,
+                BLITA_SrcY, iy0,
+                BLITA_DestX, 0,
+                BLITA_DestY, 0,
+                BLITA_Source, friendbm,
+                BLITA_SrcType, BLITT_BITMAP,
+                BLITA_Dest, bm2,
+                BLITA_DestType, BLITT_BITMAP,
+                BLITA_Width, w,
+                BLITA_Height, h,
+                BLITA_UseSrcAlpha, (alphamode == 0)?(TRUE):(FALSE),
+            TAG_DONE);
+            bsa.bsa_SrcX = 0;
+            bsa.bsa_SrcY = 0;
+            bsa.bsa_DestX = dx;
+            bsa.bsa_DestY = dy;
+            bsa.bsa_SrcWidth = w;
+            bsa.bsa_SrcHeight = h;
+            bsa.bsa_XSrcFactor = 1;
+            bsa.bsa_XDestFactor = scale;
+            bsa.bsa_YSrcFactor = 1;
+            bsa.bsa_YDestFactor = scale;
+            bsa.bsa_SrcBitMap = bm2;
+            bsa.bsa_DestBitMap = bm;
+            bsa.bsa_Flags = 0;
+            IGraphics->BitMapScale(&bsa);
+            IGraphics->FreeBitMap(bm2);
+            rp.BitMap = bm;
+            IGraphics->SetAPen(&rp, 1);
+            if (gui->GetGrid())
+            {
+                for (x = 0; x < w; x++)
+                {
+                    IGraphics->Move(&rp, dx + ((x + 1) * scale) - 1, dy);
+                    IGraphics->Draw(&rp, dx + ((x + 1) * scale) - 1, dy + h * scale - 1);
+                }
+                for (y = 0; y < h; y++)
+                {
+                    IGraphics->Move(&rp, dx, dy + ((y + 1) * scale) - 1);
+                    IGraphics->Draw(&rp, dx + w * scale - 1, dy + ((y + 1) * scale) - 1);
+                }
+            }
+        }
+        /* A frame around the icon, so its edges show in the view. */
         rp.BitMap = bm;
         IGraphics->SetAPen(&rp, 1);
-        for (x = 0; x < min(width, box->Width / scale); x++)
+        l = -xoffset * scale - 1;
+        t = -yoffset * scale - 1;
+        r = (iw - xoffset) * scale;
+        b = (ih - yoffset) * scale;
+        if (gui->GetGrid())
         {
-            IGraphics->Move(&rp, ((x + 1) * scale) - 1, 0);
-            IGraphics->Draw(&rp, ((x + 1) * scale) - 1, min(height * scale, box->Height) - 1);
+            r--;            /* on the last grid line */
+            b--;
         }
-        for (y = 0; y < min(height, box->Height / scale); y++)
         {
-            IGraphics->Move(&rp, 0, ((y + 1) * scale) - 1);
-            IGraphics->Draw(&rp, min(width * scale, box->Width) - 1, ((y + 1) * scale) - 1);
+            int32 maxx = box->Width - 1, maxy = box->Height - 1;
+            int32 cl = max(l, 0), ct = max(t, 0), cr = min(r, maxx), cb = min(b, maxy);
+            if (cl <= cr && ct <= cb)
+            {
+                if (t >= 0) { IGraphics->Move(&rp, cl, t); IGraphics->Draw(&rp, cr, t); }
+                if (b <= maxy) { IGraphics->Move(&rp, cl, b); IGraphics->Draw(&rp, cr, b); }
+                if (l >= 0) { IGraphics->Move(&rp, l, ct); IGraphics->Draw(&rp, l, cb); }
+                if (r <= maxx) { IGraphics->Move(&rp, r, ct); IGraphics->Draw(&rp, r, cb); }
+            }
         }
-    }
-    else
-    {
-        rp.BitMap = bm;
-        IGraphics->SetAPen(&rp, 1);
-        IGraphics->Move(&rp, 0, min(height * scale, box->Height));
-        IGraphics->Draw(&rp, min(width * scale, box->Width), min(height * scale, box->Height));
-        IGraphics->Move(&rp, min(width * scale, box->Width), 0);
-        IGraphics->Draw(&rp, min(width * scale, box->Width), min(height * scale, box->Height));
     }
     {
         /* The selection: a dashed frame around the selected pixels. */
@@ -508,8 +521,6 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         BLITA_Height, box->Height,
     TAG_DONE);
     IGraphics->FreeBitMap(bm);
-    IGraphics->FreeBitMap(bm2);
-    //free(ri.Memory);
     return 0;
 }
 
@@ -720,16 +731,27 @@ void CGUI :: Zoom(int delta)
     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
 }
 
-void CGUI :: GetOffsets(uint32 *xoffset, uint32 *yoffset)
+/* The view is larger than the icon: the scrollers have a margin of one
+   view around it, so the icon can be anywhere in the view. */
+static inline int32 clampi(int32 v, int32 lo, int32 hi)
 {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+void CGUI :: GetOffsets(int32 *xoffset, int32 *yoffset)
+{
+    uint32 x, y;
+
     if (m_horizprop == NULL || m_vertprop == NULL)
     {
         *xoffset = 0;
         *yoffset = 0;
         return;
     }
-    IIntuition->GetAttr(SCROLLER_Top, (Object *)m_horizprop, xoffset);
-    IIntuition->GetAttr(SCROLLER_Top, (Object *)m_vertprop, yoffset);
+    IIntuition->GetAttr(SCROLLER_Top, (Object *)m_horizprop, &x);
+    IIntuition->GetAttr(SCROLLER_Top, (Object *)m_vertprop, &y);
+    *xoffset = (int32)x - m_marginx;
+    *yoffset = (int32)y - m_marginy;
 }
 
 void CGUI :: SetProps()
@@ -743,12 +765,35 @@ void CGUI :: SetProps()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (m_proj == NULL)
     {
+        m_marginx = m_marginy = 0;
         IIntuition->SetGadgetAttrs((struct Gadget *)m_horizprop, win, NULL, SCROLLER_Top, 0, SCROLLER_Visible, 1, SCROLLER_Total, 1, TAG_DONE);
         IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Top, 0, SCROLLER_Visible, 1, SCROLLER_Total, 1, TAG_DONE);
+        IIntuition->RefreshGList(m_horizprop, win, NULL, 1);
+        IIntuition->RefreshGList(m_vertprop, win, NULL, 1);
         return;
     }
-    IIntuition->SetGadgetAttrs((struct Gadget *)m_horizprop, win, NULL, SCROLLER_Visible, box->Width / m_scale, SCROLLER_Total, max(m_proj->GetWidth(), box->Width / m_scale), TAG_DONE);
-    IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Visible, box->Height / m_scale, SCROLLER_Total, max(m_proj->GetHeight(), box->Height / m_scale), TAG_DONE);
+    {
+        /* Keep the icon where it is in the view. */
+        int32 ox, oy, mx = box->Width / m_scale, my = box->Height / m_scale;
+        int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight();
+
+        GetOffsets(&ox, &oy);
+        /* An icon that would be out of view (another tab, a new icon)
+           starts at the top left again. */
+        if (ox >= iw || ox <= -mx)
+            ox = 0;
+        if (oy >= ih || oy <= -my)
+            oy = 0;
+        m_marginx = mx;
+        m_marginy = my;
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_horizprop, win, NULL, SCROLLER_Total, iw + 2 * mx, SCROLLER_Visible, mx,
+            SCROLLER_Top, clampi(ox + mx, 0, iw + mx), TAG_DONE);
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Total, ih + 2 * my, SCROLLER_Visible, my,
+            SCROLLER_Top, clampi(oy + my, 0, ih + my), TAG_DONE);
+        /* The scrollers do not draw themselves after SetGadgetAttrs. */
+        IIntuition->RefreshGList(m_horizprop, win, NULL, 1);
+        IIntuition->RefreshGList(m_vertprop, win, NULL, 1);
+    }
 }
 
 /* ---- Open icons (tabs) ---------------------------------------------------
@@ -1360,6 +1405,11 @@ int CGUI :: Handle()
             IIntuition->GetAttr(WINDOW_InputEvent, m_win, (uint32 *)&ie);
             HandleKey(ie);
             break;
+        case WMHI_MOUSEMOVE:
+            /* The brush follows the pointer over the view. */
+            if (m_mode == GADID_BRUSH || m_bpvalid)
+                BrushPreview(TRUE, win->MouseX, win->MouseY);
+            break;
         case WMHI_GADGETUP:
             if (SetPreviewFlip(-1))
                 RedrawPreview();
@@ -1495,6 +1545,7 @@ int CGUI :: Handle()
             case GADID_ERASER:
             case GADID_BRUSH:
                 CancelStroke();
+                BrushPreview(FALSE, 0, 0);
                 if (m_mode == GADID_FILLED_POLYGON)
                 {
                     RestoreTemp();
@@ -2190,6 +2241,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         WA_DragBar,     TRUE,
                         WA_SizeGadget,  TRUE,
                         WA_Activate,    TRUE,
+                        WA_ReportMouse, TRUE,
                         WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE,
                         WA_CustomScreen, m_s,
                         WINDOW_GadgetHelp,      TRUE,
@@ -2293,7 +2345,7 @@ void CGUI :: Shutdown()
             IClickTab->FreeClickTabNode(node);
         FreeImages();
         FreeStateLabels();
-        free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask);
+        free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask); free(m_bpsave);
         m_sbase = m_sbuf = m_slayer = NULL;
         m_smask = NULL;
         FreeClipboard();

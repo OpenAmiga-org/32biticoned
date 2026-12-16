@@ -555,7 +555,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
         my /= m_scale;
         mx += m_xoffset;
         my += m_yoffset;
-        if (mx < m_proj->GetWidth() && my < m_proj->GetHeight())
+        if (mx >= 0 && my >= 0 && mx < m_proj->GetWidth() && my < m_proj->GetHeight())
         {
             if (m_mode == GADID_PIPETTE && selected)
             {
