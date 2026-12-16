@@ -113,7 +113,7 @@ The OpenAmiga.org project page described the goal like this:
   - Shadow effect in the current colour, with horizontal and vertical offset and softness, and a Colour button that opens a colour window; image buttons for Undo and Redo in the Effects window.
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.
   - GettingStarted.guide rewritten for 2.0.
-  - Project files (.iconproject) keep the layers and the whole icon; Load project, Save project and Save project as in the toolbar and the Project menu.
+  - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Project menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.

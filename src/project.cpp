@@ -981,7 +981,7 @@ int CProject :: ReadProject(char *name)
     m_layerseq = hd.layerseq > m_numlayers ? hd.layerseq : m_numlayers;
     if (!ok || m_numlayers != (int)hd.numlayers)
         return FAILURE;
-    SetName(hd.iconname);
+    SetName(hd.iconname);  /* CGUI::OpenLayers names it after the file */
     strncpy(m_projname, name, sizeof(m_projname) - 1);
     m_projname[sizeof(m_projname) - 1] = '\0';
     return SUCCESS;

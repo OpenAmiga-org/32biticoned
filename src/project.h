@@ -47,7 +47,7 @@ static inline uint32 OverPixel(uint32 d, uint32 s)
 class CProject
 {
 private:
-        char m_name[256];
+        char m_name[1024];
         struct DiskObject *m_dobj;
         struct BitMap *m_bm[2], *m_alphabm[2];
         uint32 m_width, m_height;
@@ -78,9 +78,10 @@ public:
         int SaveIcon(char *name);
         int LoadImage(char *name, int state, struct Screen *pubs);
         void FreeIcon();
-        void SetName(char *name)
+        void SetName(const char *name)
         {
-                strcpy(m_name, name);
+                strncpy(m_name, name, sizeof(m_name) - 1);
+                m_name[sizeof(m_name) - 1] = '\0';
         }
         char *GetName()
         {

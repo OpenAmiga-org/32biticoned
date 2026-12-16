@@ -92,15 +92,14 @@ struct NewMenu mymenu[]=
     {NM_TITLE, "Project", 0, 0, 0, 0},
     {NM_ITEM,  "New Icon       ", "N", 0, 0, 0},
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM,  "Load Icon...   ", "O", 0, 0, 0},
+    {NM_ITEM,  "Open...        ", "O", 0, 0, 0},
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
     {NM_ITEM,  "Save Icon      ", "S", 0, 0, 0},
     {NM_ITEM,  "Save Icon as...", "A", 0, 0, 0},
     {NM_ITEM,  "Close Icon     ", "W", 0, 0, 0},
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM,  "Load Project...   ", "L", 0, 0, 0},
-    {NM_ITEM,  "Save Project      ", "P", 0, 0, 0},
-    {NM_ITEM,  "Save Project as...", 0, 0, 0, 0},
+    {NM_ITEM,  "Save with Layers      ", "L", 0, 0, 0},
+    {NM_ITEM,  "Save with Layers as...", 0, 0, 0, 0},
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
     {NM_ITEM,  "Quit           ", "Q", 0, 0, 0},
     {NM_TITLE, "Icon Type", 0, 0, 0, 0},
@@ -1263,15 +1262,15 @@ void CGUI :: UpdateGadgets()
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
         GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS,
-        GADID_COPY, GADID_PASTE, GADID_SAVEPROJ, GADID_SAVEPROJAS
+        GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS
     };
     static const uint32 menus[] =
     {
         FULLMENUNUM(MENU_PROJECT, ITEM_SAVE, NOSUB),
         FULLMENUNUM(MENU_PROJECT, ITEM_SAVEAS, NOSUB),
         FULLMENUNUM(MENU_PROJECT, ITEM_CLOSE, NOSUB),
-        FULLMENUNUM(MENU_PROJECT, ITEM_SAVEPROJ, NOSUB),
-        FULLMENUNUM(MENU_PROJECT, ITEM_SAVEPROJAS, NOSUB),
+        FULLMENUNUM(MENU_PROJECT, ITEM_SAVELAYERS, NOSUB),
+        FULLMENUNUM(MENU_PROJECT, ITEM_SAVELAYERSAS, NOSUB),
         FULLMENUNUM(MENU_SKETCHBOARD, NOITEM, NOSUB),
         FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
     };
@@ -1300,7 +1299,7 @@ static BOOL NeedsIcon(uint32 id)
 {
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS ||
-        id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVEPROJ || id == GADID_SAVEPROJAS ||
+        id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
         (id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
 
@@ -1351,6 +1350,12 @@ void CGUI :: LoadIcon()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestFile(win, FALSE, drawer, filename)) == NULL)
         return;
+    if (HasSuffix(name, LAYERS_SUFFIX) || HasSuffix(name, OLDLAYERS_SUFFIX))
+    {
+        /* An icon saved with its layers. */
+        OpenLayers(name);
+        return;
+    }
     newproj = new CProject;
     if (newproj->LoadDiskIcon(name) == SUCCESS)
     {
@@ -1586,14 +1591,11 @@ int CGUI :: Handle()
             case GADID_SAVE:
                 SaveDoc(FALSE);
                 break;
-            case GADID_LOADPROJ:
-                LoadProject();
+            case GADID_SAVELAYERS:
+                SaveLayers(FALSE);
                 break;
-            case GADID_SAVEPROJ:
-                SaveProject(FALSE);
-                break;
-            case GADID_SAVEPROJAS:
-                SaveProject(TRUE);
+            case GADID_SAVELAYERSAS:
+                SaveLayers(TRUE);
                 break;
             case GADID_LAYERADD:
                 AddLayer();
@@ -1785,7 +1787,7 @@ int CGUI :: Handle()
             menunum = MENUNUM(menu);
             itemnum = ITEMNUM(menu);
             if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_PROJECT &&
-                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN || itemnum == ITEM_LOADPROJ || itemnum == ITEM_QUIT)))
+                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN || itemnum == ITEM_QUIT)))
                 break;
             if (menunum == MENU_PROJECT)
             {
@@ -1799,12 +1801,10 @@ int CGUI :: Handle()
                     SaveDoc(TRUE);
                 else if (itemnum == ITEM_CLOSE)
                     CloseDoc(TRUE);
-                else if (itemnum == ITEM_LOADPROJ)
-                    LoadProject();
-                else if (itemnum == ITEM_SAVEPROJ)
-                    SaveProject(FALSE);
-                else if (itemnum == ITEM_SAVEPROJAS)
-                    SaveProject(TRUE);
+                else if (itemnum == ITEM_SAVELAYERS)
+                    SaveLayers(FALSE);
+                else if (itemnum == ITEM_SAVELAYERSAS)
+                    SaveLayers(TRUE);
                 else if (itemnum == ITEM_QUIT)
                 {
                     if (ConfirmQuit())
@@ -1898,7 +1898,7 @@ Object *CGUI :: CreateToolbar()
                 LAYOUT_SpaceInner, FALSE,
                 LAYOUT_AddChild, ImageButton(GADID_NEW, "new", "New icon", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, ImageButton(GADID_OPEN, "open", "Open icon...", FALSE, FALSE),
+                LAYOUT_AddChild, ImageButton(GADID_OPEN, "open", "Open (an icon, or one saved with layers)...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_SAVE, "save", "Save icon", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
@@ -1906,11 +1906,9 @@ Object *CGUI :: CreateToolbar()
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, ImageButton(GADID_LOADPROJ, "projectopen", "Load project (all layers)...", FALSE, FALSE),
+                LAYOUT_AddChild, ImageButton(GADID_SAVELAYERS, "savelayers", "Save with layers (.iced)", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, ImageButton(GADID_SAVEPROJ, "projectsave", "Save project (all layers)", FALSE, FALSE),
-                CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, ImageButton(GADID_SAVEPROJAS, "projectsaveas", "Save project as...", FALSE, FALSE),
+                LAYOUT_AddChild, ImageButton(GADID_SAVELAYERSAS, "savelayersas", "Save with layers as...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
                 CHILD_WeightedWidth, 0,

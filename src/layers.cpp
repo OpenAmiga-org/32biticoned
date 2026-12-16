@@ -26,7 +26,7 @@
 #define SIZE 256
 
 extern char defname[];
-char *RequestProjectFile(struct Window *parentwin, BOOL savemode, char *drawer, const char *initial);
+char *RequestLayersFile(struct Window *parentwin, char *drawer, const char *initial);
 static char projdrawer[1024] = "";
 
 /* Frees the undo of a layer that is not the current one. */
@@ -401,14 +401,16 @@ void CGUI :: LayerClicked()
     LayersChanged();
 }
 
-/* ---- project files ----------------------------------------------------- */
+/* ---- icons saved with layers (.iced) ------------------------------------ */
 
-/* Saves the current icon with its layers; ask (or no project file yet)
-   brings up the file requester. */
-BOOL CGUI :: SaveProject(BOOL ask)
+/* Saves the current icon with its layers; ask (or no .iced file yet)
+   brings up the file requester. A file of 2.0 beta 1 (.iconproject) is
+   saved as .iced beside it. */
+BOOL CGUI :: SaveLayers(BOOL ask)
 {
     struct Window *win;
     char *name, initial[256], path[1024];
+    const char *pn;
 
     if (m_proj == NULL)
         return FALSE;
@@ -419,25 +421,34 @@ BOOL CGUI :: SaveProject(BOOL ask)
         CopyARGBToAlpha();
     else
         CopyAlphaToARGB();
-    if (ask || m_proj->GetProjName()[0] == '\0')
+    pn = m_proj->GetProjName();
+    if (ask || pn[0] == '\0')
     {
-        snprintf(initial, sizeof(initial), "%s" PROJECT_SUFFIX, IDOS->FilePart(m_proj->GetName()));
-        if ((name = RequestProjectFile(win, TRUE, projdrawer, initial)) == NULL)
+        snprintf(initial, sizeof(initial), "%s" LAYERS_SUFFIX, IDOS->FilePart(m_proj->GetName()));
+        if ((name = RequestLayersFile(win, projdrawer, initial)) == NULL)
             return FALSE;
-        strncpy(path, name, sizeof(path) - sizeof(PROJECT_SUFFIX) - 1);
-        path[sizeof(path) - sizeof(PROJECT_SUFFIX) - 1] = '\0';
-        if (strlen(path) < strlen(PROJECT_SUFFIX) ||
-            strcasecmp(path + strlen(path) - strlen(PROJECT_SUFFIX), PROJECT_SUFFIX) != 0)
-            strcat(path, PROJECT_SUFFIX);
+        strncpy(path, name, sizeof(path) - sizeof(LAYERS_SUFFIX) - 1);
+        path[sizeof(path) - sizeof(LAYERS_SUFFIX) - 1] = '\0';
+        if (HasSuffix(path, OLDLAYERS_SUFFIX))
+            path[strlen(path) - strlen(OLDLAYERS_SUFFIX)] = '\0';
+        if (!HasSuffix(path, LAYERS_SUFFIX))
+            strcat(path, LAYERS_SUFFIX);
+    }
+    else if (HasSuffix(pn, OLDLAYERS_SUFFIX) && strlen(pn) - strlen(OLDLAYERS_SUFFIX) + sizeof(LAYERS_SUFFIX) <= sizeof(path))
+    {
+        snprintf(path, sizeof(path), "%.*s" LAYERS_SUFFIX, (int)(strlen(pn) - strlen(OLDLAYERS_SUFFIX)), pn);
     }
     else
-        strcpy(path, m_proj->GetProjName());
+    {
+        strncpy(path, pn, sizeof(path) - 1);
+        path[sizeof(path) - 1] = '\0';
+    }
     if (m_proj->SaveProject(path) != SUCCESS)
     {
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "Could not save the project\n%s", "OK"
+            "Could not save the icon with its layers\n%s", "OK"
         };
         IIntuition->EasyRequest(win, &es, 0, path);
         ShowDoc();
@@ -448,31 +459,48 @@ BOOL CGUI :: SaveProject(BOOL ask)
     return TRUE;
 }
 
-/* Opens a project in a new tab. An untouched "Unnamed" icon in the
-   current tab makes way for it. */
-void CGUI :: LoadProject()
+/* Opens an icon saved with its layers (path: an .iced or .iconproject
+   file) in a new tab; Save then writes the icon (.info) beside it, with
+   the same name. An untouched "Unnamed" icon in the current tab makes
+   way for it. */
+BOOL CGUI :: OpenLayers(const char *path)
 {
     CProject *newproj;
     struct Window *win;
-    char *name;
+    char name[1024];
     int old;
     BOOL untouched;
+    size_t n;
 
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    if ((name = RequestProjectFile(win, FALSE, projdrawer, "")) == NULL)
-        return;
     newproj = new CProject;
+    strncpy(name, path, sizeof(name) - 1);
+    name[sizeof(name) - 1] = '\0';
     if (newproj->LoadProject(name) != SUCCESS)
     {
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "Could not load the project\n%s", "OK"
+            "Could not open\n%s", "OK"
         };
-        IIntuition->EasyRequest(win, &es, 0, name);
+        IIntuition->EasyRequest(win, &es, 0, path);
         delete newproj;
-        return;
+        return FALSE;
     }
+    /* Save with layers as starts in the file's drawer. */
+    n = IDOS->PathPart(name) - name;
+    if (n < sizeof(projdrawer))
+    {
+        memcpy(projdrawer, name, n);
+        projdrawer[n] = '\0';
+    }
+    /* The icon's name: the file's, without .iced. */
+    n = strlen(name);
+    if (HasSuffix(name, LAYERS_SUFFIX))
+        name[n - strlen(LAYERS_SUFFIX)] = '\0';
+    else if (HasSuffix(name, OLDLAYERS_SUFFIX))
+        name[n - strlen(OLDLAYERS_SUFFIX)] = '\0';
+    newproj->SetName(name);
     old = m_curdoc;
     untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 &&
         IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]) && m_proj->GetNumLayers() <= 1;
@@ -484,11 +512,10 @@ void CGUI :: LoadProject()
             m_curdoc = m_numdocs - 1;
             ShowDoc();
         }
+        return TRUE;
     }
-    else
-    {
-        FreeLayersUndo(newproj);
-        newproj->FreeIcon();
-        delete newproj;
-    }
+    FreeLayersUndo(newproj);
+    newproj->FreeIcon();
+    delete newproj;
+    return FALSE;
 }

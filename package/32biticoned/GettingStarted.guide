@@ -13,7 +13,7 @@ iconed edits AmigaOS 4 icons with 32-bit images: 24-bit colour and an
 8-bit alpha channel. It loads any icon, old or new, palette-mapped or
 not, and always saves a 32-bit AmigaOS 4 icon. It can also keep your
 work in layers, add effects such as a glow or a shadow, and save
-everything in a project file to go on with later.
+everything with its layers in an .iced file to go on with later.
 
    @{" Introduction       " LINK Intro}  What iconed is, and what you need
    @{" The window         " LINK Window}  A tour of the one window
@@ -26,7 +26,7 @@ everything in a project file to go on with later.
    @{" Colours            " LINK Colours}  Palette, colour wheel, alpha
    @{" Alpha channel      " LINK Alpha}  Editing the transparency
    @{" Layers             " LINK Layers}  Working with layers
-   @{" Project files      " LINK Projects}  Keeping layers and everything
+   @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Effects            " LINK Effects}  Brightness, glow, size, shadow
    @{" Undo and redo      " LINK Undo}  Taking changes back
    @{" The menus          " LINK Menus}  Every menu item
@@ -43,7 +43,7 @@ everything in a project file to go on with later.
 
 iconed was written by Robert Szacki in 2010-2011 for the OpenAmiga.org
 bounty for a 32-bit replacement of the AmigaOS 4 Icon Editor. Version
-2.0 puts everything into one window and adds tabs, layers, project
+2.0 puts everything into one window and adds tabs, layers, .iced
 files, effects and many tools.
 
 An icon has two images: the @{i}normal@{ui} image, shown when the icon
@@ -72,7 +72,7 @@ drawer next to iconed; it holds the images of the buttons.
 
 iconed opens its own screen, "32BitIconEd", with one window on it:
 
-   @{b}Top@{ub}      The @{"main toolbar" LINK Toolbar}: files, projects,
+   @{b}Top@{ub}      The @{"main toolbar" LINK Toolbar}: files, layers,
             zoom, image, alpha, grid, moving, copy, paste, effects.
             Below it, one tab per open icon (see @{"Icons and tabs" LINK Tabs}).
 
@@ -104,16 +104,15 @@ From left to right:
 
    @{b}New icon@{ub}            A new, empty icon in a new tab. Its
                        type is the one chosen in the Icon Type menu.
-   @{b}Open icon@{ub}           Loads an icon into a new tab.
+   @{b}Open@{ub}                Opens an icon (.info), or one saved
+                       with its layers (.iced), in a new tab.
    @{b}Save icon@{ub}           Saves the icon (asks for a name if it
                        has none yet).
    @{b}Save icon as@{ub}        Saves the icon under a new name.
 
-   @{b}Load project@{ub}        Opens a @{"project file" LINK Projects}
-                       in a new tab.
-   @{b}Save project@{ub}        Saves the icon with all its layers in
-                       a project file.
-   @{b}Save project as@{ub}     The same, under a new name.
+   @{b}Save with layers@{ub}    Saves the icon with all its layers
+                       in an @{".iced file" LINK SaveLayers}.
+   @{b}Save with layers as@{ub} The same, under a new name.
 
    @{b}Zoom in, Zoom out@{ub}   Makes the image in the view larger or
                        smaller.
@@ -157,8 +156,8 @@ images, layers and undo.
 Save icon writes the icon as a 32-bit AmigaOS 4 icon (name.info). When
 the icon has @{"layers" LINK Layers}, the visible layers are merged
 into one image for the icon file; the tab then stays marked as changed
-until you save a @{"project" LINK Projects}, so the layers are not lost
-by accident.
+until you @{"save it with its layers" LINK SaveLayers}, so the layers
+are not lost by accident.
 
 @ENDNODE
 
@@ -366,31 +365,35 @@ The buttons below the list:
 Both images of the icon (normal and selected) share the layers.
 
 Saving the icon merges the visible layers into one image, because an
-icon file has no layers. To keep them, save a
-@{"project file" LINK Projects}.
+icon file has no layers. To keep them,
+@{"save with layers" LINK SaveLayers}.
 
 @ENDNODE
 
-@NODE Projects "Project files"
+@NODE SaveLayers "Saving with layers"
 
-@{b}Project files@{ub}
+@{b}Saving with layers@{ub}
 
-A project file (name.iconproject) keeps an icon exactly as you work on
-it: every layer with its name and whether it is hidden, both images,
-and everything else of the icon - its type, tool types, default tool
-and position. Use it to go on with an icon later; use Save icon to
-make the icon itself.
+An .iced file (name.iced: an icon "frozen" with all its layers) keeps an
+icon exactly as you work on it: every layer with its name and whether
+it is hidden, both images, and everything else of the icon - its type,
+tool types, default tool and position. Use it to go on with an icon
+later; use Save icon to make the icon itself.
 
-   @{b}Load project@{ub}       (toolbar, or Project/Load Project...,
-                      Amiga+L) opens a project in a new tab.
-   @{b}Save project@{ub}       (toolbar, or Project/Save Project,
-                      Amiga+P) saves the project; the first time it
-                      asks for a name.
-   @{b}Save project as@{ub}    (toolbar, or Project/Save Project as...)
-                      asks for a new name.
+   @{b}Open@{ub}               (toolbar, or Project/Open..., Amiga+O)
+                      opens an .iced file in a new tab, like an
+                      icon. Save icon then writes name.info beside
+                      it.
+   @{b}Save with layers@{ub}   (toolbar, or Project/Save with Layers,
+                      Amiga+L) saves the .iced file; the first time
+                      it asks for a name.
+   @{b}Save with layers as@{ub} (toolbar, or Project/Save with Layers
+                      as...) asks for a new name.
 
-When you save over an existing project, iconed writes the new file
-first, so the old one stays if the save fails.
+When you save over an existing .iced file, iconed writes the new file
+first, so the old one stays if the save fails. Files saved by 2.0 beta
+1 (name.iconproject) open too; Save with layers then writes name.iced
+beside them.
 
 @ENDNODE
 
@@ -477,13 +480,14 @@ Load Image that of both images.
 @{b}Project@{ub}
 
    New Icon            Amiga+N   A new icon in a new tab.
-   Load Icon...        Amiga+O   Opens an icon in a new tab.
+   Open...             Amiga+O   Opens an icon or an .iced file in a
+                                 new tab.
    Save Icon           Amiga+S   Saves the icon.
    Save Icon as...     Amiga+A   Saves it under a new name.
    Close Icon          Amiga+W   Closes the icon in the current tab.
-   Load Project...     Amiga+L   Opens a @{"project file" LINK Projects}.
-   Save Project        Amiga+P   Saves the icon as a project.
-   Save Project as...            Saves the project under a new name.
+   Save with Layers    Amiga+L   Saves the icon with its layers
+                                 (@{".iced" LINK SaveLayers}).
+   Save with Layers as...        The same, under a new name.
    Quit                Amiga+Q   Quits iconed.
 
 @{b}Icon Type@{ub}
@@ -586,7 +590,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
    @{"Previews          " LINK Images}
-   @{"Project files     " LINK Projects}
+   @{"Saving with layers" LINK SaveLayers}
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}
    @{"Shadow            " LINK Effects}
