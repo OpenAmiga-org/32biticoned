@@ -32,18 +32,29 @@ const UBYTE defaultpalette[COLORS * 3] =
     0xDC, 0xFF, 0xC1, 0x5B, 0xA2, 0xFF, 0xFF, 0x00, 0x79, 0x00, 0x00, 0x00
 };
 
-static BOOL ReadConfig(const char *name, struct config *cfg)
+union anyconfig
+{
+    struct config v2;
+    struct config_v1 v1;
+};
+
+/* Returns the version of the file's settings, 0 when there are none. */
+static int ReadConfig(const char *name, union anyconfig *cfg)
 {
     FILE *f;
-    BOOL ok = FALSE;
+    size_t len;
+    int version = 0;
 
     if ((f = fopen(name, "r")) != NULL)
     {
-        if (fread(cfg, sizeof(struct config), 1, f) == 1 && cfg->version == VERSION)
-            ok = TRUE;
+        len = fread(cfg, 1, sizeof(union anyconfig), f);
+        if (len == sizeof(struct config) && cfg->v2.version == 2)
+            version = 2;
+        else if (len == sizeof(struct config_v1) && cfg->v1.version == 1)
+            version = 1;
         fclose(f);
     }
-    return ok;
+    return version;
 }
 
 static void WriteConfig(const char *name, struct config *cfg)
@@ -59,18 +70,22 @@ static void WriteConfig(const char *name, struct config *cfg)
 
 void CConfig :: LoadConfig()
 {
-    struct config cfg;
-    int i;
+    union anyconfig cfg;
+    int i, version;
 
-    if (ReadConfig(CONFIG_ENV, &cfg) || ReadConfig(CONFIG_OLD, &cfg) || ReadConfig(CONFIG_OLDER, &cfg))
+    if ((version = ReadConfig(CONFIG_ENV, &cfg)) == 0)
+        if ((version = ReadConfig(CONFIG_OLD, &cfg)) == 0)
+            version = ReadConfig(CONFIG_OLDER, &cfg);
+    if (version == 2)
     {
-        editwinbox = cfg.editwinbox;
-        toolboxwinbox = cfg.toolboxwinbox;
-        previewwinbox = cfg.previewwinbox;
-        toolbarwinbox = cfg.toolbarwinbox;
-        palettewinbox = cfg.palettewinbox;
+        winbox = cfg.v2.winbox;
         for (i = 0; i < COLORS * 3; i++)
-            colors[i] = cfg.colors[i];
+            colors[i] = cfg.v2.colors[i];
+    }
+    else if (version == 1)
+    {
+        for (i = 0; i < COLORS * 3; i++)
+            colors[i] = cfg.v1.colors[i];
     }
 }
 
@@ -81,16 +96,8 @@ void CConfig :: SaveConfig(CGUI *gui)
     APTR oldwin;
     int i;
 
-    IIntuition->GetAttr(WINDOW_Window, gui->m_editwin, (uint32 *)&win);
-    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.editwinbox, sizeof(struct IBox));
-    IIntuition->GetAttr(WINDOW_Window, gui->m_previewwin, (uint32 *)&win);
-    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.previewwinbox, sizeof(struct IBox));
-    IIntuition->GetAttr(WINDOW_Window, gui->m_toolboxwin, (uint32 *)&win);
-    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.toolboxwinbox, sizeof(struct IBox));
-    IIntuition->GetAttr(WINDOW_Window, gui->m_toolbarwin, (uint32 *)&win);
-    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.toolbarwinbox, sizeof(struct IBox));
-    IIntuition->GetAttr(WINDOW_Window, gui->m_palettewin, (uint32 *)&win);
-    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.palettewinbox, sizeof(struct IBox));
+    IIntuition->GetAttr(WINDOW_Window, gui->m_win, (uint32 *)&win);
+    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.winbox, sizeof(struct IBox));
     for (i = 0; i < COLORS; i++)
     {
         IGraphics->GetRGB32(gui->m_s->ViewPort.ColorMap, gui->m_pens[i], 1, &cfg.colors[i * 3]);

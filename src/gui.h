@@ -16,6 +16,12 @@
 #define COLORS 32
 #define POLYPOINTS 20
 
+/* Gadgets outside m_gad[]: the scrollers keep the IDs that window.class
+   gives its border scrollers, which idcmpfunc() expects. */
+#define GADID_HORIZPROP 0xFFFC
+#define GADID_VERTPROP  0xFFFD
+#define GADID_PREVIEW   0xFFF0
+
 enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_NUMGADS};
 
 #define MENU_PROJECT 0
@@ -57,13 +63,9 @@ private:
         CConfig         *m_cfg;
         CProject        *m_proj;
         struct Screen *m_s;
-        Object *m_editwin;
+        Object *m_win;
         struct MsgPort *m_port;
         struct Gadget *m_spacegad, *m_previewgad, *m_horizprop, *m_vertprop;
-        Object *m_previewwin;
-        Object *m_toolbarwin;
-        Object *m_toolboxwin;
-        Object *m_palettewin;
         struct Gadget *m_gad[GADID_NUMGADS];
         uint32  m_sigmask;
         int     m_state;
@@ -88,11 +90,13 @@ private:
         int16  m_gradpens[4];
         struct List m_undobuffer[2];
         struct Operation *m_currentop[2];
-        Object *SetupEditWin(CConfig *cfg, CProject *proj);
-        Object *SetupPreviewWin(CConfig *cfg, CProject *proj);
-        Object *SetupToolbarWin(CConfig *cfg);
-        Object *SetupToolboxWin(CConfig *cfg);
-        Object *SetupPaletteWin(CConfig *cfg);
+        Object *ImageButton(int id, const char *image, const char *hint, BOOL push, BOOL selected);
+        Object *CreateToolbar();
+        Object *CreateToolbox();
+        Object *CreateView();
+        Object *CreateColors();
+        BOOL    ObtainPens(CConfig *cfg);
+        void    Redraw();
         void    NewIcon();
         void    LoadIcon();
         void    LoadImage();
@@ -115,7 +119,7 @@ public:
         CGUI()
         {
                 m_s = NULL;
-                m_editwin = NULL;
+                m_win = NULL;
                 m_sigmask = 0;
                 m_state = 0;
                 m_scale = 8;

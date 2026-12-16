@@ -191,7 +191,7 @@ void CGUI :: UpdateColorSliders()
         struct Window *win;
 
         IIntuition->GetAttr(WHEEL_HSB, (Object *)m_gad[GADID_COLORWHEEL], (uint32 *)&hsb);
-        IIntuition->GetAttr(WINDOW_Window, m_palettewin, (uint32 *)&win);
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
         IColorWheel->ConvertHSBToRGB(&hsb, &rgb);
         IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_RED], win, NULL, SLIDER_Level, rgb.cw_Red >> 24, TAG_DONE);
         IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_GREEN], win, NULL, SLIDER_Level, rgb.cw_Green >> 24, TAG_DONE);
@@ -212,7 +212,7 @@ void CGUI :: UpdateColorWheel()
 {
     struct Window *win;
 
-    IIntuition->GetAttr(WINDOW_Window, m_palettewin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_COLORWHEEL], win, NULL, WHEEL_Red, ((m_red & 0xF0) << 24) | ((m_red & 0xF) * 0x1111111), WHEEL_Green, ((m_green & 0xF0) << 24) | ((m_green & 0xF) * 0x1111111), WHEEL_Blue, ((m_blue & 0xF0) << 24) | ((m_blue & 0xF) * 0x1111111));
         //LoadGradientColors();
 }
@@ -221,7 +221,7 @@ void CGUI :: RefreshPalette()
 {
     struct Window *win;
 
-    IIntuition->GetAttr(WINDOW_Window, m_palettewin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->RefreshGList((struct Gadget *)m_gad[GADID_PALETTE], win, NULL, 1);
 }
 
@@ -236,7 +236,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     struct RenderInfo ri={NULL, 256, 0, RGBFB_CLUT};
 
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     width = x2 - x1 + 1;
     height = y2 - y1 + 1;
     if (m_alphamode == 0)
@@ -623,7 +623,7 @@ void CGUI :: SetProps()
     if (m_horizprop == NULL || m_vertprop == NULL)
         return;
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->SetGadgetAttrs((struct Gadget *)m_horizprop, win, NULL, SCROLLER_Visible, box->Width / m_scale, SCROLLER_Total, max(m_proj->GetWidth(), box->Width / m_scale), TAG_DONE);
     IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Visible, box->Height / m_scale, SCROLLER_Total, max(m_proj->GetHeight(), box->Height / m_scale), TAG_DONE);
 }
@@ -633,7 +633,7 @@ void CGUI :: LoadImage()
     struct Window *win;
     char *name;
 
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestPicFile(win, FALSE, picdrawer)) == NULL)
         return;
     if (m_proj->LoadImage(name, m_state, m_s) == 0)
@@ -641,7 +641,7 @@ void CGUI :: LoadImage()
         CopyAlphaToARGB();
         SetProps();
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
         IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
         CopyBuffer(0);
         CopyBuffer(1);
@@ -654,7 +654,7 @@ void CGUI :: LoadIcon()
     struct Window *win;
     char *name, filename[256];
 
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestFile(win, FALSE, drawer, filename)) == NULL)
         return;
     newproj = new CProject;
@@ -670,7 +670,7 @@ void CGUI :: LoadIcon()
         SetProps();
         CopyARGBToAlpha();
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
         IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
         CopyBuffer(0);
         CopyBuffer(1);
@@ -686,7 +686,7 @@ void CGUI :: SaveIcon()
     struct Window *win;
     char *name, filename[256];
 
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestFile(win, TRUE, drawer, filename)) == NULL)
         return;
     m_proj->SetName(name);
@@ -707,7 +707,7 @@ void CGUI :: NewIcon()
         "Are you sure you want to create new icon?",
         "Yes, create new|No, cancel"
     };
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (IIntuition->EasyRequest(win, &es, 0, TAG_DONE) == 0)
         return;
     newproj = new CProject;
@@ -721,7 +721,7 @@ void CGUI :: NewIcon()
         delete oldproj;
         SetProps();
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
         IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
         CopyBuffer(0);
         CopyBuffer(1);
@@ -803,7 +803,7 @@ void CGUI :: HandleKey(struct InputEvent *ie)
 {
     struct Window *win;
 
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (!(ie->ie_Code & IECODE_UP_PREFIX))
     {
         //printf("%X\n", code);
@@ -813,9 +813,9 @@ void CGUI :: HandleKey(struct InputEvent *ie)
             {
                 Undo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
                 IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
             }
             else if (ie->ie_Code == 0x15)
             {
@@ -823,9 +823,9 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                     RestoreTemp();
                 Redo();
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
+                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
                 IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
             }
         }
     }
@@ -847,7 +847,7 @@ int CGUI :: Handle()
     if (m_sigmask == 0)
         return 0;
     IExec->Wait(m_sigmask);
-    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     refresh = 0;
     redrawpreview = 0;
     while ((mymsg = (struct MyMessage *)IExec->GetMsg(m_port)) != NULL)
@@ -864,14 +864,19 @@ int CGUI :: Handle()
     {
         if (m_alphamode)
             CopyAlphaToARGB();
-        IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
         IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
     }
-    while ((result = RA_HandleInput(m_palettewin, &code)) != WMHI_LASTMSG)
+    while ((result = RA_HandleInput(m_win, &code)) != WMHI_LASTMSG)
     {
         switch (result & WMHI_CLASSMASK)
         {
+        case WMHI_CLOSEWINDOW:
+            returncode = CLOSE_APP;
+            break;
+        case WMHI_RAWKEY:
+            IIntuition->GetAttr(WINDOW_InputEvent, m_win, (uint32 *)&ie);
+            HandleKey(ie);
+            break;
         case WMHI_GADGETUP:
             switch (result & WMHI_GADGETMASK)
             {
@@ -884,21 +889,6 @@ int CGUI :: Handle()
                 UpdateColorWheel();
                 UpdateColorSliders();
                 break;
-            }
-            break;
-        }
-    }
-    while ((result = RA_HandleInput(m_toolbarwin, &code)) != WMHI_LASTMSG)
-    {
-        switch (result & WMHI_CLASSMASK)
-        {
-        case WMHI_RAWKEY:
-            IIntuition->GetAttr(WINDOW_InputEvent, m_toolbarwin, (uint32 *)&ie);
-            HandleKey(ie);
-            break;
-        case WMHI_GADGETUP:
-            switch (result & WMHI_GADGETMASK)
-            {
             case GADID_NEW:
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
@@ -933,20 +923,6 @@ int CGUI :: Handle()
                     CopyAlphaToARGB();
                 m_proj->SaveIcon(m_proj->GetName());
                 break;
-            }
-            break;
-        }
-    }
-    while ((result = RA_HandleInput(m_editwin, &code)) != WMHI_LASTMSG)
-    {
-        switch (result & WMHI_CLASSMASK)
-        {
-        case WMHI_CLOSEWINDOW:
-            returncode = CLOSE_APP;
-            break;
-        case WMHI_GADGETUP:
-            switch (result & WMHI_GADGETMASK)
-            {
             case GADID_ZOOMIN:
                 if (m_scale < 16)
                 {
@@ -992,9 +968,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
                 IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_ARROWDOWN:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1005,9 +979,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
                 IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_ARROWLEFT:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1018,9 +990,7 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
                 IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
                 break;
             case GADID_ARROWRIGHT:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1031,9 +1001,49 @@ int CGUI :: Handle()
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
                 IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
+                break;
+            case GADID_FREEHAND:
+            case GADID_POINTS:
+            case GADID_LINE:
+            case GADID_RECTANGLE:
+            case GADID_FILLED_RECTANGLE:
+            case GADID_ELLIPSE:
+            case GADID_FILLED_ELLIPSE:
+            case GADID_FILLED_POLYGON:
+            case GADID_PIPETTE:
+                if (m_mode == GADID_FILLED_POLYGON)
+                {
+                    RestoreTemp();
+                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    }
+                if ((result & WMHI_GADGETMASK) == GADID_FILLED_POLYGON)
+                    StoreTemp();
+                m_begin = FALSE;
+                m_polycount = 0;
+                IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
+                m_mode = result & WMHI_GADGETMASK;
+                IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
+                break;
+            case GADID_UNDO:
+                Undo();
+                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                break;
+            case GADID_REDO:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
+                Redo();
+                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                break;
+            case GADID_CLEAR:
+                if (m_mode == GADID_FILLED_POLYGON)
+                    RestoreTemp();
+                ClearIcon(m_state);
+                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 break;
             }
             break;
@@ -1099,10 +1109,8 @@ int CGUI :: Handle()
                     SetSketchboard();
                     SetProps();
                     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                    IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                }
+                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    }
             }
             else if (menunum == MENU_IMAGES)
             {
@@ -1112,10 +1120,8 @@ int CGUI :: Handle()
                         RestoreTemp();
                     m_proj->CopyImage(m_state);
                     CopyBuffer(m_state ^ 1);
-                    IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                    IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                }
+                        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    }
                 else if (itemnum == ITEM_LOAD_IMAGE)
                 {
                     if (m_mode == GADID_FILLED_POLYGON)
@@ -1124,136 +1130,187 @@ int CGUI :: Handle()
                 }
             }
             break;
-        case WMHI_RAWKEY:
-            IIntuition->GetAttr(WINDOW_InputEvent, m_editwin, (uint32 *)&ie);
-            HandleKey(ie);
-            break;
-        }
-    }
-    while ((result = RA_HandleInput(m_toolboxwin, &code)) != WMHI_LASTMSG)
-    {
-        switch (result & WMHI_CLASSMASK)
-        {
-        case WMHI_RAWKEY:
-            IIntuition->GetAttr(WINDOW_InputEvent, m_toolboxwin, (uint32 *)&ie);
-            HandleKey(ie);
-            break;
-        case WMHI_GADGETUP:
-            switch (result & WMHI_GADGETMASK)
-            {
-            case GADID_FREEHAND:
-            case GADID_POINTS:
-            case GADID_LINE:
-            case GADID_RECTANGLE:
-            case GADID_FILLED_RECTANGLE:
-            case GADID_ELLIPSE:
-            case GADID_FILLED_ELLIPSE:
-            case GADID_FILLED_POLYGON:
-            case GADID_PIPETTE:
-                if (m_mode == GADID_FILLED_POLYGON)
-                {
-                    RestoreTemp();
-                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                    IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                }
-                if ((result & WMHI_GADGETMASK) == GADID_FILLED_POLYGON)
-                    StoreTemp();
-                m_begin = FALSE;
-                m_polycount = 0;
-                IIntuition->GetAttr(WINDOW_Window, m_toolboxwin, (uint32 *)&win);
-                IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
-                m_mode = result & WMHI_GADGETMASK;
-                IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                break;
-            case GADID_UNDO:
-                Undo();
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                break;
-            case GADID_REDO:
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
-                Redo();
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                break;
-            case GADID_CLEAR:
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
-                ClearIcon(m_state);
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_previewwin, (uint32 *)&win);
-                IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_editwin, (uint32 *)&win);
-                break;
-            }
-            break;
         }
     }
     return returncode;
 }
 
-Object *CGUI :: SetupPaletteWin(CConfig *cfg)
+/* A toolbar button with an AISS image (or the one in PROGDIR:Images/). */
+Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL push, BOOL selected)
 {
-   struct Window *win;
-   Object *winobj;
-   struct IBox *box;
-   uint32 triplet[3];
-   int i;
+        char selimage[32];
 
-    for (i = 0; i < COLORS; i++)
-    {
-        if ((m_pens[i] = IGraphics->ObtainPen(m_s->ViewPort.ColorMap, -1, cfg->colors[i * 3], cfg->colors[(i * 3) + 1], cfg->colors[(i * 3) + 2], 0)) == -1)
-           break;
-    }
-    if (i < COLORS)
-    {
-        while (--i >= 0)
-            IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
-        return NULL;
-    }
-    IGraphics->GetRGB32(m_s->ViewPort.ColorMap, m_pens[m_activepen], 1, triplet);
-    SetRedComponent(triplet[0] >> 24);
-    SetGreenComponent(triplet[1] >> 24);
-    SetBlueComponent(triplet[2] >> 24);
-    box = cfg->GetPaletteWinBox();
-    sliderdisphook.h_Data = this;
-    if ((winobj = WindowObject,
-       WA_Left,        box->Left,
-       WA_Top,         box->Top,
-       WA_Width,       box->Width,
-       WA_Height,      box->Height,
-       WA_Title,       "Palette",
-       //WA_CloseGadget, TRUE,
-       WA_DepthGadget, TRUE,
-       WA_SizeGadget,  TRUE,
-       WA_DragBar,             TRUE,
-       WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MOUSEMOVE,
-       WINDOW_IDCMPHook,            &idcmphook,
-       WINDOW_IDCMPHookBits,        IDCMP_IDCMPUPDATE,
-       WA_CustomScreen,        m_s,
-       WA_ToolBox,     TRUE,
-       WINDOW_Layout, HGroupObject,
+        strcpy(selimage, image);
+        strcat(selimage, "_s");
+        m_gad[id] = (struct Gadget *)ButtonObject,
+                GA_ID, id,
+                GA_HintInfo, hint,
+                GA_RelVerify, TRUE,
+                BUTTON_PushButton, push,
+                GA_Selected, selected,
+                GA_Image, BitMapObject,
+                        BITMAP_Screen, m_s,
+                        BITMAP_SourceFile, TBImage(image),
+                        BITMAP_SelectSourceFile, TBImage(selimage),
+                        BITMAP_Masking, TRUE,
+                EndObject,
+        EndObject;
+        return (Object *)m_gad[id];
+}
+
+/* The main toolbar at the top: the icon file, then the view, then moving
+   the image. */
+Object *CGUI :: CreateToolbar()
+{
+        return HGroupObject,
+                LAYOUT_SpaceInner, FALSE,
+                LAYOUT_AddChild, ImageButton(GADID_NEW, "new", "New icon", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_OPEN, "open", "Open icon...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_SAVE, "save", "Save icon", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_SAVEAS, "saveas", "Save icon as...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ZOOMIN, "zoom_in", "Zoom in", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ZOOMOUT, "zoom_out", "Zoom out", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_STATE, "images", "Switch normal/selected image", TRUE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_TRANSPARENCY, "transparence", "Edit colours/alpha channel", TRUE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_GRID, "grid", "Grid on/off", TRUE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ARROWUP, "arrowup", "Move image up", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ARROWDOWN, "arrowdown", "Move image down", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ARROWLEFT, "arrowleft", "Move image left", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ARROWRIGHT, "arrowright", "Move image right", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+        EndGroup;
+}
+
+/* The paint tools on the left. */
+Object *CGUI :: CreateToolbox()
+{
+        return VGroupObject,
+                LAYOUT_SpaceInner, FALSE,
+                LAYOUT_AddChild, ImageButton(GADID_FREEHAND, "freehand", "Freehand", TRUE, TRUE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_POINTS, "freehandpoints", "Freehand dots", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_LINE, "line", "Line", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_RECTANGLE, "quadrat", "Rectangle", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_FILLED_RECTANGLE, "quadratfilled", "Filled rectangle", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ELLIPSE, "elypse", "Ellipse", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_FILLED_POLYGON, "hexagonfilled", "Filled polygon", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_PIPETTE, "pipette", "Pick colour", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinHeight, 12, EndObject,
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_UNDO, "undo", "Undo", FALSE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_REDO, "redo", "Redo", FALSE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_CLEAR, "delete", "Clear image", FALSE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+        EndGroup;
+}
+
+/* The middle: the zoomed image with its scrollers, and the preview of
+   both images at their real size. */
+Object *CGUI :: CreateView()
+{
+        return HGroupObject,
+                LAYOUT_AddChild, HGroupObject,
+                        LAYOUT_SpaceInner, FALSE,
+                        LAYOUT_AddChild, VGroupObject,
+                                LAYOUT_SpaceInner, FALSE,
+                                LAYOUT_AddChild, m_spacegad = (struct Gadget *)SpaceObject,
+                                        GA_ID, GADID_SPACE,
+                                        SPACE_Transparent, TRUE,
+                                        GA_ReadOnly, FALSE,
+                                        SPACE_MinWidth, 160,
+                                        SPACE_MinHeight, 160,
+                                        SPACE_RenderHook, &edithook,
+                                        SPACE_BevelStyle, BVS_BOX,
+                                EndObject,
+                                LAYOUT_AddChild, m_horizprop = (struct Gadget *)ScrollerObject,
+                                        GA_ID, GADID_HORIZPROP,
+                                        GA_RelVerify, TRUE,
+                                        SCROLLER_Orientation, SORIENT_HORIZ,
+                                        SCROLLER_Arrows, TRUE,
+                                EndObject,
+                                CHILD_WeightedHeight, 0,
+                        EndGroup,
+                        LAYOUT_AddChild, VGroupObject,
+                                LAYOUT_SpaceInner, FALSE,
+                                LAYOUT_AddChild, m_vertprop = (struct Gadget *)ScrollerObject,
+                                        GA_ID, GADID_VERTPROP,
+                                        GA_RelVerify, TRUE,
+                                        SCROLLER_Orientation, SORIENT_VERT,
+                                        SCROLLER_Arrows, TRUE,
+                                EndObject,
+                        EndGroup,
+                        CHILD_WeightedWidth, 0,
+                EndGroup,
+                LAYOUT_AddChild, VGroupObject,
+                        LAYOUT_AddChild, m_previewgad = (struct Gadget *)SpaceObject,
+                                GA_ID, GADID_PREVIEW,
+                                SPACE_Transparent, TRUE,
+                                GA_ReadOnly, TRUE,
+                                SPACE_MinWidth, 256,
+                                SPACE_MinHeight, 512,
+                                SPACE_RenderHook, &previewhook,
+                                SPACE_BevelStyle, BVS_BOX,
+                        EndObject,
+                        CHILD_WeightedWidth, 0,
+                        CHILD_WeightedHeight, 0,
+                        LAYOUT_AddChild, SpaceObject, EndObject,
+                EndGroup,
+                CHILD_WeightedWidth, 0,
+        EndGroup;
+}
+
+/* The colours at the bottom: palette, brightness, colour wheel and the
+   RGBA sliders. */
+Object *CGUI :: CreateColors()
+{
+        uint32 triplet[3];
+
+        IGraphics->GetRGB32(m_s->ViewPort.ColorMap, m_pens[m_activepen], 1, triplet);
+        SetRedComponent(triplet[0] >> 24);
+        SetGreenComponent(triplet[1] >> 24);
+        SetBlueComponent(triplet[2] >> 24);
+        return HGroupObject,
                         StartMember, m_gad[GADID_PALETTE] = (struct Gadget *)PaletteObject,
                                 GA_ID, GADID_PALETTE,
                                 PALETTE_NumColors, COLORS,
                                 PALETTE_ColorTable, m_pens,
                                 GA_RelVerify, TRUE,
                         EndMember,
+                        CHILD_MinWidth, 212,
                         StartMember, m_gad[GADID_GRADIENT] = (struct Gadget *)GradientObject,
                                 GA_ID,                                  GADID_GRADIENT,
                                 GRAD_KnobPixels,                20,
-                                //GRAD_PenArray,                        m_gradpens,
-                                //GRAD_CurVal,                  brightness >> 16,
                                 PGA_Freedom,                     LORIENT_VERT,
                         EndMember,
+                        CHILD_WeightedWidth, 0,
+                        CHILD_MinWidth, 24,
                         StartMember, m_gad[GADID_COLORWHEEL] = (struct Gadget *)ColorWheelObject,
                                 GA_ID, GADID_COLORWHEEL,
                                 WHEEL_Screen, m_s,
@@ -1266,6 +1323,7 @@ Object *CGUI :: SetupPaletteWin(CConfig *cfg)
                                 GA_Previous, m_gad[ GADID_GRADIENT ],
                                 GA_RelVerify, TRUE,
                         EndMember,
+                        CHILD_MinWidth, 212,
                         StartMember, VGroupObject,
                         LAYOUT_SpaceInner, FALSE,
                         LAYOUT_VertAlignment, LALIGN_CENTER,
@@ -1331,573 +1389,155 @@ Object *CGUI :: SetupPaletteWin(CConfig *cfg)
                         CHILD_WeightedHeight,   0,
                         CHILD_MaxWidth,                 256,
                         EndVGroup,
-                EndHGroup,
-        EndObject) != NULL)
-        {
-                if ((win = RA_OpenWindow(winobj)) != NULL)
-        {
-            IIntuition->SetGadgetAttrs(m_gad[GADID_COLORWHEEL], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-            IIntuition->SetGadgetAttrs(m_gad[GADID_GRADIENT], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-            return winobj;
-        }
-        IIntuition->DisposeObject(winobj);
+                EndHGroup;
+}
+
+/* The 32 palette pens, from the settings. */
+BOOL CGUI :: ObtainPens(CConfig *cfg)
+{
+    int i;
+
+    for (i = 0; i < COLORS; i++)
+    {
+        if ((m_pens[i] = IGraphics->ObtainPen(m_s->ViewPort.ColorMap, -1, cfg->colors[i * 3], cfg->colors[(i * 3) + 1], cfg->colors[(i * 3) + 2], 0)) == -1)
+           break;
     }
-    return NULL;
+    if (i < COLORS)
+    {
+        while (--i >= 0)
+            IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
+        return FALSE;
+    }
+    return TRUE;
 }
 
-Object *CGUI :: SetupToolbarWin(CConfig *cfg)
+/* Draw the zoomed image and the preview again. */
+void CGUI :: Redraw()
 {
-        struct Window *win;
-        Object *winobj;
-        struct IBox *box;
+    struct Window *win;
 
-        box = cfg->GetToolbarWinBox();
-        if ((winobj = WindowObject,
-                WA_Left,        box->Left,
-                WA_Top,         box->Top,
-                //WA_Width,       box->Width,
-                //WA_Height,      box->Height,
-                WA_Title,       "Project",
-                //WA_CloseGadget, TRUE,
-                //WA_DepthGadget, TRUE,
-                WA_DragBar,             TRUE,
-                WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_RAWKEY,
-                WA_CustomScreen,        m_s,
-                WINDOW_GadgetHelp,      TRUE,
-                WINDOW_Layout, HGroupObject,
-                    LAYOUT_ShrinkWrap, FALSE,
-                    LAYOUT_AddChild, m_gad[GADID_NEW] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_NEW,
-                        GA_HintInfo, "New icon",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("new"),
-                            BITMAP_SelectSourceFile, TBImage("new_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                    LAYOUT_AddChild, m_gad[GADID_OPEN] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_OPEN,
-                        GA_HintInfo, "Open icon...",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("open"),
-                            BITMAP_SelectSourceFile, TBImage("open_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                    LAYOUT_AddChild, m_gad[GADID_SAVE] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_SAVE,
-                        GA_HintInfo, "Save icon",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("save"),
-                            BITMAP_SelectSourceFile, TBImage("save_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                    LAYOUT_AddChild, m_gad[GADID_SAVEAS] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_SAVEAS,
-                        GA_HintInfo, "Save icon as...",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("saveas"),
-                            BITMAP_SelectSourceFile, TBImage("saveas_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                EndHGroup,
-        TAG_DONE)) != NULL)
-        {
-                if (RA_OpenWindow(winobj) != NULL)
-                {
-                        return winobj;
-                }
-                IIntuition->DisposeObject(winobj);
-        }
-        return NULL;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+    IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
 }
 
-Object *CGUI :: SetupToolboxWin(CConfig *cfg)
+static void FreeBitMaps(struct BitMap **bm, int n)
 {
-        struct Window *win;
-        Object *winobj;
-        struct IBox *box;
+    int i;
 
-        box = cfg->GetToolboxWinBox();
-        if ((winobj = WindowObject,
-                WA_Left,        box->Left,
-                WA_Top,         box->Top,
-                //WA_Width,       box->Width,
-                //WA_Height,      box->Height,
-                WA_Title,       "Toolbox",
-                //WA_CloseGadget, TRUE,
-                //WA_DepthGadget, TRUE,
-                WA_DragBar,             TRUE,
-                WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_RAWKEY,
-                WA_CustomScreen,        m_s,
-                WINDOW_GadgetHelp,      TRUE,
-                WINDOW_Layout, VGroupObject,
-                    LAYOUT_ShrinkWrap, FALSE,
-                    LAYOUT_AddChild, m_gad[GADID_FREEHAND] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_FREEHAND,
-                        GA_HintInfo, "Freehand",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("freehand"),
-                            BITMAP_SelectSourceFile, TBImage("freehand_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                        GA_Selected, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_POINTS] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_POINTS,
-                        GA_HintInfo, "Freehand dots",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("freehandpoints"),
-                            BITMAP_SelectSourceFile, TBImage("freehandpoints_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_LINE] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_LINE,
-                        GA_HintInfo, "Line",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("line"),
-                            BITMAP_SelectSourceFile, TBImage("line_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_RECTANGLE] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_RECTANGLE,
-                        GA_HintInfo, "Rectangle",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("quadrat"),
-                            BITMAP_SelectSourceFile, TBImage("quadrat_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_FILLED_RECTANGLE] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_FILLED_RECTANGLE,
-                        GA_HintInfo, "Filled rectangle",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("quadratfilled"),
-                            BITMAP_SelectSourceFile, TBImage("quadratfilled_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_ELLIPSE] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_ELLIPSE,
-                        GA_HintInfo, "Ellipse",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("elypse"),
-                            BITMAP_SelectSourceFile, TBImage("elypse_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_FILLED_POLYGON] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_FILLED_POLYGON,
-                        GA_HintInfo, "Filled polygon",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("hexagonfilled"),
-                            BITMAP_SelectSourceFile, TBImage("hexagonfilled_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_PIPETTE] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_PIPETTE,
-                        GA_HintInfo, "Pick colour",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("pipette"),
-                            BITMAP_SelectSourceFile, TBImage("pipette_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                        BUTTON_PushButton, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_UNDO] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_UNDO,
-                        GA_HintInfo, "Undo",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("undo"),
-                            BITMAP_SelectSourceFile, TBImage("undo_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_REDO] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_REDO,
-                        GA_HintInfo, "Redo",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("redo"),
-                            BITMAP_SelectSourceFile, TBImage("redo_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                   LAYOUT_AddChild, m_gad[GADID_CLEAR] = (struct Gadget *)ButtonObject,
-                        GA_ID, GADID_CLEAR,
-                        GA_HintInfo, "Clear image",
-                        GA_Image, BitMapObject,
-                            BITMAP_Screen, m_s,
-                            BITMAP_SourceFile, TBImage("delete"),
-                            BITMAP_SelectSourceFile, TBImage("delete_s"),
-                            BITMAP_Masking, TRUE,
-                        EndObject,
-                        GA_RelVerify, TRUE,
-                   EndObject,
-                   CHILD_WeightedWidth, 0,
-                   CHILD_WeightedHeight, 0,
-                EndHGroup,
-        TAG_DONE)) != NULL)
+    for (i = 0; i < n; i++)
+        if (bm[i] != NULL)
         {
-                if (RA_OpenWindow(winobj) != NULL)
-                {
-                        return winobj;
-                }
-                IIntuition->DisposeObject(winobj);
+            IGraphics->FreeBitMap(bm[i]);
+            bm[i] = NULL;
         }
-        return NULL;
-}
-
-Object *CGUI :: SetupPreviewWin(CConfig *cfg, CProject *proj)
-{
-        struct Window *win;
-        Object *winobj;
-        struct IBox *box;
-
-        previewhook.h_Data = this;
-        box = cfg->GetPreviewWinBox();
-        if ((winobj = WindowObject,
-                WA_Left,        box->Left,
-                WA_Top,         box->Top,
-                WA_Width,       box->Width,
-                WA_Height,      box->Height,
-                WA_Title,       "Preview Window",
-                //WA_CloseGadget, TRUE,
-                WA_DepthGadget, TRUE,
-                WA_DragBar,             TRUE,
-                WA_SizeGadget,  FALSE,
-                WA_IDCMP,               IDCMP_CLOSEWINDOW,
-                WA_CustomScreen,        m_s,
-                WINDOW_ParentGroup, HGroupObject,
-                    LAYOUT_AddChild, m_previewgad = (struct Gadget *)SpaceObject,
-                        GA_ID, 1,
-                        SPACE_Transparent, TRUE,
-                        GA_ReadOnly, TRUE,
-                        SPACE_MinWidth, 256,
-                        SPACE_MinHeight, 512,
-                        SPACE_RenderHook, &previewhook,
-                        SPACE_BevelStyle, BVS_BOX,
-                    EndMember,
-                EndHGroup,
-        TAG_DONE)) != NULL)
-        {
-                if (RA_OpenWindow(winobj) != NULL)
-                {
-                        return winobj;
-                }
-                IIntuition->DisposeObject(winobj);
-        }
-        return NULL;
-
-}
-
-Object *CGUI :: SetupEditWin(CConfig *cfg, CProject *proj)
-{
-        struct Window *win;
-        Object *winobj;
-        struct IBox *box;
-
-        box = cfg->GetEditWinBox();
-        edithook.h_Data = this;
-        idcmphook.h_Data = this;
-        if ((winobj = WindowObject,
-                WA_Left,        box->Left,
-                WA_Top,         box->Top,
-                WA_Width,       box->Width,
-                WA_Height,      box->Height,
-                WA_Title,       proj->GetName(),
-                WA_CloseGadget, TRUE,
-                WA_DepthGadget, TRUE,
-                WA_DragBar,             TRUE,
-                WA_SizeGadget,  TRUE,
-                WA_Activate,    TRUE,
-                WA_IDCMP,               IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
-                WA_CustomScreen,        m_s,
-                WINDOW_GadgetHelp,      TRUE,
-                WINDOW_VertProp,        1,
-                WINDOW_HorizProp,       1,
-                WINDOW_IDCMPHook,       &idcmphook,
-                WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE,
-                WINDOW_NewMenu,         &mymenu,
-                WINDOW_ParentGroup, HGroupObject,
-                    LAYOUT_DeferLayout, TRUE,
-                    LAYOUT_AddChild, m_spacegad = (struct Gadget *)SpaceObject,
-                        GA_ID, GADID_SPACE,
-                        SPACE_Transparent, TRUE,
-                        GA_ReadOnly, FALSE,
-                        SPACE_MinWidth, 160,
-                        SPACE_MinHeight, 160,
-                        SPACE_RenderHook, &edithook,
-                        SPACE_BevelStyle, BVS_BOX,
-                    EndMember,
-                    LAYOUT_AddChild, VGroupObject,
-                        LAYOUT_ShrinkWrap, TRUE,
-                        LAYOUT_FixedVert, FALSE,
-                        LAYOUT_AddChild, m_gad[GADID_ZOOMIN] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_ZOOMIN,
-                            GA_HintInfo, "Zoom in",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("zoom_in"),
-                                BITMAP_SelectSourceFile, TBImage("zoom_in_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_ZOOMOUT] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_ZOOMOUT,
-                            GA_HintInfo, "Zoom out",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("zoom_out"),
-                                BITMAP_SelectSourceFile, TBImage("zoom_out_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_STATE] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_STATE,
-                            GA_HintInfo, "Switch normal/selected image",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("images"),
-                                BITMAP_SelectSourceFile, TBImage("images_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                            BUTTON_PushButton, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_TRANSPARENCY] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_TRANSPARENCY,
-                            GA_HintInfo, "Edit colours/alpha channel",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("transparence"),
-                                BITMAP_SelectSourceFile, TBImage("transparence_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                            BUTTON_PushButton, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_GRID] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_GRID,
-                            GA_HintInfo, "Grid on/off",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("grid"),
-                                BITMAP_SelectSourceFile, TBImage("grid_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                            BUTTON_PushButton, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_ARROWUP] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_ARROWUP,
-                            GA_HintInfo, "Move image up",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("arrowup"),
-                                BITMAP_SelectSourceFile, TBImage("arrowup_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_ARROWDOWN] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_ARROWDOWN,
-                            GA_HintInfo, "Move image down",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("arrowdown"),
-                                BITMAP_SelectSourceFile, TBImage("arrowdown_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_ARROWLEFT] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_ARROWLEFT,
-                            GA_HintInfo, "Move image left",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("arrowleft"),
-                                BITMAP_SelectSourceFile, TBImage("arrowleft_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                        EndObject,
-                        LAYOUT_AddChild, m_gad[GADID_ARROWRIGHT] = (struct Gadget *)ButtonObject,
-                            GA_ID, GADID_ARROWRIGHT,
-                            GA_HintInfo, "Move image right",
-                            GA_Image, BitMapObject,
-                                BITMAP_Screen, m_s,
-                                BITMAP_SourceFile, TBImage("arrowright"),
-                                BITMAP_SelectSourceFile, TBImage("arrowright_s"),
-                                BITMAP_Masking, TRUE,
-                            EndObject,
-                            GA_RelVerify, TRUE,
-                        EndObject,
-                    EndVGroup,
-                    CHILD_WeightedWidth, 0,
-                EndHGroup,
-        TAG_DONE)) != NULL)
-        {
-                if ((win = RA_OpenWindow(winobj)) != NULL)
-                {
-                        IIntuition->GetAttr(WINDOW_HorizObject, winobj, (uint32 *)&m_horizprop);
-                        IIntuition->GetAttr(WINDOW_VertObject, winobj, (uint32 *)&m_vertprop);
-                        IIntuition->SetGadgetAttrs(m_horizprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_vertprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_spacegad, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        return winobj;
-                }
-                IIntuition->DisposeObject(winobj);
-        }
-        return NULL;
 }
 
 int CGUI :: Setup(CConfig *cfg, CProject *proj)
 {
         struct Window *win;
+        struct IBox box;
         uint32 sigmask;
+        struct BitMap *bms[4];
 
         if (proj == NULL)
         {
             proj = new CProject;
             proj->LoadDefaultIcon(WBPROJECT);
-            proj->SetName("Unnamed");
+            proj->SetName(defname);
         }
         m_proj  = proj;
         m_cfg   = cfg;
         if ((m_s = IIntuition->OpenScreenTags(NULL,
                 SA_LikeWorkbench,       TRUE,
-                SA_Title,                       "Icon Editor NG (C)2010-2011 Robert Szacki",
-        TAG_DONE)) != NULL)
+                SA_Title,                       scrname,
+        TAG_DONE)) == NULL)
+            return FAILURE;
+        g_friendbm = m_s->RastPort.BitMap;
+        edithook.h_Data = this;
+        previewhook.h_Data = this;
+        idcmphook.h_Data = this;
+        sliderdisphook.h_Data = this;
+        box = *cfg->GetWinBox();
+        if (box.Width == 0 || box.Height == 0)
         {
-                g_friendbm = m_s->RastPort.BitMap;
-                if ((m_editwin = SetupEditWin(cfg, proj)) != NULL)
-                {
-                        SetProps();
-                        IIntuition->GetAttr(WINDOW_SigMask, m_editwin, &sigmask);
-                        m_sigmask = sigmask;
-                        if ((m_previewwin = SetupPreviewWin(cfg, proj)) != NULL)
-                        {
-                                IIntuition->GetAttr(WINDOW_SigMask, m_previewwin, &sigmask);
-                                m_sigmask |= sigmask;
-                                if ((m_toolbarwin = SetupToolbarWin(cfg)) != NULL)
-                                {
-                                    IIntuition->GetAttr(WINDOW_SigMask, m_toolbarwin, &sigmask);
-                                    m_sigmask |= sigmask;
-                                    if ((m_toolboxwin = SetupToolboxWin(cfg)) != NULL)
-                                    {
-                                        IIntuition->GetAttr(WINDOW_SigMask, m_toolboxwin, &sigmask);
-                                        m_sigmask |= sigmask;
-                                        if ((m_port = IExec->CreateMsgPort()) != NULL)
-                                        {
-                                            m_sigmask |= 1L << m_port->mp_SigBit;
-                                            if ((m_palettewin = SetupPaletteWin(cfg)) != NULL)
-                                            {
-                                                IIntuition->GetAttr(WINDOW_SigMask, m_palettewin, &sigmask);
-                                                m_sigmask |= sigmask;
-                                                if ((m_tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap)) != NULL)
-                                                {
-                                                    if ((m_undobm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap)) != NULL)
-                                                    {
-                                                        if ((m_undobm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap)) != NULL)
-                                                        {
-                                                            if ((m_alphatempbm = IGraphics->AllocBitMap(256, 256, 8, BMF_CLEAR, m_s->RastPort.BitMap)) != NULL)
-                                                            {
-                                                                IExec->NewList(&m_undobuffer[0]);
-                                                                IExec->NewList(&m_undobuffer[1]);
-                                                                CopyBuffer(0);
-                                                                CopyBuffer(1);
-                                                                return SUCCESS;
-                                                            }
-                                                            IGraphics->FreeBitMap(m_undobm[1]);
-                                                        }
-                                                        IGraphics->FreeBitMap(m_undobm[0]);
-                                                    }
-                                                    IGraphics->FreeBitMap(m_tempbm);
-                                                }
-                                                IIntuition->DisposeObject(m_palettewin);
-                                            }
-                                            IExec->DeleteMsgPort(m_port);
-                                        }
-                                        IIntuition->DisposeObject(m_toolboxwin);
-                                    }
-                                    IIntuition->DisposeObject(m_toolbarwin);
-                                }
-                                IIntuition->DisposeObject(m_previewwin);
-                        }
-                        IIntuition->DisposeObject(m_editwin);
-                }
-                IIntuition->CloseScreen(m_s);
+            box.Left = 0;
+            box.Top = m_s->BarHeight + 1;
+            box.Width = m_s->Width;
+            box.Height = m_s->Height - box.Top;
         }
+        if (ObtainPens(cfg))
+        {
+            if ((m_port = IExec->CreateMsgPort()) != NULL)
+            {
+                m_tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
+                m_undobm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
+                m_undobm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
+                m_alphatempbm = IGraphics->AllocBitMap(256, 256, 8, BMF_CLEAR, m_s->RastPort.BitMap);
+                if (m_tempbm != NULL && m_undobm[0] != NULL && m_undobm[1] != NULL && m_alphatempbm != NULL)
+                {
+                    m_win = WindowObject,
+                        WA_Left,        box.Left,
+                        WA_Top,         box.Top,
+                        WA_Width,       box.Width,
+                        WA_Height,      box.Height,
+                        WA_Title,       proj->GetName(),
+                        WA_ScreenTitle, scrname,
+                        WA_CloseGadget, TRUE,
+                        WA_DepthGadget, TRUE,
+                        WA_DragBar,     TRUE,
+                        WA_SizeGadget,  TRUE,
+                        WA_Activate,    TRUE,
+                        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE,
+                        WA_CustomScreen, m_s,
+                        WINDOW_GadgetHelp,      TRUE,
+                        WINDOW_IDCMPHook,       &idcmphook,
+                        WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE,
+                        WINDOW_NewMenu,         &mymenu,
+                        WINDOW_Layout, VGroupObject,
+                            LAYOUT_DeferLayout, TRUE,
+                            LAYOUT_AddChild, CreateToolbar(),
+                            CHILD_WeightedHeight, 0,
+                            LAYOUT_AddChild, HGroupObject,
+                                LAYOUT_AddChild, CreateToolbox(),
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, CreateView(),
+                            EndGroup,
+                            LAYOUT_AddChild, CreateColors(),
+                            CHILD_WeightedHeight, 0,
+                            CHILD_MinHeight, 110,
+                        EndGroup,
+                    EndObject;
+                    if (m_win != NULL && (win = RA_OpenWindow(m_win)) != NULL)
+                    {
+                        IIntuition->SetGadgetAttrs(m_gad[GADID_COLORWHEEL], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->SetGadgetAttrs(m_gad[GADID_GRADIENT], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->SetGadgetAttrs(m_horizprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->SetGadgetAttrs(m_vertprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->SetGadgetAttrs(m_spacegad, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+                        IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
+                        m_sigmask = sigmask | (1L << m_port->mp_SigBit);
+                        IExec->NewList(&m_undobuffer[0]);
+                        IExec->NewList(&m_undobuffer[1]);
+                        CopyBuffer(0);
+                        CopyBuffer(1);
+                        SetProps();
+                        return SUCCESS;
+                    }
+                    if (m_win != NULL)
+                        IIntuition->DisposeObject(m_win);
+                    m_win = NULL;
+                }
+                bms[0] = m_tempbm; bms[1] = m_undobm[0]; bms[2] = m_undobm[1]; bms[3] = m_alphatempbm;
+                FreeBitMaps(bms, 4);
+                IExec->DeleteMsgPort(m_port);
+                m_port = NULL;
+            }
+            for (int i = 0; i < COLORS; i++)
+                IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
+        }
+        IIntuition->CloseScreen(m_s);
+        m_s = NULL;
         return FAILURE;
 }
 
@@ -1906,16 +1546,8 @@ void CGUI :: Shutdown()
     struct MyMessage *mymsg;
     int i;
 
-        if (m_toolboxwin != NULL)
-            IIntuition->DisposeObject(m_toolboxwin);
-        if (m_toolbarwin != NULL)
-                IIntuition->DisposeObject(m_toolbarwin);
-        if (m_previewwin != NULL)
-                IIntuition->DisposeObject(m_previewwin);
-        if (m_editwin != NULL)
-                IIntuition->DisposeObject(m_editwin);
-        if (m_palettewin != NULL)
-                IIntuition->DisposeObject(m_palettewin);
+        if (m_win != NULL)
+            IIntuition->DisposeObject(m_win);
         for (i = 0; i < COLORS; i++)
             IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
         if (m_s != NULL)
@@ -1935,4 +1567,3 @@ void CGUI :: Shutdown()
         FlushBuffer(0);
         FlushBuffer(1);
 }
-

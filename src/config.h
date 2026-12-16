@@ -4,13 +4,22 @@
 
 #include <intuition/intuition.h>
 
-#define VERSION 1
+#define VERSION 2
 
 class CGUI;
 
 extern const UBYTE defaultpalette[];
 
+/* Version 2 (iconed 2.0): one window. */
 struct config
+{
+    int version;
+    struct IBox winbox;
+    uint32 colors[32*3];
+};
+
+/* Version 1 (iconed 1.0-1.6): five windows; only the palette is taken over. */
+struct config_v1
 {
     int version;
     struct IBox editwinbox;
@@ -25,59 +34,21 @@ class CConfig
 {
         friend class CGUI;
 private:
-        struct IBox editwinbox;
-        struct IBox previewwinbox;
-        struct IBox toolbarwinbox;
-        struct IBox toolboxwinbox;
-        struct IBox palettewinbox;
+        struct IBox winbox;
         uint32 colors[32*3];
 public:
         CConfig()
         {
                 int i;
 
-                toolbarwinbox.Left = 0;
-                toolbarwinbox.Top = 35;
-                toolbarwinbox.Width = 730;
-                toolbarwinbox.Height = 70;
-                editwinbox.Left = 70;
-                editwinbox.Top  = 110;
-                editwinbox.Width = 680;
-                editwinbox.Height = 480;
-                previewwinbox.Left = 760;
-                previewwinbox.Top  = 35;
-                previewwinbox.Width = 256;
-                previewwinbox.Height = 512;
-                toolboxwinbox.Left = 0;
-                toolboxwinbox.Top = 110;
-                toolboxwinbox.Width = 85;
-                toolboxwinbox.Height = 480;
-                palettewinbox.Left = 70;
-                palettewinbox.Top = 600;
-                palettewinbox.Width = 680;
-                palettewinbox.Height = 75;
+                /* Width 0: the window fills the screen. */
+                winbox.Left = winbox.Top = winbox.Width = winbox.Height = 0;
                 for (i = 0; i < 32 * 3; i++)
                         colors[i] = (uint32)defaultpalette[i] * 0x01010101;
         }
-        struct IBox *GetEditWinBox()
+        struct IBox *GetWinBox()
         {
-                return &editwinbox;
-        }
-        struct IBox *GetPreviewWinBox()
-        {
-                return &previewwinbox;
-        }
-        struct IBox *GetToolbarWinBox()
-        {
-                return &toolbarwinbox;
-        }
-        struct IBox *GetToolboxWinBox()
-        {
-                return &toolboxwinbox;
-        }
-        struct IBox *GetPaletteWinBox()
-        {
-            return &palettewinbox;
+                return &winbox;
         }
         void LoadConfig();
         void SaveConfig(CGUI *gui);
