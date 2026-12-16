@@ -123,7 +123,8 @@ Images menus stay.
 ## Files in a project
 
 - **Project file**, `<name>.icedp` in the root:
-  - the open tabs, the current tab and the window layout (the session);
+  - the open tabs, the current tab and the window layout, including
+    the explorer's width (the session);
   - the per-file settings, keyed by the path relative to the root: the
     transparent colours chosen for a palette picture, the last size
     chosen for an icon made from it, and the like;
@@ -143,6 +144,17 @@ Images menus stay.
   it. The toolbox belongs to the open tab, not to the window: it shows
   the tools for that kind of file, so an image tab (read-only) shows
   fewer tools than an icon tab.
+- A drag bar between the explorer and the rest of the window (the
+  toolbox and the tabs) lets the user make the explorer wider or
+  narrower (a ReAction layout weight bar, `LAYOUT_WeightBar`). The
+  width is kept in the project file with the rest of the window layout.
+- The explorer has a vertical and a horizontal scroller, shown only
+  when the tree does not fit. They are the listbrowser's own scrollers
+  (`LISTBROWSER_VerticalProp`, `LISTBROWSER_HorizontalProp`, with
+  `LISTBROWSER_AutoVirtualWidth` for the width of the tree). The
+  listbrowser cannot hide them by itself, so iconed turns each one on or
+  off, and lays the window out again, when the tree changes (a drawer
+  opened or closed) or the explorer changes size.
 - Drawers give the structure. `build/` is left out.
 - What it lists:
   - Icons: `.info` and `.iced` files. `foo.info`, `foo.iced` or both
