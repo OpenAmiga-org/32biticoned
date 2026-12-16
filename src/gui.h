@@ -17,14 +17,14 @@
 #define COLORS 32
 #define POLYPOINTS 20
 
-/* Gadgets outside m_gad[]: the scrollers keep the IDs that window.class
-   gives its border scrollers, which idcmpfunc() expects. */
-#define GADID_HORIZPROP 0xFFFC
-#define GADID_VERTPROP  0xFFFD
-#define GADID_PREVIEW0  0xFFF0   /* preview of the normal image */
-#define GADID_TABS      0xFFF1
-#define GADID_PREVIEW1  0xFFF2   /* preview of the selected image */
-#define GADID_STATERADIO 0xFFF3
+/* Gadgets outside m_gad[]. Small IDs: an ID above 0x7FFF can come back
+   sign-extended in an IDCMPUPDATE message. */
+#define GADID_HORIZPROP  100
+#define GADID_VERTPROP   101
+#define GADID_PREVIEW0   102   /* preview of the normal image */
+#define GADID_TABS       103
+#define GADID_PREVIEW1   104   /* preview of the selected image */
+#define GADID_STATERADIO 105
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
 #define MAXIMAGES 40

@@ -481,7 +481,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     CGUI *gui;
     CProject *proj;
     struct IBox *box;
-    uint32 width, height, ox, oy;
+    uint32 width, height, ox, oy, iw, ih;
     struct BitMap *bm2, *friendbm;
     struct RastPort rp;
     int state;
@@ -497,8 +497,10 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     friendbm = proj->GetBitMap(state);
     width = box->Width;
     height = box->Height;
-    ox = (width > proj->GetWidth()) ? (width - proj->GetWidth()) / 2 : 0;
-    oy = (height > proj->GetHeight()) ? (height - proj->GetHeight()) / 2 : 0;
+    iw = (proj->GetWidth() < width) ? proj->GetWidth() : width;
+    ih = (proj->GetHeight() < height) ? proj->GetHeight() : height;
+    ox = (width - iw) / 2;
+    oy = (height - ih) / 2;
     if ((bm2 = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
         return 0;
     IGraphics->InitRastPort(&rp);
@@ -509,7 +511,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     IGraphics->SetBPen(&rp, 254);
     IGraphics->SetDrMd(&rp, JAM2);
     SetAfPt(&rp, areapt, 3);
-    IGraphics->RectFill(&rp, ox, oy, ox + proj->GetWidth() - 1, oy + proj->GetHeight() - 1);
+    IGraphics->RectFill(&rp, ox, oy, ox + iw - 1, oy + ih - 1);
     IGraphics->BltBitMapTags(
         BLITA_SrcX, 0,
         BLITA_SrcY, 0,
@@ -519,8 +521,8 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         BLITA_SrcType, BLITT_BITMAP,
         BLITA_Dest, bm2,
         BLITA_DestType, BLITT_BITMAP,
-        BLITA_Width, proj->GetWidth(),
-        BLITA_Height, proj->GetHeight(),
+        BLITA_Width, iw,
+        BLITA_Height, ih,
         BLITA_UseSrcAlpha, TRUE,
     TAG_DONE);
     IGraphics->BltBitMapTags(
@@ -559,8 +561,8 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
 
             switch (GA_ID_VALUE)
             {
-            case 0xFFFD: /* Vertical prop */
-            case 0xFFFC: /* Horizontal prop */
+            case GADID_VERTPROP:
+            case GADID_HORIZPROP:
                 if ((mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
                 {
                     mymsg->type = MYMSG_REDRAW;
@@ -596,10 +598,15 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
                 break;
             case GADID_PREVIEW0:
             case GADID_PREVIEW1:
-                /* Held down: the preview shows the other image. */
+                /* Held down: the preview shows the other image. Both
+                   previews also notify (not selected) when they are
+                   redrawn, so only the held one may end the flip. */
                 if ((tag = IUtility->FindTagItem(GA_Selected, tags)) != NULL)
                 {
-                    if (gui->SetPreviewFlip(tag->ti_Data ? (GA_ID_VALUE == GADID_PREVIEW1) : -1))
+                    int which = (GA_ID_VALUE == GADID_PREVIEW1) ? 1 : 0;
+                    int flip = tag->ti_Data ? which : (gui->GetPreviewFlip() == which ? -1 : gui->GetPreviewFlip());
+
+                    if (gui->SetPreviewFlip(flip))
                     {
                         if ((mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
                         {
@@ -1212,6 +1219,8 @@ int CGUI :: Handle()
             HandleKey(ie);
             break;
         case WMHI_GADGETUP:
+            if (SetPreviewFlip(-1))
+                RedrawPreview();
             switch (result & WMHI_GADGETMASK)
             {
             case GADID_PALETTE:
@@ -1586,25 +1595,25 @@ Object *CGUI :: CreateView()
                         CHILD_WeightedHeight, 0,
                         LAYOUT_AddChild, m_previewgad[0] = (struct Gadget *)SpaceObject,
                                 GA_ID, GADID_PREVIEW0,
-                                GA_HintInfo, "Normal image; hold the mouse button to see the selected one",
                                 SPACE_Transparent, TRUE,
                                 GA_ReadOnly, FALSE,
                                 SPACE_MinWidth, 256,
                                 SPACE_MinHeight, 256,
                                 SPACE_RenderHook, &previewhook,
                                 SPACE_BevelStyle, BVS_BOX,
+                                SPACE_DomainBevel, TRUE,
                         EndObject,
                         CHILD_WeightedWidth, 0,
                         CHILD_WeightedHeight, 0,
                         LAYOUT_AddChild, m_previewgad[1] = (struct Gadget *)SpaceObject,
                                 GA_ID, GADID_PREVIEW1,
-                                GA_HintInfo, "Selected image; hold the mouse button to see the normal one",
                                 SPACE_Transparent, TRUE,
                                 GA_ReadOnly, FALSE,
                                 SPACE_MinWidth, 256,
                                 SPACE_MinHeight, 256,
                                 SPACE_RenderHook, &previewhook,
                                 SPACE_BevelStyle, BVS_BOX,
+                                SPACE_DomainBevel, TRUE,
                         EndObject,
                         CHILD_WeightedWidth, 0,
                         CHILD_WeightedHeight, 0,
@@ -1775,7 +1784,7 @@ struct BitMap *CGUI :: ReadImage(const char *name, uint32 *width, uint32 *height
     Object *dto;
     struct BitMapHeader *bmh = NULL;
     struct BitMap *bm = NULL;
-    uint32 *argb;
+    uint32 *argb, i, alpha = FALSE;
     APTR oldwin;
 
     oldwin = IDOS->SetProcWindow((APTR)-1);
@@ -1787,13 +1796,17 @@ struct BitMap *CGUI :: ReadImage(const char *name, uint32 *width, uint32 *height
     IDOS->SetProcWindow(oldwin);
     if (dto == NULL)
         return NULL;
+    IDataTypes->GetDTAttrs(dto, PDTA_AlphaChannel, &alpha, TAG_DONE);
     if (IDataTypes->GetDTAttrs(dto, PDTA_BitMapHeader, &bmh, TAG_DONE) == 1 && bmh != NULL)
     {
         *width = bmh->bmh_Width;
         *height = bmh->bmh_Height;
-        if ((argb = (uint32 *)malloc(*width * *height * 4)) != NULL)
+        if ((argb = (uint32 *)calloc(*width * *height, 4)) != NULL)
         {
             IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, *width * 4, 0, 0, *width, *height);
+            if (!alpha)     /* no alpha channel: opaque */
+                for (i = 0; i < *width * *height; i++)
+                    argb[i] |= 0xFF000000;
             if ((bm = IGraphics->AllocBitMapTags(*width, *height, 32,
                 BMATags_PixelFormat, PIXF_A8R8G8B8,
                 BMATags_Clear, TRUE,
