@@ -257,13 +257,13 @@ quick mode.
 ## The changed mark on tabs
 
 Every tab shows whether its file has changes that are not saved: the
-tab's name gets a `*`, as in 2.0 today, and iconed asks before it
-closes such a tab, closes the project, or quits. In a project, Save writes the `.iced` file
-and takes the mark away; the mark says nothing about Export or Build.
-In quick mode, Save with layers always takes it away, while Save (the
-`.info`) takes it away only when the icon has no more than one visible
-layer, since the layers would be lost otherwise (as in 2.0 today).
-Image tabs are read-only, so they never get the mark.
+tab's name gets a `*`, as in 2.0 today, and iconed asks before it closes
+such a tab, closes the project, or quits. In a project, Save writes the
+`.iced` file and takes the mark away; the mark says nothing about Export
+or Build. In quick mode, Save with layers always takes it away, while
+Save (the `.info`) takes it away only when the icon has no more than one
+visible layer, since the layers would be lost otherwise (as in 2.0
+today). Image tabs are read-only, so they never get the mark.
 
 ## Image tabs
 
