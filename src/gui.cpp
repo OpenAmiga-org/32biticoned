@@ -1762,6 +1762,8 @@ Object *CGUI :: CreateToolbox()
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ELLIPSE, "elypse", "Ellipse", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_FILLED_ELLIPSE, "elypsefilled", "Filled ellipse", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FILLED_POLYGON, "hexagonfilled", "Filled polygon", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_BRUSH, "brush", "Brush (paints with the copy)", TRUE, FALSE),

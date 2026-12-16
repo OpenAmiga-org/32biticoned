@@ -75,9 +75,11 @@ quits without saving them. `GettingStarted.guide` describes the tools
 and the menus (it still shows the windows of 1.x). Quit with the close
 gadget of the window or Project/Quit.
 
-To draw a filled polygon, click the start point, then click each corner;
-click the start point again to fill it (up to 20 points). Hold Ctrl and
-turn the mouse wheel over the image to zoom in or out.
+For an ellipse or a filled ellipse, press at the centre and drag
+outwards; the filled ellipse is smooth with Anti-alias on. To draw a
+filled polygon, click the start point, then click each corner; click the
+start point again to fill it (up to 20 points). Hold Ctrl and turn the
+mouse wheel over the image to zoom in or out.
 
 With Freehand, Freehand dots, Line, Rectangle, Ellipse and the Eraser a
 pen size (1 to 16) and an Anti-alias checkbox appear below the previews;
@@ -146,6 +148,7 @@ images in `Images/` were drawn for this release and are public domain.
 - Select, Copy, Paste (between icons too), Brush (paints with the
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.
+- Filled ellipse tool.
 - The view is larger than the icon: the icon can be scrolled anywhere
   in it, and drawing over its edges paints only the part inside.
 - iconed asks before it closes an icon or quits with changes that are

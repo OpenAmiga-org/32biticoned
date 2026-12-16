@@ -305,7 +305,7 @@ static void FillEllipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 c
             int v;
 
             if (aa)
-                c = (1.0 - f) * m + 0.5;    /* about the distance to the edge */
+                c = (1.0 - f) * m + 0.5;    /* half covered on the edge of the plain disc */
             else
                 c = f <= 1.0 ? 1.0 : 0.0;
             if (c <= 0.0)
@@ -610,7 +610,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
             else if (m_mode == GADID_FILLED_RECTANGLE)
                 Fill(m_smask, iw, ih, m_startx, m_starty, x, y, &s);
             else if (m_mode == GADID_FILLED_ELLIPSE)
-                FillEllipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), FALSE, &s);
+                FillEllipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), m_antialias, &s);
             else
                 Ellipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), m_pensize, m_antialias, &s);
             m_px0 = s.x0; m_py0 = s.y0; m_px1 = s.x1; m_py1 = s.y1;
@@ -769,12 +769,16 @@ void CGUI :: UpdatePenPanel()
     case GADID_RECTANGLE:
     case GADID_ELLIPSE:
     case GADID_ERASER:
+    case GADID_FILLED_ELLIPSE:
         page = 1;
         break;
     default:
         page = 0;
     }
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    /* The filled ellipse has no pen, only anti-alias. */
+    if (m_pensizegad != NULL)
+        IIntuition->SetGadgetAttrs(m_pensizegad, win, NULL, GA_Disabled, m_mode == GADID_FILLED_ELLIPSE, TAG_DONE);
     IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
     ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
 }
