@@ -136,10 +136,13 @@ while you drag:
   centre of the icon; the icon keeps its size, and what grows past its
   edges is cut off. Its Default button shrinks the picture just enough
   for the glow to fit.
-- Shadow: a half transparent black copy of the picture behind it;
-  Horizontal moves it left or right, Vertical up or down (up to 16
-  pixels). Both start in the middle, 0, which is no shadow; its
-  Default button sets both back to 0.
+- Shadow: a half transparent copy of the picture behind it, in the
+  current colour (the one chosen below the image when the window
+  opens). Horizontal moves it left or right, Vertical up or down (up
+  to 16 pixels); both start in the middle, 0. Softness (0 to 10, from
+  the left) blurs its edges; with softness and no offset it is a soft
+  halo around the picture. Its Default button sets all three back to
+  0, which is no shadow.
 
 The effects are applied in that order (size, brightness, glow, shadow),
 so the brightness does not change the glow, and the glow casts a shadow
@@ -176,8 +179,9 @@ images in `Images/` were drawn for this release and are public domain.
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.
 - Filled ellipse tool.
-- Shadow effect with horizontal and vertical offset; image buttons
-  for Undo and Redo in the Effects window.
+- Shadow effect in the current colour, with horizontal and vertical
+  offset and softness; image buttons for Undo and Redo in the Effects
+  window.
 - Layers: add, remove, merge, rename and move them, show or hide them
   with a checkbox; each has its own undo; the icon is saved with the
   visible layers merged.

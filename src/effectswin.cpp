@@ -23,7 +23,7 @@
 enum
 {
     FXID_ZOOMED = 1, FXID_NATURAL, FXID_BRIGHT, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF, FXID_SIZE, FXID_SIZEDEF,
-    FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWDEF,
+    FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_COUNT
 };
 
@@ -38,6 +38,7 @@ struct FxState
     int w, h, zoom;
     struct FxParams hist[FX_HISTORY];
     int pos, top;           /* current entry, last entry */
+    uint32_t shadowcolor;   /* the current colour when the window opened */
     BOOL dirty;
 };
 
@@ -137,7 +138,7 @@ static Object *FxImageButton(Object **gad, int id, Object *image, const char *te
     EndObject;
 }
 
-static void FxGet(Object **gad, struct FxParams *p)
+static void FxGet(struct FxState *fx, Object **gad, struct FxParams *p)
 {
     uint32 v;
 
@@ -151,6 +152,9 @@ static void FxGet(Object **gad, struct FxParams *p)
     p->shadowx = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWY], &v);
     p->shadowy = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWSOFT], &v);
+    p->shadowsoft = (int32)v;
+    p->shadowcolor = fx->shadowcolor;
 }
 
 static void FxSet(Object **gad, struct Window *win, const struct FxParams *p)
@@ -160,13 +164,14 @@ static void FxSet(Object **gad, struct Window *win, const struct FxParams *p)
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SIZE], win, NULL, SLIDER_Level, p->size, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWX], win, NULL, SLIDER_Level, p->shadowx, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWY], win, NULL, SLIDER_Level, p->shadowy, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWSOFT], win, NULL, SLIDER_Level, p->shadowsoft, TAG_DONE);
 }
 
 static void FxShow(struct FxState *fx, Object **gad, struct Window *win)
 {
     struct FxParams p;
 
-    FxGet(gad, &p);
+    FxGet(fx, gad, &p);
     FxApply(fx->src, fx->dst, fx->w, fx->h, 256, &p);
     IIntuition->RefreshGList((struct Gadget *)gad[FXID_ZOOMED], win, NULL, 1);
     IIntuition->RefreshGList((struct Gadget *)gad[FXID_NATURAL], win, NULL, 1);
@@ -177,7 +182,7 @@ static void FxPush(struct FxState *fx, Object **gad, struct Window *win)
 {
     struct FxParams p;
 
-    FxGet(gad, &p);
+    FxGet(fx, gad, &p);
     if (memcmp(&p, &fx->hist[fx->pos], sizeof(p)) == 0)
         return;
     if (fx->pos == FX_HISTORY - 1)
@@ -248,6 +253,8 @@ void CGUI :: Effects()
         }
     }
     FxReset(&fx->hist[0]);
+    fx->shadowcolor = (uint32_t)(m_red & 0xFF) << 16 | (uint32_t)(m_green & 0xFF) << 8 | (uint32_t)(m_blue & 0xFF);
+    fx->hist[0].shadowcolor = fx->shadowcolor;
     fx->zoom = FX_VIEW / (fx->w > fx->h ? fx->w : fx->h);
     if (fx->zoom < 1)
         fx->zoom = 1;
@@ -324,6 +331,8 @@ void CGUI :: Effects()
                         CHILD_Label, LabelObject, LABEL_Text, "Horizontal", LabelEnd,
                         LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWY, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
                         CHILD_Label, LabelObject, LABEL_Text, "Vertical", LabelEnd,
+                        LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWSOFT, 0, FX_SOFT_MAX, 0),
+                        CHILD_Label, LabelObject, LABEL_Text, "Softness", LabelEnd,
                     EndObject,
                     LAYOUT_AddChild, FxButton(gad, FXID_SHADOWDEF, "Def_ault"),
                     CHILD_WeightedWidth, 0,
@@ -380,11 +389,12 @@ void CGUI :: Effects()
                     case FXID_SIZE:
                     case FXID_SHADOWX:
                     case FXID_SHADOWY:
+                    case FXID_SHADOWSOFT:
                         fx->dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_BRIGHTDEF:
-                        FxGet(gad, &p);
+                        FxGet(fx, gad, &p);
                         p.brightness = 0;
                         FxSet(gad, win, &p);
                         fx->dirty = TRUE;
@@ -392,7 +402,7 @@ void CGUI :: Effects()
                         break;
                     case FXID_GLOWDEF:
                         /* The look of the AmigaOS 4 selected images. */
-                        FxGet(gad, &p);
+                        FxGet(fx, gad, &p);
                         p.brightness = fx_default_brightness;
                         p.glow = fx_default_glow;
                         FxSet(gad, win, &p);
@@ -402,7 +412,7 @@ void CGUI :: Effects()
                     case FXID_SIZEDEF:
                         /* Small enough for the glow to fit; a little
                            smaller when it fits already. */
-                        FxGet(gad, &p);
+                        FxGet(fx, gad, &p);
                         p.size = FxDefaultSize(fx->src, fx->w, fx->h, 256, p.glow > 0 ? p.glow : fx_default_glow);
                         if (p.size == 100)
                             p.size = 90;
@@ -412,9 +422,10 @@ void CGUI :: Effects()
                         break;
                     case FXID_SHADOWDEF:
                         /* No shadow. */
-                        FxGet(gad, &p);
+                        FxGet(fx, gad, &p);
                         p.shadowx = 0;
                         p.shadowy = 0;
+                        p.shadowsoft = 0;
                         FxSet(gad, win, &p);
                         fx->dirty = TRUE;
                         FxPush(fx, gad, win);
@@ -459,7 +470,7 @@ void CGUI :: Effects()
         }
         if (use)
         {
-            FxGet(gad, &p);
+            FxGet(fx, gad, &p);
             if (!FxApply(fx->src, fx->dst, fx->w, fx->h, 256, &p))
                 use = FALSE;    /* out of memory: leave the image alone */
         }

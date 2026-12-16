@@ -1,4 +1,4 @@
-/* Image effects: size, brightness and glow. See effects.h. */
+/* Image effects: size, brightness, glow and shadow. See effects.h. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +27,8 @@ void FxReset(struct FxParams *p)
     p->size = 100;
     p->shadowx = 0;
     p->shadowy = 0;
+    p->shadowsoft = 0;
+    p->shadowcolor = 0x000000;  /* callers set the colour they use */
 }
 
 static inline int clamp255(int v)
@@ -273,38 +275,84 @@ static int glow(uint32_t *img, int w, int h, int stride, int width)
 
 /* ---- shadow -------------------------------------------------------- */
 
-#define SHADOW_ALPHA 0.5    /* how dark: half transparent black */
+#define SHADOW_ALPHA 0.5    /* half transparent */
 
-/* A black copy of the picture's shape, moved by dx, dy, behind it. */
-static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy)
+/* One pass of a box blur of radius r along rows (step 1) or columns
+   (step w) of the w x h mask; outside the mask counts as 0. */
+static void boxblur(const float *in, float *out, int w, int h, int r, int alongx)
 {
-    uint32_t *copy;
-    int x, y;
+    int n = alongx ? w : h, lines = alongx ? h : w;
+    int step = alongx ? 1 : w, next = alongx ? w : 1;
+    int l, i;
 
-    if ((copy = (uint32_t *)malloc((size_t)w * h * sizeof(uint32_t))) == NULL)
+    for (l = 0; l < lines; l++)
+    {
+        const float *a = in + l * next;
+        float *b = out + l * next;
+        double sum = 0.0, inv = 1.0 / (2 * r + 1);
+
+        for (i = 0; i <= r && i < n; i++)
+            sum += a[i * step];
+        for (i = 0; i < n; i++)
+        {
+            b[i * step] = (float)(sum * inv);
+            if (i + r + 1 < n)
+                sum += a[(i + r + 1) * step];
+            if (i - r >= 0)
+                sum -= a[(i - r) * step];
+        }
+    }
+}
+
+/* A copy of the picture's shape in `color`, moved by dx, dy and blurred
+   by `soft` pixels, behind the picture. */
+static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy, int soft, uint32_t color)
+{
+    float *mask, *tmp = NULL;
+    int x, y, pass;
+    double cr = (color >> 16) & 0xFF, cg = (color >> 8) & 0xFF, cb = color & 0xFF;
+
+    mask = (float *)malloc((size_t)w * h * sizeof(float));
+    if (soft > 0)
+        tmp = (float *)malloc((size_t)w * h * sizeof(float));
+    if (mask == NULL || (soft > 0 && tmp == NULL))
+    {
+        free(mask); free(tmp);
         return 0;
-    for (y = 0; y < h; y++)
-        memcpy(copy + y * w, img + y * stride, w * sizeof(uint32_t));
+    }
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
         {
-            uint32_t c = copy[y * w + x];
             int sx = x - dx, sy = y - dy;
-            double fa = (c >> 24) / 255.0, sa, oa;
-
-            if (fa >= 1.0 || sx < 0 || sy < 0 || sx >= w || sy >= h)
-                continue;
-            sa = (copy[sy * w + sx] >> 24) / 255.0 * SHADOW_ALPHA;
-            if (sa <= 0.0)
-                continue;
-            /* The picture over the shadow (black, so only its alpha). */
-            oa = fa + sa * (1.0 - fa);
-            img[y * stride + x] = (uint32_t)clamp255((int)(oa * 255.0 + 0.5)) << 24 |
-                (uint32_t)clamp255((int)(((c >> 16) & 0xFF) * fa / oa + 0.5)) << 16 |
-                (uint32_t)clamp255((int)(((c >> 8) & 0xFF) * fa / oa + 0.5)) << 8 |
-                (uint32_t)clamp255((int)((c & 0xFF) * fa / oa + 0.5));
+            mask[y * w + x] = (sx < 0 || sy < 0 || sx >= w || sy >= h) ? 0.0f :
+                (float)((img[sy * stride + sx] >> 24) / 255.0 * SHADOW_ALPHA);
         }
-    free(copy);
+    /* Three box blurs come close to a Gaussian blur. */
+    if (soft > 0)
+        for (pass = 0; pass < 3; pass++)
+        {
+            boxblur(mask, tmp, w, h, soft, 1);
+            boxblur(tmp, mask, w, h, soft, 0);
+        }
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            uint32_t c = img[y * stride + x];
+            double fa = (c >> 24) / 255.0, sa = mask[y * w + x], oa, k;
+
+            /* Skip where the alpha would not change, so that the blur's
+               faint tails leave transparent pixels as they are. */
+            if (fa >= 1.0 || sa * (1.0 - fa) * 255.0 < 0.5)
+                continue;
+            /* The picture over the shadow. */
+            oa = fa + sa * (1.0 - fa);
+            k = sa * (1.0 - fa);
+            img[y * stride + x] = (uint32_t)clamp255((int)(oa * 255.0 + 0.5)) << 24 |
+                (uint32_t)clamp255((int)((((c >> 16) & 0xFF) * fa + cr * k) / oa + 0.5)) << 16 |
+                (uint32_t)clamp255((int)((((c >> 8) & 0xFF) * fa + cg * k) / oa + 0.5)) << 8 |
+                (uint32_t)clamp255((int)(((c & 0xFF) * fa + cb * k) / oa + 0.5));
+        }
+    free(mask); free(tmp);
     return 1;
 }
 
@@ -358,7 +406,7 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
             }
     if (p->glow > 0)
         ok = glow(dst, w, h, stride, p->glow);
-    if (ok && (p->shadowx != 0 || p->shadowy != 0))
-        ok = shadow(dst, w, h, stride, p->shadowx, p->shadowy);
+    if (ok && (p->shadowx != 0 || p->shadowy != 0 || p->shadowsoft > 0))
+        ok = shadow(dst, w, h, stride, p->shadowx, p->shadowy, p->shadowsoft, p->shadowcolor);
     return ok;
 }
