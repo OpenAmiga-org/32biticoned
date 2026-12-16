@@ -90,6 +90,7 @@ struct NewMenu mymenu[]=
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
     {NM_ITEM,  "Save Icon      ", "S", 0, 0, 0},
     {NM_ITEM,  "Save Icon as...", "A", 0, 0, 0},
+    {NM_ITEM,  "Close Icon     ", "W", 0, 0, 0},
     {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
     {NM_ITEM,  "Quit           ", "Q", 0, 0, 0},
     {NM_TITLE, "Icon Type", 0, 0, 0, 0},
@@ -628,6 +629,319 @@ void CGUI :: SetProps()
     IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Visible, box->Height / m_scale, SCROLLER_Total, max(m_proj->GetHeight(), box->Height / m_scale), TAG_DONE);
 }
 
+/* ---- Open icons (tabs) ---------------------------------------------------
+
+   Every open icon is a Document. The current one lives in CGUI's own
+   members (m_proj, m_undobm, m_undobuffer, m_currentop, m_changed), so the
+   paint code needs no changes; m_docs[m_curdoc] is out of date while its
+   icon is the current one. StoreDoc() and FetchDoc() move it out and in. */
+
+static void MoveList(struct List *from, struct List *to)
+{
+    struct Node *node;
+
+    IExec->NewList(to);
+    while ((node = IExec->RemHead(from)) != NULL)
+        IExec->AddTail(to, node);
+}
+
+/* An unfinished polygon is dropped, as before 2.0 when the icon changed. */
+void CGUI :: EndPolygon()
+{
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+}
+
+void CGUI :: MarkChanged()
+{
+    if (!m_changed)
+    {
+        m_changed = TRUE;
+        m_tabchanged = TRUE;
+    }
+}
+
+void CGUI :: StoreDoc()
+{
+    struct Document *d = &m_docs[m_curdoc];
+
+    EndPolygon();
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    d->proj = m_proj;
+    d->undobm[0] = m_undobm[0];
+    d->undobm[1] = m_undobm[1];
+    MoveList(&m_undobuffer[0], &d->undobuffer[0]);
+    MoveList(&m_undobuffer[1], &d->undobuffer[1]);
+    d->currentop[0] = m_currentop[0];
+    d->currentop[1] = m_currentop[1];
+    d->changed = m_changed;
+}
+
+void CGUI :: FetchDoc(int i)
+{
+    struct Document *d = &m_docs[i];
+
+    m_curdoc = i;
+    m_proj = d->proj;
+    m_undobm[0] = d->undobm[0];
+    m_undobm[1] = d->undobm[1];
+    MoveList(&d->undobuffer[0], &m_undobuffer[0]);
+    MoveList(&d->undobuffer[1], &m_undobuffer[1]);
+    m_currentop[0] = d->currentop[0];
+    m_currentop[1] = d->currentop[1];
+    m_changed = d->changed;
+    m_begin = FALSE;
+    if (m_alphamode)
+        CopyARGBToAlpha();
+}
+
+/* Frees a stored document (not the current one) and closes the gap. */
+void CGUI :: FreeDocAt(int i)
+{
+    struct Document *d = &m_docs[i];
+    struct Node *node;
+    int s;
+
+    for (s = 0; s < 2; s++)
+    {
+        while ((node = IExec->RemHead(&d->undobuffer[s])) != NULL)
+            IExec->FreeMem(node, sizeof(struct Operation));
+        if (d->undobm[s] != NULL)
+            IGraphics->FreeBitMap(d->undobm[s]);
+    }
+    if (d->proj != NULL)
+    {
+        d->proj->FreeIcon();
+        delete d->proj;
+    }
+    for (s = i; s < m_numdocs - 1; s++)
+    {
+        m_docs[s] = m_docs[s + 1];
+        MoveList(&m_docs[s + 1].undobuffer[0], &m_docs[s].undobuffer[0]);
+        MoveList(&m_docs[s + 1].undobuffer[1], &m_docs[s].undobuffer[1]);
+    }
+    m_numdocs--;
+}
+
+/* Opens proj in a new tab and makes it the current icon. */
+BOOL CGUI :: AddDoc(CProject *proj)
+{
+    struct BitMap *bm0, *bm1;
+    struct Window *win = NULL;
+
+    if (m_win != NULL)
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (m_numdocs >= MAXDOCS)
+    {
+        struct EasyStruct es =
+        {
+            sizeof(struct EasyStruct), 0, "Icon Editor",
+            "There are already %ld icons open.\nClose one of them first.", "OK"
+        };
+        IIntuition->EasyRequest(win, &es, 0, MAXDOCS);
+        return FALSE;
+    }
+    bm0 = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
+    bm1 = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
+    if (bm0 == NULL || bm1 == NULL)
+    {
+        if (bm0 != NULL)
+            IGraphics->FreeBitMap(bm0);
+        if (bm1 != NULL)
+            IGraphics->FreeBitMap(bm1);
+        return FALSE;
+    }
+    if (m_curdoc >= 0)
+        StoreDoc();
+    m_curdoc = m_numdocs++;
+    m_proj = proj;
+    m_undobm[0] = bm0;
+    m_undobm[1] = bm1;
+    IExec->NewList(&m_undobuffer[0]);
+    IExec->NewList(&m_undobuffer[1]);
+    m_currentop[0] = m_currentop[1] = NULL;
+    m_changed = FALSE;
+    m_begin = FALSE;
+    CopyARGBToAlpha();
+    CopyBuffer(0);
+    CopyBuffer(1);
+    m_docs[m_curdoc].proj = proj;
+    IExec->NewList(&m_docs[m_curdoc].undobuffer[0]);
+    IExec->NewList(&m_docs[m_curdoc].undobuffer[1]);
+    ShowDoc();
+    return TRUE;
+}
+
+void CGUI :: SwitchDoc(int i)
+{
+    if (i == m_curdoc || i < 0 || i >= m_numdocs)
+        return;
+    StoreDoc();
+    FetchDoc(i);
+    ShowDoc();
+}
+
+/* Asks whether the changes of the current icon may be lost. */
+static BOOL AskDiscard(struct Window *win, const char *name, const char *action)
+{
+    struct EasyStruct es =
+    {
+        sizeof(struct EasyStruct), 0, "Icon Editor",
+        "The icon \"%s\" has changes that are not saved.", NULL
+    };
+
+    es.es_GadgetFormat = (STRPTR)action;
+    return IIntuition->EasyRequest(win, &es, 0, name) != 0;
+}
+
+/* Closes the current icon. The last one is replaced by a new icon. */
+BOOL CGUI :: CloseDoc(BOOL ask)
+{
+    struct Window *win;
+    CProject *proj;
+    int i;
+
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (ask && m_changed && !AskDiscard(win, IDOS->FilePart(m_proj->GetName()), "Close anyway|Cancel"))
+        return FALSE;
+    if (m_numdocs == 1)
+    {
+        proj = new CProject;
+        if (proj->LoadDefaultIcon(m_type) != SUCCESS)
+        {
+            delete proj;
+            return FALSE;
+        }
+        proj->SetName(defname);
+    }
+    else
+        proj = NULL;
+    i = m_curdoc;
+    StoreDoc();
+    FreeDocAt(i);
+    m_curdoc = -1;
+    if (proj != NULL)
+        return AddDoc(proj);
+    FetchDoc(i < m_numdocs ? i : m_numdocs - 1);
+    ShowDoc();
+    return TRUE;
+}
+
+/* Saves the current icon; ask (or no name yet) brings up the file
+   requester. */
+BOOL CGUI :: SaveDoc(BOOL ask)
+{
+    struct Window *win;
+    char *name, filename[256];
+
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    EndPolygon();
+    if (m_alphamode == 0)
+        CopyARGBToAlpha();
+    else
+        CopyAlphaToARGB();
+    Redraw();
+    if (ask || strcmp(m_proj->GetName(), defname) == 0)
+    {
+        if ((name = RequestFile(win, TRUE, drawer, filename)) == NULL)
+            return FALSE;
+        m_proj->SetName(name);
+    }
+    if (!m_proj->SaveIcon(m_proj->GetName()))
+    {
+        struct EasyStruct es =
+        {
+            sizeof(struct EasyStruct), 0, "Icon Editor",
+            "Could not save the icon\n%s.info", "OK"
+        };
+        IIntuition->EasyRequest(win, &es, 0, m_proj->GetName());
+        ShowDoc();
+        return FALSE;
+    }
+    m_changed = FALSE;
+    ShowDoc();
+    return TRUE;
+}
+
+/* TRUE when the program may quit: no changes, or the user says so. */
+BOOL CGUI :: ConfirmQuit()
+{
+    struct Window *win;
+    int i, n = 0;
+    struct EasyStruct es =
+    {
+        sizeof(struct EasyStruct), 0, "Icon Editor",
+        "%ld icon(s) have changes that are not saved.", "Quit anyway|Cancel"
+    };
+
+    for (i = 0; i < m_numdocs; i++)
+        if (i == m_curdoc ? m_changed : m_docs[i].changed)
+            n++;
+    if (n == 0)
+        return TRUE;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    return IIntuition->EasyRequest(win, &es, 0, n) != 0;
+}
+
+void CGUI :: SetTitle()
+{
+    struct Window *win;
+
+    if (m_win == NULL)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    snprintf(wintitle, sizeof(wintitle), "%s%s", m_proj->GetName(), m_changed ? " (changed)" : "");
+    IIntuition->SetWindowTitles(win, wintitle, scrname);
+}
+
+/* Builds the tab labels again: the file name, "*" when changed. */
+void CGUI :: UpdateTabs()
+{
+    struct Window *win = NULL;
+    struct Node *node;
+    BOOL changed;
+    int i;
+
+    if (m_tabsgad != NULL && m_win != NULL)
+    {
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+        IIntuition->SetGadgetAttrs(m_tabsgad, win, NULL, CLICKTAB_Labels, ~0, TAG_DONE);
+    }
+    while ((node = IExec->RemHead(&m_tablabels)) != NULL)
+        IClickTab->FreeClickTabNode(node);
+    for (i = 0; i < m_numdocs; i++)
+    {
+        changed = (i == m_curdoc) ? m_changed : m_docs[i].changed;
+        snprintf(m_tabtext[i], sizeof(m_tabtext[i]), "%s%s",
+            IDOS->FilePart(i == m_curdoc ? m_proj->GetName() : m_docs[i].proj->GetName()),
+            changed ? " *" : "");
+        if ((node = IClickTab->AllocClickTabNode(
+            TNA_Text, m_tabtext[i],
+            TNA_Number, i,
+            TNA_CloseGadget, TRUE,
+        TAG_DONE)) != NULL)
+            IExec->AddTail(&m_tablabels, node);
+    }
+    m_tabchanged = FALSE;
+    if (m_tabsgad != NULL && win != NULL)
+        IIntuition->SetGadgetAttrs(m_tabsgad, win, NULL,
+            CLICKTAB_Labels, &m_tablabels,
+            CLICKTAB_Current, m_curdoc,
+        TAG_DONE);
+}
+
+/* Shows the current icon: scrollers, image, preview, title and tabs. */
+void CGUI :: ShowDoc()
+{
+    UpdateTabs();
+    if (m_win == NULL)
+        return;
+    SetTitle();
+    SetProps();
+    Redraw();
+}
+
 void CGUI :: LoadImage()
 {
     struct Window *win;
@@ -639,20 +953,22 @@ void CGUI :: LoadImage()
     if (m_proj->LoadImage(name, m_state, m_s) == 0)
     {
         CopyAlphaToARGB();
-        SetProps();
-        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
         CopyBuffer(0);
         CopyBuffer(1);
+        MarkChanged();
+        ShowDoc();
     }
 }
 
+/* Opens an icon in a new tab. An untouched "Unnamed" icon in the current
+   tab makes way for it. */
 void CGUI :: LoadIcon()
 {
-    CProject *newproj, *oldproj;
+    CProject *newproj;
     struct Window *win;
     char *name, filename[256];
+    int old;
+    BOOL untouched;
 
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestFile(win, FALSE, drawer, filename)) == NULL)
@@ -661,70 +977,49 @@ void CGUI :: LoadIcon()
     if (newproj->LoadDiskIcon(name) == SUCCESS)
     {
         newproj->SetName(name);
-        strcpy(wintitle, filename);
-        IIntuition->SetWindowTitles(win, wintitle, scrname);
-        oldproj = m_proj;
-        m_proj = newproj;
-        oldproj->FreeIcon();
-        delete oldproj;
-        SetProps();
-        CopyARGBToAlpha();
-        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        CopyBuffer(0);
-        CopyBuffer(1);
+        old = m_curdoc;
+        untouched = !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]);
+        if (AddDoc(newproj))
+        {
+            if (untouched)
+            {
+                FreeDocAt(old);
+                m_curdoc = m_numdocs - 1;
+                ShowDoc();
+            }
+        }
+        else
+        {
+            newproj->FreeIcon();
+            delete newproj;
+        }
     }
     else
     {
+        struct EasyStruct es =
+        {
+            sizeof(struct EasyStruct), 0, "Icon Editor",
+            "Could not load the icon\n%s.info", "OK"
+        };
+        IIntuition->EasyRequest(win, &es, 0, name);
         delete newproj;
     }
 }
 
-void CGUI :: SaveIcon()
-{
-    struct Window *win;
-    char *name, filename[256];
-
-    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    if ((name = RequestFile(win, TRUE, drawer, filename)) == NULL)
-        return;
-    m_proj->SetName(name);
-    strcpy(wintitle, filename);
-    IIntuition->SetWindowTitles(win, wintitle, scrname);
-    m_proj->SaveIcon(name);
-}
-
+/* A new icon of the type chosen in the Icon Type menu, in a new tab. */
 void CGUI :: NewIcon()
 {
-    CProject *newproj, *oldproj;
-    struct Window *win;
-    struct EasyStruct es=
-    {
-        sizeof(struct EasyStruct),
-        0,
-        "Confirmation",
-        "Are you sure you want to create new icon?",
-        "Yes, create new|No, cancel"
-    };
-    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    if (IIntuition->EasyRequest(win, &es, 0, TAG_DONE) == 0)
-        return;
+    CProject *newproj;
+
     newproj = new CProject;
     if (newproj->LoadDefaultIcon(m_type) == SUCCESS)
     {
         newproj->SetName(defname);
-        IIntuition->SetWindowTitles(win, defname, scrname);
-        oldproj = m_proj;
-        m_proj = newproj;
-        oldproj->FreeIcon();
-        delete oldproj;
-        SetProps();
-        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-        IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-        CopyBuffer(0);
-        CopyBuffer(1);
+        if (!AddDoc(newproj))
+        {
+            newproj->FreeIcon();
+            delete newproj;
+        }
     }
     else
         delete newproj;
@@ -871,7 +1166,8 @@ int CGUI :: Handle()
         switch (result & WMHI_CLASSMASK)
         {
         case WMHI_CLOSEWINDOW:
-            returncode = CLOSE_APP;
+            if (ConfirmQuit())
+                returncode = CLOSE_APP;
             break;
         case WMHI_RAWKEY:
             IIntuition->GetAttr(WINDOW_InputEvent, m_win, (uint32 *)&ie);
@@ -890,38 +1186,34 @@ int CGUI :: Handle()
                 UpdateColorSliders();
                 break;
             case GADID_NEW:
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
                 NewIcon();
                 break;
             case GADID_OPEN:
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
                 LoadIcon();
                 break;
             case GADID_SAVEAS:
-                if (m_mode == GADID_FILLED_POLYGON)
-                {
-                    RestoreTemp();
-                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                }
-                if (m_alphamode == 0)
-                    CopyARGBToAlpha();
-                else if (m_alphamode == 1)
-                    CopyAlphaToARGB();
-                SaveIcon();
+                SaveDoc(TRUE);
                 break;
             case GADID_SAVE:
-                if (m_mode == GADID_FILLED_POLYGON)
+                SaveDoc(FALSE);
+                break;
+            case GADID_TABS:
                 {
-                    RestoreTemp();
-                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                    uint32 closed = ~0, current = 0;
+
+                    IIntuition->GetAttr(CLICKTAB_Closed, (Object *)m_tabsgad, &closed);
+                    if (closed != (uint32)~0)
+                    {
+                        SwitchDoc(closed);
+                        CloseDoc(TRUE);
+                    }
+                    else
+                    {
+                        IIntuition->GetAttr(CLICKTAB_Current, (Object *)m_tabsgad, &current);
+                        SwitchDoc(current);
+                    }
+                    UpdateTabs();
                 }
-                if (m_alphamode == 0)
-                    CopyARGBToAlpha();
-                else if (m_alphamode == 1)
-                    CopyAlphaToARGB();
-                m_proj->SaveIcon(m_proj->GetName());
                 break;
             case GADID_ZOOMIN:
                 if (m_scale < 16)
@@ -965,6 +1257,7 @@ int CGUI :: Handle()
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveUp(m_state);
+                MarkChanged();
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -976,6 +1269,7 @@ int CGUI :: Handle()
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveDown(m_state);
+                MarkChanged();
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -987,6 +1281,7 @@ int CGUI :: Handle()
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveLeft(m_state);
+                MarkChanged();
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -998,6 +1293,7 @@ int CGUI :: Handle()
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
                 m_proj->MoveRight(m_state);
+                MarkChanged();
                 CopyARGBToAlpha();
                 CopyBuffer(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -1054,46 +1350,19 @@ int CGUI :: Handle()
             if (menunum == MENU_PROJECT)
             {
                 if (itemnum == ITEM_NEW)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                        RestoreTemp();
                     NewIcon();
-                }
                 else if (itemnum == ITEM_OPEN)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                        RestoreTemp();
                     LoadIcon();
-                }
                 else if (itemnum == ITEM_SAVE)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                    {
-                        RestoreTemp();
-                        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    }
-                    if (m_alphamode == 0)
-                        CopyARGBToAlpha();
-                    else if (m_alphamode == 1)
-                        CopyAlphaToARGB();
-                    m_proj->SaveIcon(m_proj->GetName());
-                }
+                    SaveDoc(FALSE);
                 else if (itemnum == ITEM_SAVEAS)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                    {
-                        RestoreTemp();
-                        IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                    }
-                    if (m_alphamode == 0)
-                        CopyARGBToAlpha();
-                    else if (m_alphamode == 1)
-                        CopyAlphaToARGB();
-                    SaveIcon();
-                }
+                    SaveDoc(TRUE);
+                else if (itemnum == ITEM_CLOSE)
+                    CloseDoc(TRUE);
                 else if (itemnum == ITEM_QUIT)
                 {
-                    returncode = CLOSE_APP;
+                    if (ConfirmQuit())
+                        returncode = CLOSE_APP;
                 }
             }
             else if (menunum == MENU_ICONTYPE)
@@ -1107,6 +1376,7 @@ int CGUI :: Handle()
                     if (m_mode == GADID_FILLED_POLYGON)
                         RestoreTemp();
                     SetSketchboard();
+                    MarkChanged();
                     SetProps();
                     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                         IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -1119,6 +1389,7 @@ int CGUI :: Handle()
                     if (m_mode == GADID_FILLED_POLYGON)
                         RestoreTemp();
                     m_proj->CopyImage(m_state);
+                    MarkChanged();
                     CopyBuffer(m_state ^ 1);
                         IIntuition->DoGadgetMethod(m_previewgad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                     }
@@ -1131,6 +1402,11 @@ int CGUI :: Handle()
             }
             break;
         }
+    }
+    if (m_tabchanged)
+    {
+        UpdateTabs();
+        SetTitle();
     }
     return returncode;
 }
@@ -1438,7 +1714,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         struct Window *win;
         struct IBox box;
         uint32 sigmask;
-        struct BitMap *bms[4];
+        struct BitMap *bms[2];
 
         if (proj == NULL)
         {
@@ -1471,10 +1747,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             if ((m_port = IExec->CreateMsgPort()) != NULL)
             {
                 m_tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
-                m_undobm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
-                m_undobm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
                 m_alphatempbm = IGraphics->AllocBitMap(256, 256, 8, BMF_CLEAR, m_s->RastPort.BitMap);
-                if (m_tempbm != NULL && m_undobm[0] != NULL && m_undobm[1] != NULL && m_alphatempbm != NULL)
+                if (m_tempbm != NULL && m_alphatempbm != NULL && AddDoc(proj))
                 {
                     m_win = WindowObject,
                         WA_Left,        box.Left,
@@ -1501,7 +1775,18 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                             LAYOUT_AddChild, HGroupObject,
                                 LAYOUT_AddChild, CreateToolbox(),
                                 CHILD_WeightedWidth, 0,
-                                LAYOUT_AddChild, CreateView(),
+                                LAYOUT_AddChild, VGroupObject,
+                                    LAYOUT_SpaceInner, FALSE,
+                                    LAYOUT_AddChild, m_tabsgad = (struct Gadget *)ClickTabObject,
+                                        GA_ID, GADID_TABS,
+                                        GA_RelVerify, TRUE,
+                                        CLICKTAB_Labels, &m_tablabels,
+                                        CLICKTAB_Current, m_curdoc,
+                                        CLICKTAB_LabelTruncate, TRUE,
+                                    EndObject,
+                                    CHILD_WeightedHeight, 0,
+                                    LAYOUT_AddChild, CreateView(),
+                                EndGroup,
                             EndGroup,
                             LAYOUT_AddChild, CreateColors(),
                             CHILD_WeightedHeight, 0,
@@ -1517,19 +1802,28 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         IIntuition->SetGadgetAttrs(m_spacegad, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
                         IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
                         m_sigmask = sigmask | (1L << m_port->mp_SigBit);
-                        IExec->NewList(&m_undobuffer[0]);
-                        IExec->NewList(&m_undobuffer[1]);
-                        CopyBuffer(0);
-                        CopyBuffer(1);
-                        SetProps();
+                        ShowDoc();
                         return SUCCESS;
                     }
                     if (m_win != NULL)
                         IIntuition->DisposeObject(m_win);
                     m_win = NULL;
                 }
-                bms[0] = m_tempbm; bms[1] = m_undobm[0]; bms[2] = m_undobm[1]; bms[3] = m_alphatempbm;
-                FreeBitMaps(bms, 4);
+                if (m_curdoc >= 0)
+                {
+                    StoreDoc();
+                    while (m_numdocs > 0)
+                        FreeDocAt(m_numdocs - 1);
+                    m_curdoc = -1;
+                }
+                else
+                {
+                    proj->FreeIcon();
+                    delete proj;
+                }
+                m_proj = NULL;
+                bms[0] = m_tempbm; bms[1] = m_alphatempbm;
+                FreeBitMaps(bms, 2);
                 IExec->DeleteMsgPort(m_port);
                 m_port = NULL;
             }
@@ -1544,26 +1838,30 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
 void CGUI :: Shutdown()
 {
     struct MyMessage *mymsg;
+    struct Node *node;
     int i;
 
         if (m_win != NULL)
             IIntuition->DisposeObject(m_win);
+        m_win = NULL;
+        m_tabsgad = NULL;
+        while ((node = IExec->RemHead(&m_tablabels)) != NULL)
+            IClickTab->FreeClickTabNode(node);
+        if (m_curdoc >= 0)
+        {
+            StoreDoc();
+            while (m_numdocs > 0)
+                FreeDocAt(m_numdocs - 1);
+            m_curdoc = -1;
+            m_proj = NULL;
+        }
         for (i = 0; i < COLORS; i++)
             IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
         if (m_s != NULL)
                 IIntuition->CloseScreen(m_s);
-        if (m_proj != NULL)
-        {
-                m_proj->FreeIcon();
-                delete m_proj;
-        }
         while ((mymsg = (struct MyMessage *)IExec->GetMsg(m_port)) != NULL)
             IExec->FreeMem(mymsg, sizeof(struct MyMessage));
         IExec->DeleteMsgPort(m_port);
         IGraphics->FreeBitMap(m_tempbm);
         IGraphics->FreeBitMap(m_alphatempbm);
-        IGraphics->FreeBitMap(m_undobm[0]);
-        IGraphics->FreeBitMap(m_undobm[1]);
-        FlushBuffer(0);
-        FlushBuffer(1);
 }

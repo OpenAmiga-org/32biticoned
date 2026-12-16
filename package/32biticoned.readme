@@ -29,6 +29,9 @@ The source code, test versions and bug reports are at
 
 ## Features
 
+- One window: the main toolbar at the top, the paint tools on the left,
+  the zoomed image and a preview in the middle, the colours below.
+- Several icons open at the same time, one tab each.
 - Edits the normal and the selected image of an icon.
 - Paint tools: freehand, dotted freehand, line, rectangle, filled
   rectangle, ellipse, filled polygon and a pipette.
@@ -57,18 +60,23 @@ also works without AISS.
 
 ## Using it
 
-Start `iconed` from its icon. It opens its own screen with an edit
-window, a project window, a toolbox, a palette and a preview of both
-icon images. `GettingStarted.guide` describes the windows, the tools and
-the menus. Quit with the close gadget of the edit window or Project/Quit.
+Start `iconed` from its icon. It opens its own screen with one window:
+the main toolbar (new, open, save, save as, zoom, image, alpha channel,
+grid, move) at the top, the paint tools on the left, the zoomed image
+with a preview of both icon images in the middle and the colours at the
+bottom. Each open icon has a tab above the image; New and Open add a
+tab, the tab's close button or Project/Close Icon closes it. A tab
+marked with `*` has changes that are not saved; iconed asks before it
+closes or quits without saving them. `GettingStarted.guide` describes
+the tools and the menus (it still shows the windows of 1.x). Quit with
+the close gadget of the window or Project/Quit.
 
 To draw a filled polygon, click the start point, then click each corner;
 click the start point again to fill it (up to 20 points).
 
-iconed keeps the window positions and the palette in
+iconed keeps the window position and the palette in
 `ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
-defaults; settings saved by 1.5 (`IconEditor.config` in the program's
-drawer) are taken over once.
+defaults; the palette of settings saved by 1.x is taken over.
 
 ## License
 
@@ -76,6 +84,19 @@ MIT, see `LICENSE` (Robert Szacki, with his permission). The toolbar
 images in `Images/` were drawn for this release and are public domain.
 
 ## History
+
+### 2.0 (16.12.2026)
+
+- One window instead of five: the main toolbar at the top, the paint
+  tools on the left, the zoomed image with its scrollers and the
+  preview in the middle, the colours at the bottom.
+- Tabs: several icons can be open at the same time, each with its own
+  undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the
+  tab's close button closes one.
+- iconed asks before it closes an icon or quits with changes that are
+  not saved. Save on a new icon asks for a file name.
+- The settings keep one window position (default: the whole screen);
+  the palette of a 1.x settings file is taken over.
 
 ### 1.6 (15.12.2026)
 

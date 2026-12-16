@@ -4,6 +4,7 @@
 
 #include <intuition/intuition.h>
 #include <intuition/classes.h>
+#include <proto/exec.h>
 
 #include "config.h"
 #include "project.h"
@@ -21,6 +22,10 @@
 #define GADID_HORIZPROP 0xFFFC
 #define GADID_VERTPROP  0xFFFD
 #define GADID_PREVIEW   0xFFF0
+#define GADID_TABS      0xFFF1
+
+/* Icons that can be open at the same time, one tab each. */
+#define MAXDOCS 16
 
 enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_NUMGADS};
 
@@ -32,7 +37,8 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define ITEM_OPEN 2
 #define ITEM_SAVE 4
 #define ITEM_SAVEAS 5
-#define ITEM_QUIT 7
+#define ITEM_CLOSE 6
+#define ITEM_QUIT 8
 #define ITEM_SET_SKETCHBOARD 0
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
@@ -54,6 +60,18 @@ struct Operation
     int polycount;
     uint32 color;
     int alphamode;
+};
+
+/* An open icon that is not the current one. The current icon's state is
+   in CGUI's own members (m_proj, m_undobm, ...), so the paint code works
+   on it directly; switching tabs moves it out and in. */
+struct Document
+{
+    CProject *proj;
+    struct BitMap *undobm[2];
+    struct List undobuffer[2];
+    struct Operation *currentop[2];
+    BOOL changed;
 };
 
 class CGUI
@@ -90,6 +108,28 @@ private:
         int16  m_gradpens[4];
         struct List m_undobuffer[2];
         struct Operation *m_currentop[2];
+        BOOL    m_changed;
+        struct Document m_docs[MAXDOCS];
+        int     m_numdocs, m_curdoc;
+        struct List m_tablabels;
+        char    m_tabtext[MAXDOCS][64];
+        BOOL    m_tabchanged;
+        struct Gadget *m_tabsgad;
+        void    StoreDoc();
+        void    FetchDoc(int i);
+        BOOL    AddDoc(CProject *proj);
+        void    SwitchDoc(int i);
+        BOOL    CloseDoc(BOOL ask);
+        void    FreeDocAt(int i);
+        BOOL    SaveDoc(BOOL ask);
+        void    ShowDoc();
+        void    UpdateTabs();
+        void    SetTitle();
+        void    EndPolygon();
+        BOOL    ConfirmQuit();
+public:
+        void    MarkChanged();
+private:
         Object *ImageButton(int id, const char *image, const char *hint, BOOL push, BOOL selected);
         Object *CreateToolbar();
         Object *CreateToolbox();
@@ -100,7 +140,6 @@ private:
         void    NewIcon();
         void    LoadIcon();
         void    LoadImage();
-        void    SaveIcon();
         void    SetSketchboard();
         void    StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color);
         void    StoreCheckpoint();
@@ -139,6 +178,12 @@ public:
                 m_color = 0xFF00007F;
                 m_activepen = 0;
                 m_currentop[0] = m_currentop[1] = NULL;
+                m_changed = m_tabchanged = FALSE;
+                m_numdocs = 0;
+                m_curdoc = -1;
+                m_tabsgad = NULL;
+                m_undobm[0] = m_undobm[1] = NULL;
+                IExec->NewList(&m_tablabels);
         }
         int Setup(CConfig *cfg, CProject *proj);
         int Handle();

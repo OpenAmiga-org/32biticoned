@@ -10,7 +10,7 @@
 #include <graphics/gfx.h>
 #include <proto/graphics.h>
 
-static const char __attribute__((used)) verstag[] = "\0$VER: iconed 1.6 (15.12.2026)";
+static const char __attribute__((used)) verstag[] = "\0$VER: iconed 2.0 (16.12.2026)";
 
 uint32 colortable[256];
 struct RastPort arearp;

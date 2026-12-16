@@ -66,6 +66,7 @@ void CGUI :: Redo()
     struct RastPort rp, alpharp, *currp;
     int radius[2];
     int i, j;
+    MarkChanged();
 
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
@@ -205,6 +206,7 @@ void CGUI :: Undo()
 
     if (m_currentop[m_state] == NULL)
         return;
+    MarkChanged();
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
     rp.BitMap = m_proj->GetBitMap(m_state);
@@ -382,6 +384,7 @@ void CGUI :: FlushBuffer(int state)
 void CGUI :: StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color)
 {
     struct Operation *op;
+    MarkChanged();
 
     op = (struct Operation *)m_undobuffer[m_state].lh_Head;
     if (op->mode == mode && op->startx == sx && op->starty == sy && op->endx == ex && op->endy == ey && op->color == color)
@@ -408,6 +411,7 @@ void CGUI :: StorePolygon()
 {
     struct Operation *op;
     int i;
+    MarkChanged();
 
     if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) != NULL)
     {
