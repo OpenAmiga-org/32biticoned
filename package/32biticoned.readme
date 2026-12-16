@@ -68,7 +68,8 @@ the image. The radio buttons above the previews choose the image you
 edit (normal or selected); hold the mouse button on a preview to see
 the other image there. Each open icon has a tab above the image; New
 and Open add a tab, the tab's close button or Project/Close Icon closes
-it. A tab
+it. When the last one is closed, the view says "No icon loaded" until
+New or Open adds a tab again. A tab
 marked with `*` has changes that are not saved; iconed asks before it
 closes or quits without saving them. `GettingStarted.guide` describes
 the tools and the menus (it still shows the windows of 1.x). Quit with
@@ -95,7 +96,9 @@ images in `Images/` were drawn for this release and are public domain.
   preview in the middle, the colours at the bottom.
 - Tabs: several icons can be open at the same time, each with its own
   undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the
-  tab's close button closes one.
+  tab's close button closes one. Closing the last one leaves an empty
+  view ("No icon loaded"); the buttons and menu items that need an
+  icon are disabled until New or Open.
 - iconed asks before it closes an icon or quits with changes that are
   not saved. Save on a new icon asks for a file name.
 - The settings keep one window position (default: the whole screen);

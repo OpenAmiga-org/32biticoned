@@ -371,7 +371,23 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     if ((gui = (CGUI *)hook->h_Data) == NULL)
         return 0;
     if ((proj = gui->GetProject()) == NULL)
+    {
+        /* No icon open: "No icon loaded" in the middle. */
+        static const char text[] = "No icon loaded";
+        struct RastPort *rport = gpr->gpr_RPort;
+        int32 len;
+
+        IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
+        IGraphics->SetAPen(rport, 0);
+        IGraphics->RectFill(rport, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
+        IGraphics->SetAPen(rport, 1);
+        IGraphics->SetDrMd(rport, JAM1);
+        len = IGraphics->TextLength(rport, text, sizeof(text) - 1);
+        IGraphics->Move(rport, box->Left + (box->Width - len) / 2,
+            box->Top + (box->Height - rport->TxHeight) / 2 + rport->TxBaseline);
+        IGraphics->Text(rport, text, sizeof(text) - 1);
         return 0;
+    }
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
     if ((alphamode = gui->GetAlphaMode()) == 0)
         friendbm = proj->GetBitMap(gui->GetState());
@@ -488,9 +504,13 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
 
     if ((gui = (CGUI *)hook->h_Data) == NULL)
         return 0;
-    if ((proj = gui->GetProject()) == NULL)
-        return 0;
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
+    if ((proj = gui->GetProject()) == NULL)
+    {
+        IGraphics->SetAPen(gpr->gpr_RPort, 0);
+        IGraphics->RectFill(gpr->gpr_RPort, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
+        return 0;
+    }
     state = (((struct Gadget *)space)->GadgetID == GADID_PREVIEW1) ? 1 : 0;
     if (gui->GetPreviewFlip() == state)
         state ^= 1;
@@ -582,6 +602,8 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
                             if ((tag = IUtility->FindTagItem(SPACE_AreaBox, tags)) != NULL)
                             {
                                 box = (struct IBox *)tag->ti_Data;
+                                if (gui->GetProject() == NULL)
+                                    break;
                                 gui->Paint(mx, my, selected, box);
                                 if (!selected)
                                 {
@@ -659,6 +681,12 @@ void CGUI :: SetProps()
         return;
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (m_proj == NULL)
+    {
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_horizprop, win, NULL, SCROLLER_Top, 0, SCROLLER_Visible, 1, SCROLLER_Total, 1, TAG_DONE);
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Top, 0, SCROLLER_Visible, 1, SCROLLER_Total, 1, TAG_DONE);
+        return;
+    }
     IIntuition->SetGadgetAttrs((struct Gadget *)m_horizprop, win, NULL, SCROLLER_Visible, box->Width / m_scale, SCROLLER_Total, max(m_proj->GetWidth(), box->Width / m_scale), TAG_DONE);
     IIntuition->SetGadgetAttrs((struct Gadget *)m_vertprop, win, NULL, SCROLLER_Visible, box->Height / m_scale, SCROLLER_Total, max(m_proj->GetHeight(), box->Height / m_scale), TAG_DONE);
 }
@@ -833,42 +861,28 @@ static BOOL AskDiscard(struct Window *win, const char *name, const char *action)
 BOOL CGUI :: CloseDoc(BOOL ask)
 {
     struct Window *win;
-    CProject *proj;
     int i;
 
+    if (m_proj == NULL)
+        return FALSE;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (ask && m_changed && !AskDiscard(win, IDOS->FilePart(m_proj->GetName()), "Close anyway|Cancel"))
         return FALSE;
-    if (m_numdocs == 1)
-    {
-        proj = new CProject;
-        if (proj->LoadDefaultIcon(m_type) != SUCCESS)
-        {
-            delete proj;
-            return FALSE;
-        }
-        proj->SetName(defname);
-    }
-    else
-        proj = NULL;
     i = m_curdoc;
-    if (proj != NULL)
-    {
-        /* Open the new icon first: if that fails the old one stays. */
-        if (!AddDoc(proj))
-        {
-            proj->FreeIcon();
-            delete proj;
-            return FALSE;
-        }
-        FreeDocAt(i);
-        m_curdoc = m_numdocs - 1;
-        ShowDoc();
-        return TRUE;
-    }
     StoreDoc();
     FreeDocAt(i);
-    FetchDoc(i < m_numdocs ? i : m_numdocs - 1);
+    if (m_numdocs == 0)
+    {
+        /* The last icon: no icon is open now ("No icon loaded"). */
+        m_curdoc = -1;
+        m_proj = NULL;
+        m_undobm[0] = m_undobm[1] = NULL;
+        m_currentop[0] = m_currentop[1] = NULL;
+        m_changed = FALSE;
+        m_begin = FALSE;
+    }
+    else
+        FetchDoc(i < m_numdocs ? i : m_numdocs - 1);
     ShowDoc();
     return TRUE;
 }
@@ -880,6 +894,8 @@ BOOL CGUI :: SaveDoc(BOOL ask)
     struct Window *win;
     char *name, filename[256];
 
+    if (m_proj == NULL)
+        return FALSE;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     EndPolygon();
     if (m_alphamode == 0)
@@ -936,7 +952,10 @@ void CGUI :: SetTitle()
     if (m_win == NULL)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    snprintf(wintitle, sizeof(wintitle), "%s%s", m_proj->GetName(), m_changed ? " (changed)" : "");
+    if (m_proj == NULL)
+        snprintf(wintitle, sizeof(wintitle), "%s", scrname);
+    else
+        snprintf(wintitle, sizeof(wintitle), "%s%s", m_proj->GetName(), m_changed ? " (changed)" : "");
     IIntuition->SetWindowTitles(win, wintitle, scrname);
 }
 
@@ -976,12 +995,58 @@ void CGUI :: UpdateTabs()
         TAG_DONE);
 }
 
+/* The buttons and menu items that need an icon are disabled while no
+   icon is open. */
+void CGUI :: UpdateGadgets()
+{
+    static const int ids[] =
+    {
+        GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
+        GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
+        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR
+    };
+    static const uint32 menus[] =
+    {
+        FULLMENUNUM(MENU_PROJECT, ITEM_SAVE, NOSUB),
+        FULLMENUNUM(MENU_PROJECT, ITEM_SAVEAS, NOSUB),
+        FULLMENUNUM(MENU_PROJECT, ITEM_CLOSE, NOSUB),
+        FULLMENUNUM(MENU_SKETCHBOARD, NOITEM, NOSUB),
+        FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
+    };
+    struct Window *win;
+    BOOL off = (m_proj == NULL);
+    unsigned int i;
+
+    if (off == m_gadsoff)
+        return;
+    m_gadsoff = off;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    for (i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)
+        IIntuition->RefreshSetGadgetAttrs(m_gad[ids[i]], win, NULL, GA_Disabled, off, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, off, TAG_DONE);
+    for (i = 0; i < sizeof(menus) / sizeof(menus[0]); i++)
+    {
+        if (off)
+            IIntuition->OffMenu(win, menus[i]);
+        else
+            IIntuition->OnMenu(win, menus[i]);
+    }
+}
+
+/* Gadgets that do nothing without an icon. */
+static BOOL NeedsIcon(uint32 id)
+{
+    return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
+        id == GADID_CLEAR || id == GADID_STATERADIO;
+}
+
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
 void CGUI :: ShowDoc()
 {
     UpdateTabs();
     if (m_win == NULL)
         return;
+    UpdateGadgets();
     SetTitle();
     SetProps();
     Redraw();
@@ -992,6 +1057,8 @@ void CGUI :: LoadImage()
     struct Window *win;
     char *name;
 
+    if (m_proj == NULL)
+        return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestPicFile(win, FALSE, picdrawer)) == NULL)
         return;
@@ -1023,7 +1090,7 @@ void CGUI :: LoadIcon()
     {
         newproj->SetName(name);
         old = m_curdoc;
-        untouched = !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]);
+        untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]);
         if (AddDoc(newproj))
         {
             if (untouched)
@@ -1143,6 +1210,8 @@ void CGUI :: HandleKey(struct InputEvent *ie)
 {
     struct Window *win;
 
+    if (m_proj == NULL)
+        return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (!(ie->ie_Code & IECODE_UP_PREFIX))
     {
@@ -1202,7 +1271,7 @@ int CGUI :: Handle()
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
     if (redrawpreview)
     {
-        if (m_alphamode)
+        if (m_alphamode && m_proj != NULL)
             CopyAlphaToARGB();
         RedrawPreview();
     }
@@ -1221,6 +1290,8 @@ int CGUI :: Handle()
         case WMHI_GADGETUP:
             if (SetPreviewFlip(-1))
                 RedrawPreview();
+            if (m_proj == NULL && NeedsIcon(result & WMHI_GADGETMASK))
+                break;
             switch (result & WMHI_GADGETMASK)
             {
             case GADID_PALETTE:
@@ -1392,6 +1463,9 @@ int CGUI :: Handle()
             menu = result & WMHI_MENUMASK;
             menunum = MENUNUM(menu);
             itemnum = ITEMNUM(menu);
+            if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_PROJECT &&
+                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN || itemnum == ITEM_QUIT)))
+                break;
             if (menunum == MENU_PROJECT)
             {
                 if (itemnum == ITEM_NEW)

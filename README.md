@@ -98,7 +98,7 @@ The OpenAmiga.org project page described the goal like this:
 <!-- changelog start: made by tools/update_readme.py from package/32biticoned.readme -->
 - **2.0** (2026-12-16):
   - One window instead of five: the main toolbar at the top, the paint tools on the left, the zoomed image with its scrollers and the preview in the middle, the colours at the bottom.
-  - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the tab's close button closes one.
+  - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the tab's close button closes one. Closing the last one leaves an empty view ("No icon loaded"); the buttons and menu items that need an icon are disabled until New or Open.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.
   - The previews have a square each, the image centred in it; radio buttons above them choose the image to edit, and holding the mouse button on a preview shows the other image.

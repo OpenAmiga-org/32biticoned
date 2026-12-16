@@ -140,6 +140,8 @@ private:
         void    FreeDocAt(int i);
         BOOL    SaveDoc(BOOL ask);
         void    ShowDoc();
+        void    UpdateGadgets();
+        BOOL    m_gadsoff;
         void    UpdateTabs();
         void    SetTitle();
         void    EndPolygon();
@@ -202,6 +204,7 @@ public:
                 m_tabsgad = NULL;
                 m_closeimage = NULL;
                 m_numimages = 0;
+                m_gadsoff = FALSE;
                 m_previewgad[0] = m_previewgad[1] = NULL;
                 m_stateradio = NULL;
                 m_previewflip = -1;
