@@ -20,7 +20,7 @@ it, save it, with no project at all.
 | Term | Meaning |
 |---|---|
 | Project | A root drawer with a project file in it. |
-| Project file | `<name>.iconed` in the root drawer: the project's settings and session. |
+| Project file | `<name>.icedp` in the root drawer: the project's settings and session. |
 | `.iced` file | One icon with everything iconed keeps: layers, both images, hidden layers, tool types, default tool, type, position. It replaces today's `.iconproject` (the name: an icon "frozen" with all its layers). |
 | Source | What iconed edits for a name: the `.iced` file if there is one, otherwise the `.info` file. |
 | Build folder | `build/` in the project root, where Build writes the icons. |
@@ -80,8 +80,10 @@ project is not touched. This covers:
 
 Workbench passes the object (`foo`, a drawer, or a disk), not
 `foo.info`; iconed then opens that object's icon (`foo.info`,
-`Disk.info` for a disk). For a picture this is open, see Not decided
-yet.
+`Disk.info` for a disk). For a picture (`logo.png`, whose icon is
+`logo.png.info`) it opens both: the picture in an image tab and its icon
+in an icon tab, with the icon tab in front. Until image tabs exist
+(step 5) only the icon opens.
 
 This is all new: iconed reads no arguments today.
 
@@ -120,7 +122,7 @@ Images menus stay.
 
 ## Files in a project
 
-- **Project file**, `<name>.iconed` in the root:
+- **Project file**, `<name>.icedp` in the root:
   - the open tabs, the current tab and the window layout (the session);
   - the per-file settings, keyed by the path relative to the root: the
     transparent colours chosen for a palette picture, the last size
@@ -269,7 +271,3 @@ Each step is useful on its own.
 - Whether image tabs will ever be editable (they are read-only for
   now).
 - The images for the new buttons (from the icon creation session).
-- What iconed opens when it is the default tool of a picture's icon
-  (`logo.png.info`): the picture in an image tab, or the icon.
-- The project file's extension: `.iconed` is only a working name, and
-  it is close to `.iced`.
