@@ -167,6 +167,7 @@ public:
         void    CancelStroke();
         void    PreviewLost();
         void    BrushPreview(BOOL show, int32 wx, int32 wy);
+        BOOL    PreviewTool();
         void    UpdatePenPanel();
         void    UpdateClipGadgets();
         void    Copy();

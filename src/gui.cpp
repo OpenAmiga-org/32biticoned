@@ -1406,8 +1406,8 @@ int CGUI :: Handle()
             HandleKey(ie);
             break;
         case WMHI_MOUSEMOVE:
-            /* The brush follows the pointer over the view. */
-            if (m_mode == GADID_BRUSH || m_bpvalid)
+            /* The brush or the pen follows the pointer over the view. */
+            if (PreviewTool() || m_bpvalid)
                 BrushPreview(TRUE, win->MouseX, win->MouseY);
             break;
         case WMHI_GADGETUP:

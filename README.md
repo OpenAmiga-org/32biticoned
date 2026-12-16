@@ -100,7 +100,7 @@ The OpenAmiga.org project page described the goal like this:
   - One window instead of five: the main toolbar at the top, the paint tools on the left, the zoomed image with its scrollers and the preview in the middle, the colours at the bottom.
   - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the tab's close button closes one. Closing the last one leaves an empty view ("No icon loaded"); the buttons and menu items that need an icon are disabled until New or Open.
   - Effects window: brightness, glow and size of the image, shown live, with undo/redo; its Default buttons give the look of the AmigaOS 4 selected images. Ctrl + mouse wheel zooms the image.
-  - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools.
+  - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.

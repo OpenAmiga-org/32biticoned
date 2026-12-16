@@ -432,6 +432,9 @@ void CGUI :: StrokeEnd()
     BOOL same = TRUE;
 
     m_stroking = FALSE;
+    /* The pen preview uses the mask too: nothing of the stroke may stay. */
+    if (m_smask != NULL)
+        memset(m_smask, 0, SIZE * SIZE);
     if (w > 0 && h > 0)
     {
         for (j = m_dy0; j <= m_dy1 && same; j++)
@@ -784,15 +787,38 @@ void CGUI :: PreviewLost()
     m_bpvalid = FALSE;
 }
 
-/* Shows the brush at the pointer (window coordinates wx, wy) the way it
-   would be painted, or takes it away (show FALSE). The pixels under it
-   are kept and put back, like a sprite. */
+/* The tools that show what they paint under the pointer. */
+BOOL CGUI :: PreviewTool()
+{
+    switch (m_mode)
+    {
+    case GADID_BRUSH:
+        return g_clip != NULL;
+    case GADID_FREEHAND:
+    case GADID_POINTS:
+    case GADID_LINE:
+    case GADID_RECTANGLE:
+    case GADID_ELLIPSE:
+    case GADID_ERASER:
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* Shows the brush, or the pen of the pen tools, at the pointer (window
+   coordinates wx, wy) the way it would be painted, or takes it away
+   (show FALSE). The pixels under it are kept and put back, like a
+   sprite. The pen is shown in the pen colour; the eraser's pen
+   inverts what is under it. */
 void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
 {
     struct Window *win;
     struct IBox *box;
     struct RenderInfo ri = {NULL, 0, 0, RGBFB_A8R8G8B8};
-    int32 s = m_scale, ix, iy, bx, by, vx0, vy0, vx1, vy1, w, h, i, j;
+    int32 s = m_scale, ix, iy, bx, by, bw, bh, vx0, vy0, vx1, vy1, w, h, i, j;
+    int32 iw, ih;
+    BOOL brush = m_mode == GADID_BRUSH;
+    struct Box pen = {0, 0, -1, -1};
     uint32 *buf;
 
     if (m_win == NULL)
@@ -805,57 +831,104 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
         IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, m_bpw, m_bph);
         m_bpvalid = FALSE;
     }
-    if (!show || m_mode != GADID_BRUSH || g_clip == NULL || m_proj == NULL || m_stroking)
+    if (!show || !PreviewTool() || m_proj == NULL || m_stroking)
         return;
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
     if (wx < box->Left || wy < box->Top || wx >= box->Left + box->Width || wy >= box->Top + box->Height)
         return;
     GetOffsets(&m_xoffset, &m_yoffset);
+    iw = m_proj->GetWidth();
+    ih = m_proj->GetHeight();
     ix = floordiv(wx - box->Left, s) + m_xoffset;
     iy = floordiv(wy - box->Top, s) + m_yoffset;
-    bx = ix - g_clipw / 2;      /* brush's top left in image pixels */
-    by = iy - g_cliph / 2;
+    if (brush)
+    {
+        bx = ix - g_clipw / 2;      /* brush's top left in image pixels */
+        by = iy - g_cliph / 2;
+        bw = g_clipw;
+        bh = g_cliph;
+    }
+    else
+    {
+        /* The pen's coverage, as one dot of a stroke would have it. */
+        if (m_smask == NULL && (m_smask = (unsigned char *)malloc(SIZE * SIZE)) != NULL)
+            memset(m_smask, 0, SIZE * SIZE);
+        if (m_smask == NULL)
+            return;
+        Segment(m_smask, iw, ih, ix, iy, ix, iy, m_pensize, m_antialias, &pen);
+        if (pen.x0 > pen.x1)
+            return;
+        bx = pen.x0;
+        by = pen.y0;
+        bw = pen.x1 - pen.x0 + 1;
+        bh = pen.y1 - pen.y0 + 1;
+    }
     /* Only where it would be painted: inside the icon and the view. */
     vx0 = max((max(bx, 0) - m_xoffset) * s, 0);
     vy0 = max((max(by, 0) - m_yoffset) * s, 0);
-    vx1 = min((min(bx + g_clipw, (int32)m_proj->GetWidth()) - m_xoffset) * s, (box->Width / s) * s) - 1;
-    vy1 = min((min(by + g_cliph, (int32)m_proj->GetHeight()) - m_yoffset) * s, (box->Height / s) * s) - 1;
+    vx1 = min((min(bx + bw, iw) - m_xoffset) * s, (box->Width / s) * s) - 1;
+    vy1 = min((min(by + bh, ih) - m_yoffset) * s, (box->Height / s) * s) - 1;
     w = vx1 - vx0 + 1;
     h = vy1 - vy0 + 1;
-    if (w <= 0 || h <= 0)
-        return;
-    free(m_bpsave);
-    if ((m_bpsave = (uint32 *)malloc(w * h * 4)) == NULL || (buf = (uint32 *)malloc(w * h * 4)) == NULL)
+    buf = NULL;
+    if (w > 0 && h > 0)
     {
         free(m_bpsave);
-        m_bpsave = NULL;
-        return;
-    }
-    m_bpx = box->Left + vx0;
-    m_bpy = box->Top + vy0;
-    m_bpw = w;
-    m_bph = h;
-    ri.Memory = m_bpsave;
-    ri.BytesPerRow = w * 4;
-    IP96->p96ReadPixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
-    for (j = 0; j < h; j++)
-        for (i = 0; i < w; i++)
+        if ((m_bpsave = (uint32 *)malloc(w * h * 4)) == NULL || (buf = (uint32 *)malloc(w * h * 4)) == NULL)
         {
-            int32 cx = (vx0 + i) / s + m_xoffset - bx, cy = (vy0 + j) / s + m_yoffset - by;
-            uint32 d = m_bpsave[j * w + i], c = g_clip[cy * g_clipw + cx], a = c >> 24, out = 0;
-            int k;
-            if (m_alphamode)
-            {
-                /* The alpha view is grey: the brush's alpha adds to it
-                   the way it will be painted, as white over it. */
-                c = 0xFFFFFFFF;
-            }
-            for (k = 0; k < 24; k += 8)
-                out |= ((((c >> k) & 0xFF) * a + ((d >> k) & 0xFF) * (255 - a)) / 255) << k;
-            buf[j * w + i] = 0xFF000000 | out;
+            free(m_bpsave);
+            m_bpsave = NULL;
         }
-    ri.Memory = buf;
-    IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
-    free(buf);
-    m_bpvalid = TRUE;
+    }
+    if (buf != NULL)
+    {
+        m_bpx = box->Left + vx0;
+        m_bpy = box->Top + vy0;
+        m_bpw = w;
+        m_bph = h;
+        ri.Memory = m_bpsave;
+        ri.BytesPerRow = w * 4;
+        IP96->p96ReadPixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
+        for (j = 0; j < h; j++)
+            for (i = 0; i < w; i++)
+            {
+                int32 px = (vx0 + i) / s + m_xoffset, py = (vy0 + j) / s + m_yoffset;
+                uint32 d = m_bpsave[j * w + i], c, a, out = 0;
+                int k;
+
+                if (brush)
+                {
+                    c = g_clip[(py - by) * g_clipw + (px - bx)];
+                    a = c >> 24;
+                    if (m_alphamode)
+                        c = 0xFFFFFFFF;     /* the alpha view is grey */
+                }
+                else
+                {
+                    a = m_smask[py * SIZE + px];
+                    if (m_mode == GADID_ERASER)
+                        c = ~d;
+                    else if (m_alphamode)
+                    {
+                        uint32 g = m_color >> 24;
+                        c = (g << 16) | (g << 8) | g;
+                    }
+                    else
+                    {
+                        c = m_color;
+                        a = a * (m_color >> 24) / 255;  /* as faint as it paints */
+                    }
+                }
+                for (k = 0; k < 24; k += 8)
+                    out |= ((((c >> k) & 0xFF) * a + ((d >> k) & 0xFF) * (255 - a)) / 255) << k;
+                buf[j * w + i] = 0xFF000000 | out;
+            }
+        ri.Memory = buf;
+        IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
+        free(buf);
+        m_bpvalid = TRUE;
+    }
+    if (!brush)
+        for (j = pen.y0; j <= pen.y1; j++)
+            memset(m_smask + j * SIZE + pen.x0, 0, pen.x1 - pen.x0 + 1);
 }
