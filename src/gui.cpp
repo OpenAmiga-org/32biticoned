@@ -857,7 +857,7 @@ static BOOL AskDiscard(struct Window *win, const char *name, const char *action)
     return IIntuition->EasyRequest(win, &es, 0, name) != 0;
 }
 
-/* Closes the current icon. The last one is replaced by a new icon. */
+/* Closes the current icon. After the last one no icon is open. */
 BOOL CGUI :: CloseDoc(BOOL ask)
 {
     struct Window *win;
@@ -991,7 +991,7 @@ void CGUI :: UpdateTabs()
     if (m_tabsgad != NULL && win != NULL)
         IIntuition->RefreshSetGadgetAttrs(m_tabsgad, win, NULL,
             CLICKTAB_Labels, &m_tablabels,
-            CLICKTAB_Current, m_curdoc,
+            m_curdoc >= 0 ? CLICKTAB_Current : TAG_IGNORE, m_curdoc,
         TAG_DONE);
 }
 

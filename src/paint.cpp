@@ -441,6 +441,8 @@ void CGUI :: StoreTemp()
 {
     struct BitMap *curbm;
 
+    if (m_proj == NULL)
+        return;
     if (m_alphamode == 0)
         curbm = m_proj->GetBitMap(m_state);
     else
@@ -452,6 +454,8 @@ void CGUI :: RestoreTemp()
 {
     struct BitMap *curbm;
 
+    if (m_proj == NULL)
+        return;
     if (m_mode == GADID_FILLED_POLYGON)
     {
         if (!m_begin)
