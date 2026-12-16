@@ -23,16 +23,6 @@ void FreeOperation(struct Node *node)
     IExec->FreeMem(node, sizeof(struct Operation));
 }
 
-/* Puts a whole ARGB image (256 x 256) into the current image's bitmaps. */
-static void WriteImage(CProject *proj, int state, const uint32 *argb)
-{
-    struct RenderInfo ri = {(APTR)argb, 256 * 4, 0, RGBFB_A8R8G8B8};
-    struct RastPort rp;
-
-    IGraphics->InitRastPort(&rp);
-    rp.BitMap = proj->GetBitMap(state);
-    IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
-}
 
 void CGUI :: CopyARGBToAlpha()
 {
@@ -86,6 +76,7 @@ void CGUI :: Redo()
     int radius[2];
     int i, j;
 
+    CancelStroke();
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
     rp.BitMap = m_proj->GetBitMap(m_state);
@@ -210,8 +201,7 @@ void CGUI :: Redo()
             IP96->p96RectFill(&alpharp, 0, 0, 255, 255, 0);
             break;
         case OP_IMAGE:
-            WriteImage(m_proj, m_state, op->pixels);
-            CopyARGBToAlpha();
+            WriteRegion(op->pixels, op->endx, op->startx, op->starty, op->endx, op->endy);
             break;
         }
     }
@@ -227,6 +217,7 @@ void CGUI :: Undo()
     int radius[2];
     int i, j;
 
+    CancelStroke();
     if (m_currentop[m_state] == NULL)
         return;
     MarkChanged();
@@ -352,8 +343,7 @@ void CGUI :: Undo()
             IP96->p96RectFill(&alpharp, 0, 0, 255, 255, 0);
             break;
         case OP_IMAGE:
-            WriteImage(m_proj, m_state, op->pixels);
-            CopyARGBToAlpha();
+            WriteRegion(op->pixels, op->endx, op->startx, op->starty, op->endx, op->endy);
             break;
         }
     }
@@ -532,6 +522,11 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     uint32 color;
     BOOL began;
 
+    if (NewTool())
+    {
+        PaintNew(mx, my, selected, box);
+        return;
+    }
     GetOffsets(&m_xoffset, &m_yoffset);
     IGraphics->InitRastPort(&rp);
     rp.BitMap = m_proj->GetBitMap(m_state);
@@ -781,6 +776,8 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
         }
         if (m_mode != GADID_PIPETTE)
             StoreCheckpoint();
+        if (m_hassel)
+            PostRedraw();
     }
 }
 
@@ -788,6 +785,7 @@ void CGUI :: ClearIcon(int state)
 {
     struct RastPort rp;
 
+    CancelStroke();
     IGraphics->InitRastPort(&rp);
     rp.BitMap = m_proj->GetBitMap(state);
     IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
@@ -798,28 +796,3 @@ void CGUI :: ClearIcon(int state)
 }
 
 
-/* Replaces the current image (effects), as one undo step. */
-void CGUI :: ApplyImage(const uint32 *argb)
-{
-    struct Operation *op;
-
-    if (m_proj == NULL)
-        return;
-    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) == NULL)
-        return;
-    if ((op->pixels = (uint32 *)malloc(256 * 256 * 4)) == NULL)
-    {
-        IExec->FreeMem(op, sizeof(struct Operation));
-        return;
-    }
-    memcpy(op->pixels, argb, 256 * 256 * 4);
-    op->mode = OP_IMAGE;
-    MarkChanged();
-    FlushTop();
-    IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
-    m_currentop[m_state] = op;
-    WriteImage(m_proj, m_state, argb);
-    CopyARGBToAlpha();
-    StoreCheckpoint();
-    ShowDoc();
-}

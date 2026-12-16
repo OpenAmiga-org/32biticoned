@@ -1,0 +1,716 @@
+/* The tools that draw pixel by pixel: pen sizes, anti-alias, the eraser,
+   the brush, and the selection with copy and paste. Each stroke is one
+   undo step that keeps the changed rectangle (OP_IMAGE). */
+
+#define ALL_REACTION_CLASSES
+#define ALL_REACTION_MACROS
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <reaction/reaction.h>
+#include <reaction/reaction_macros.h>
+#include <libraries/Picasso96.h>
+#include <proto/exec.h>
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+#include <proto/Picasso96API.h>
+#include "gui.h"
+#include "project.h"
+
+#define SIZE 256
+
+#ifndef min
+#define min(a, b) ((a) < (b) ? (a) : (b))
+#define max(a, b) ((a) > (b) ? (a) : (b))
+#endif
+
+/* The copy buffer, shared by all icons. */
+static uint32 *g_clip;
+static int32 g_clipw, g_cliph, g_clipx, g_clipy;
+
+void FreeClipboard()
+{
+    free(g_clip);
+    g_clip = NULL;
+}
+
+static inline int32 clampi(int32 v, int32 lo, int32 hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static inline int32 floordiv(int32 a, int32 b)
+{
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+/* ---- reading and writing the current image ------------------------- */
+
+/* The current image as ARGB (256 per row), with the alpha channel that
+   is being edited. */
+BOOL CGUI :: ReadCurrent(uint32 *buf)
+{
+    struct RenderInfo ri = {buf, SIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 *alpha;
+    int i;
+
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = m_proj->GetBitMap(m_state);
+    IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, SIZE, SIZE);
+    if (m_alphamode)
+    {
+        if ((alpha = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+            return FALSE;
+        ri.Memory = alpha;
+        rp.BitMap = m_proj->GetAlphaBitMap(m_state);
+        IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, SIZE, SIZE);
+        for (i = 0; i < SIZE * SIZE; i++)
+            buf[i] = (alpha[i] << 24) | (buf[i] & 0x00FFFFFF);
+        free(alpha);
+    }
+    return TRUE;
+}
+
+/* Writes w x h ARGB pixels (buf: first pixel, stride pixels per row) to
+   the current image at x, y: the colours and the alpha channel. */
+void CGUI :: WriteRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h)
+{
+    struct RenderInfo ri = {(APTR)buf, (UWORD)(stride * 4), 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 *grey;
+    int32 i, j;
+
+    if (w <= 0 || h <= 0)
+        return;
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = m_proj->GetBitMap(m_state);
+    IP96->p96WritePixelArray(&ri, 0, 0, &rp, x, y, w, h);
+    if ((grey = (uint32 *)malloc(w * h * 4)) != NULL)
+    {
+        for (j = 0; j < h; j++)
+            for (i = 0; i < w; i++)
+                grey[j * w + i] = (buf[j * stride + i] >> 24) * 0x00010101;
+        ri.Memory = grey;
+        ri.BytesPerRow = w * 4;
+        rp.BitMap = m_proj->GetAlphaBitMap(m_state);
+        IP96->p96WritePixelArray(&ri, 0, 0, &rp, x, y, w, h);
+        free(grey);
+    }
+}
+
+/* Remembers the region as one undo step (it is in the image already). */
+BOOL CGUI :: StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h)
+{
+    struct Operation *op;
+    int32 j;
+
+    if (w <= 0 || h <= 0)
+        return FALSE;
+    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) == NULL)
+        return FALSE;
+    if ((op->pixels = (uint32 *)malloc(w * h * 4)) == NULL)
+    {
+        IExec->FreeMem(op, sizeof(struct Operation));
+        return FALSE;
+    }
+    MarkChanged();
+    for (j = 0; j < h; j++)
+        memcpy(op->pixels + j * w, buf + j * stride, w * 4);
+    op->mode = OP_IMAGE;
+    op->startx = x;
+    op->starty = y;
+    op->endx = w;
+    op->endy = h;
+    FlushTop();
+    IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
+    m_currentop[m_state] = op;
+    StoreCheckpoint();
+    return TRUE;
+}
+
+/* Replaces the current image (effects), as one undo step. */
+void CGUI :: ApplyImage(const uint32 *argb)
+{
+    if (m_proj == NULL)
+        return;
+    CancelStroke();
+    if (StoreRegion(argb, SIZE, 0, 0, SIZE, SIZE))
+        WriteRegion(argb, SIZE, 0, 0, SIZE, SIZE);
+    ShowDoc();
+}
+
+void CGUI :: PostRedraw()
+{
+    struct MyMessage *mymsg;
+
+    if ((mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
+    {
+        mymsg->type = MYMSG_REDRAW;
+        IExec->PutMsg(m_port, (struct Message *)mymsg);
+    }
+}
+
+/* ---- shapes as coverage --------------------------------------------- */
+
+struct Box
+{
+    int32 x0, y0, x1, y1;   /* inclusive; empty when x0 > x1 */
+};
+
+static void BoxAdd(struct Box *b, int32 x0, int32 y0, int32 x1, int32 y1)
+{
+    if (x0 > x1 || y0 > y1)
+        return;
+    if (b->x0 > b->x1)
+    {
+        b->x0 = x0; b->y0 = y0; b->x1 = x1; b->y1 = y1;
+        return;
+    }
+    if (x0 < b->x0) b->x0 = x0;
+    if (y0 < b->y0) b->y0 = y0;
+    if (x1 > b->x1) b->x1 = x1;
+    if (y1 > b->y1) b->y1 = y1;
+}
+
+/* A line from a to b, `size` pixels wide with round ends, into the
+   coverage mask (the larger value wins). Pixel centres are at whole
+   numbers; even sizes are centred between pixels. */
+static void Segment(unsigned char *mask, int32 w, int32 h, double ax, double ay, double bx, double by,
+    int size, BOOL aa, struct Box *box)
+{
+    double r = size / 2.0, o = (size & 1) ? 0.0 : 0.5;
+    double dx, dy, len2;
+    int32 x0, y0, x1, y1, x, y;
+
+    ax += o; ay += o; bx += o; by += o;
+    dx = bx - ax;
+    dy = by - ay;
+    len2 = dx * dx + dy * dy;
+    x0 = clampi((int32)floor((ax < bx ? ax : bx) - r - 1), 0, w - 1);
+    x1 = clampi((int32)ceil((ax > bx ? ax : bx) + r + 1), 0, w - 1);
+    y0 = clampi((int32)floor((ay < by ? ay : by) - r - 1), 0, h - 1);
+    y1 = clampi((int32)ceil((ay > by ? ay : by) + r + 1), 0, h - 1);
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++)
+        {
+            double t = len2 > 0.0 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0.0;
+            double px, py, d, c;
+            int v;
+
+            t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+            px = ax + t * dx - x;
+            py = ay + t * dy - y;
+            d = sqrt(px * px + py * py);
+            if (aa)
+                c = r + 0.5 - d;
+            else
+                c = d <= r + 1e-6 ? 1.0 : 0.0;
+            if (c <= 0.0)
+                continue;
+            v = c >= 1.0 ? 255 : (int)(c * 255.0 + 0.5);
+            if (v > mask[y * SIZE + x])
+                mask[y * SIZE + x] = v;
+        }
+    BoxAdd(box, x0, y0, x1, y1);
+}
+
+static void Rectangle(unsigned char *mask, int32 w, int32 h, int32 x0, int32 y0, int32 x1, int32 y1,
+    int size, BOOL aa, struct Box *box)
+{
+    Segment(mask, w, h, x0, y0, x1, y0, size, aa, box);
+    Segment(mask, w, h, x1, y0, x1, y1, size, aa, box);
+    Segment(mask, w, h, x1, y1, x0, y1, size, aa, box);
+    Segment(mask, w, h, x0, y1, x0, y0, size, aa, box);
+}
+
+/* An ellipse around cx, cy with radii rx, ry, as a polygon. */
+static void Ellipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 cy, int32 rx, int32 ry,
+    int size, BOOL aa, struct Box *box)
+{
+    int n, i;
+    double px, py;
+
+    if (rx == 0 || ry == 0)
+    {
+        Segment(mask, w, h, cx - rx, cy - ry, cx + rx, cy + ry, size, aa, box);
+        return;
+    }
+    n = (int)(2.0 * M_PI * (rx > ry ? rx : ry) / 1.5);
+    if (n < 12)
+        n = 12;
+    px = cx + rx;
+    py = cy;
+    for (i = 1; i <= n; i++)
+    {
+        double t = 2.0 * M_PI * i / n;
+        double qx = cx + rx * cos(t), qy = cy + ry * sin(t);
+        Segment(mask, w, h, px, py, qx, qy, size, aa, box);
+        px = qx;
+        py = qy;
+    }
+}
+
+/* ---- strokes ----------------------------------------------------------- */
+
+/* The tools that use this code: all of them for the eraser and the
+   brush; the others only with a pen larger than 1 or anti-alias. */
+BOOL CGUI :: NewTool()
+{
+    switch (m_mode)
+    {
+    case GADID_SELECT:
+    case GADID_ERASER:
+    case GADID_BRUSH:
+        return TRUE;
+    case GADID_FREEHAND:
+    case GADID_POINTS:
+    case GADID_LINE:
+    case GADID_RECTANGLE:
+    case GADID_ELLIPSE:
+        return m_pensize > 1 || m_antialias;
+    }
+    return FALSE;
+}
+
+void CGUI :: StrokeBegin()
+{
+    struct Box none = {0, 0, -1, -1};
+
+    if (m_sbase == NULL)
+        m_sbase = (uint32 *)malloc(SIZE * SIZE * 4);
+    if (m_sbuf == NULL)
+        m_sbuf = (uint32 *)malloc(SIZE * SIZE * 4);
+    if (m_slayer == NULL)
+        m_slayer = (uint32 *)malloc(SIZE * SIZE * 4);
+    if (m_smask == NULL)
+        m_smask = (unsigned char *)malloc(SIZE * SIZE);
+    if (m_sbase == NULL || m_sbuf == NULL || m_slayer == NULL || m_smask == NULL)
+        return;
+    if (!ReadCurrent(m_sbase))
+        return;
+    memcpy(m_sbuf, m_sbase, SIZE * SIZE * 4);
+    memset(m_smask, 0, SIZE * SIZE);
+    memset(m_slayer, 0, SIZE * SIZE * 4);
+    m_dx0 = none.x0; m_dy0 = none.y0; m_dx1 = none.x1; m_dy1 = none.y1;
+    m_px0 = none.x0; m_py0 = none.y0; m_px1 = none.x1; m_py1 = none.y1;
+    m_stroking = TRUE;
+}
+
+/* Recomputes the region from the original image and the mask (or the
+   brush layer), puts it into the image and shows it. */
+void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
+{
+    int32 x, y, iw = m_proj->GetWidth(), ih = m_proj->GetHeight();
+    uint32 col = m_color;
+    double ca = (col >> 24) / 255.0;
+    struct Box d = {m_dx0, m_dy0, m_dx1, m_dy1};
+
+    x0 = clampi(x0, 0, iw - 1); x1 = clampi(x1, 0, iw - 1);
+    y0 = clampi(y0, 0, ih - 1); y1 = clampi(y1, 0, ih - 1);
+    if (x0 > x1 || y0 > y1)
+        return;
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++)
+        {
+            uint32 b = m_sbase[y * SIZE + x], out;
+            double ba = (b >> 24) / 255.0;
+
+            if (m_mode == GADID_BRUSH)
+            {
+                uint32 l = m_slayer[y * SIZE + x];
+                double la = (l >> 24) / 255.0, oa = la + ba * (1.0 - la);
+                if (la == 0.0)
+                    out = b;
+                else if (m_alphamode)
+                    out = ((uint32)(oa * 255.0 + 0.5) << 24) | (b & 0x00FFFFFF);
+                else
+                {
+                    uint32 rgb = 0;
+                    int s;
+                    for (s = 0; s < 24; s += 8)
+                    {
+                        double v = (((l >> s) & 0xFF) * la + ((b >> s) & 0xFF) * ba * (1.0 - la)) / oa;
+                        rgb |= (uint32)(v + 0.5) << s;
+                    }
+                    out = ((uint32)(oa * 255.0 + 0.5) << 24) | rgb;
+                }
+            }
+            else
+            {
+                double m = m_smask[y * SIZE + x] / 255.0, oa;
+                if (m == 0.0)
+                    out = b;
+                else if (m_mode == GADID_ERASER)
+                    out = ((uint32)(ba * (1.0 - m) * 255.0 + 0.5) << 24) | (b & 0x00FFFFFF);
+                else if (m_alphamode)
+                {
+                    oa = ba + (m_alpha / 255.0 - ba) * m;
+                    out = ((uint32)(oa * 255.0 + 0.5) << 24) | (b & 0x00FFFFFF);
+                }
+                else
+                {
+                    /* The colour replaces the pixel where the pen covers
+                       it fully, mixed (premultiplied) at the edges. */
+                    uint32 rgb = 0;
+                    int s;
+                    oa = ba + (ca - ba) * m;
+                    for (s = 0; s < 24; s += 8)
+                    {
+                        double pb = ((b >> s) & 0xFF) * ba, pc = ((col >> s) & 0xFF) * ca;
+                        double v = oa > 0.0 ? (pb + (pc - pb) * m) / oa : 0.0;
+                        rgb |= (uint32)clampi((int32)(v + 0.5), 0, 255) << s;
+                    }
+                    out = ((uint32)(oa * 255.0 + 0.5) << 24) | rgb;
+                }
+            }
+            m_sbuf[y * SIZE + x] = out;
+        }
+    WriteRegion(m_sbuf + y0 * SIZE + x0, SIZE, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    RedrawIconPart(x0, y0, x1, y1);
+    BoxAdd(&d, x0, y0, x1, y1);
+    m_dx0 = d.x0; m_dy0 = d.y0; m_dx1 = d.x1; m_dy1 = d.y1;
+}
+
+void CGUI :: StrokeEnd()
+{
+    int32 j, w = m_dx1 - m_dx0 + 1, h = m_dy1 - m_dy0 + 1;
+    BOOL same = TRUE;
+
+    m_stroking = FALSE;
+    if (w > 0 && h > 0)
+    {
+        for (j = m_dy0; j <= m_dy1 && same; j++)
+            same = memcmp(m_sbuf + j * SIZE + m_dx0, m_sbase + j * SIZE + m_dx0, w * 4) == 0;
+        /* No undo step for a stroke that changed nothing; without
+           memory for one, the stroke is taken back. */
+        if (!same && !StoreRegion(m_sbuf + m_dy0 * SIZE + m_dx0, SIZE, m_dx0, m_dy0, w, h))
+        {
+            WriteRegion(m_sbase + m_dy0 * SIZE + m_dx0, SIZE, m_dx0, m_dy0, w, h);
+            PostRedraw();
+        }
+    }
+    if (m_hassel)
+        PostRedraw();
+}
+
+/* Ends a stroke or a selection that is still going on. */
+void CGUI :: CancelStroke()
+{
+    if (m_stroking && m_proj != NULL)
+        StrokeEnd();
+    m_stroking = FALSE;
+    m_selecting = FALSE;
+}
+
+/* Puts the copy buffer into the brush layer with its centre at x, y,
+   over the earlier prints. */
+static void Stamp(uint32 *layer, int32 iw, int32 ih, int32 x, int32 y, struct Box *box)
+{
+    int32 i, j, ox = x - g_clipw / 2, oy = y - g_cliph / 2;
+
+    for (j = 0; j < g_cliph; j++)
+    {
+        int32 ty = oy + j;
+        if (ty < 0 || ty >= ih)
+            continue;
+        for (i = 0; i < g_clipw; i++)
+        {
+            int32 tx = ox + i;
+            uint32 c;
+            if (tx < 0 || tx >= iw)
+                continue;
+            c = g_clip[j * g_clipw + i];
+            if ((c >> 24) == 255 || (layer[ty * SIZE + tx] >> 24) == 0)
+                layer[ty * SIZE + tx] = c;
+            else if ((c >> 24) != 0)
+            {
+                /* The new print over the earlier ones. */
+                uint32 l = layer[ty * SIZE + tx], rgb = 0;
+                double ca = (c >> 24) / 255.0, la = (l >> 24) / 255.0, oa = ca + la * (1.0 - ca);
+                int s;
+                for (s = 0; s < 24; s += 8)
+                    rgb |= (uint32)((((c >> s) & 0xFF) * ca + ((l >> s) & 0xFF) * la * (1.0 - ca)) / oa + 0.5) << s;
+                layer[ty * SIZE + tx] = ((uint32)(oa * 255.0 + 0.5) << 24) | rgb;
+            }
+        }
+    }
+    BoxAdd(box, clampi(ox, 0, iw - 1), clampi(oy, 0, ih - 1),
+        clampi(ox + g_clipw - 1, 0, iw - 1), clampi(oy + g_cliph - 1, 0, ih - 1));
+}
+
+/* Paint() for the tools above: mx, my are relative to the view. */
+void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
+{
+    int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight(), x, y;
+    struct Box b = {0, 0, -1, -1};
+
+    GetOffsets(&m_xoffset, &m_yoffset);
+    x = floordiv(mx, m_scale) + m_xoffset;
+    y = floordiv(my, m_scale) + m_yoffset;
+
+    if (m_mode == GADID_SELECT)
+    {
+        x = clampi(x, 0, iw - 1);
+        y = clampi(y, 0, ih - 1);
+        if (selected)
+        {
+            if (!m_selecting)
+            {
+                m_selecting = TRUE;
+                m_hassel = FALSE;
+                m_startx = x;
+                m_starty = y;
+            }
+            else if (x != m_startx || y != m_starty || m_hassel)
+            {
+                int32 x0 = min(m_startx, x), y0 = min(m_starty, y), x1 = max(m_startx, x), y1 = max(m_starty, y);
+                if (m_hassel && x0 == m_selx0 && y0 == m_sely0 && x1 == m_selx1 && y1 == m_sely1)
+                    return;
+                m_hassel = TRUE;
+                m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
+            }
+            else
+                return;
+            PostRedraw();
+        }
+        else if (m_selecting)
+        {
+            /* A click without dragging removes the selection. */
+            m_selecting = FALSE;
+            PostRedraw();
+        }
+        return;
+    }
+
+    if (!selected)
+    {
+        if (m_stroking)
+            StrokeEnd();
+        return;
+    }
+    if (!m_stroking)
+    {
+        StrokeBegin();
+        if (!m_stroking)
+            return;
+        m_startx = m_slastx = x;
+        m_starty = m_slasty = y;
+        if (m_mode == GADID_BRUSH && g_clip != NULL)
+        {
+            /* The first print; the next one a quarter brush away. */
+            Stamp(m_slayer, iw, ih, x, y, &b);
+            m_stampx = x;
+            m_stampy = y;
+        }
+    }
+    switch (m_mode)
+    {
+    case GADID_FREEHAND:
+    case GADID_ERASER:
+        Segment(m_smask, iw, ih, m_slastx, m_slasty, x, y, m_pensize, m_antialias, &b);
+        break;
+    case GADID_POINTS:
+        Segment(m_smask, iw, ih, x, y, x, y, m_pensize, m_antialias, &b);
+        break;
+    case GADID_BRUSH:
+        if (g_clip != NULL)
+        {
+            /* Prints along the way, a quarter of the brush apart,
+               counted from the last print. */
+            int32 step = max(1, min(g_clipw, g_cliph) / 4);
+            for (;;)
+            {
+                int32 dx = x - m_stampx, dy = y - m_stampy, n = max(abs(dx), abs(dy));
+                if (n < step)
+                    break;
+                m_stampx += dx * step / n;
+                m_stampy += dy * step / n;
+                Stamp(m_slayer, iw, ih, m_stampx, m_stampy, &b);
+            }
+        }
+        break;
+    case GADID_LINE:
+    case GADID_RECTANGLE:
+    case GADID_ELLIPSE:
+        /* The shape follows the pointer: the last one is taken away. */
+        if (m_px0 <= m_px1)
+        {
+            int32 j;
+            for (j = m_py0; j <= m_py1; j++)
+                memset(m_smask + j * SIZE + m_px0, 0, m_px1 - m_px0 + 1);
+            BoxAdd(&b, m_px0, m_py0, m_px1, m_py1);
+        }
+        {
+            struct Box s = {0, 0, -1, -1};
+            if (m_mode == GADID_LINE)
+                Segment(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
+            else if (m_mode == GADID_RECTANGLE)
+                Rectangle(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
+            else
+                Ellipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), m_pensize, m_antialias, &s);
+            m_px0 = s.x0; m_py0 = s.y0; m_px1 = s.x1; m_py1 = s.y1;
+            BoxAdd(&b, s.x0, s.y0, s.x1, s.y1);
+        }
+        break;
+    }
+    m_slastx = x;
+    m_slasty = y;
+    if (b.x0 <= b.x1)
+        StrokeShow(b.x0, b.y0, b.x1, b.y1);
+}
+
+/* ---- selection, copy and paste --------------------------------------- */
+
+BOOL CGUI :: GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1)
+{
+    if (!m_hassel || m_proj == NULL)
+        return FALSE;
+    *x0 = m_selx0; *y0 = m_sely0;
+    *x1 = min(m_selx1, (int32)m_proj->GetWidth() - 1);
+    *y1 = min(m_sely1, (int32)m_proj->GetHeight() - 1);
+    return *x0 <= *x1 && *y0 <= *y1;
+}
+
+void CGUI :: ClearSelection()
+{
+    m_hassel = FALSE;
+    m_selecting = FALSE;
+}
+
+/* Copies the selection, or the whole image. */
+void CGUI :: Copy()
+{
+    uint32 *buf, *clip;
+    int32 x0, y0, x1, y1, j;
+
+    if (m_proj == NULL)
+        return;
+    if (!GetSelection(&x0, &y0, &x1, &y1))
+    {
+        x0 = y0 = 0;
+        x1 = m_proj->GetWidth() - 1;
+        y1 = m_proj->GetHeight() - 1;
+    }
+    if ((buf = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+        return;
+    if ((clip = (uint32 *)malloc((x1 - x0 + 1) * (y1 - y0 + 1) * 4)) == NULL)
+    {
+        free(buf);
+        return;
+    }
+    if (!ReadCurrent(buf))
+    {
+        free(buf);
+        free(clip);
+        return;
+    }
+    for (j = y0; j <= y1; j++)
+        memcpy(clip + (j - y0) * (x1 - x0 + 1), buf + j * SIZE + x0, (x1 - x0 + 1) * 4);
+    free(buf);
+    free(g_clip);
+    g_clip = clip;
+    g_clipw = x1 - x0 + 1;
+    g_cliph = y1 - y0 + 1;
+    g_clipx = x0;
+    g_clipy = y0;
+    UpdateClipGadgets();
+}
+
+/* Puts the copy in place of the pixels under it: at the selection, or
+   where it was copied from. The pasted area is selected afterwards. */
+void CGUI :: Paste()
+{
+    int32 px, py, x0, y0, x1, y1, iw, ih;
+
+    if (m_proj == NULL || g_clip == NULL)
+        return;
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    iw = m_proj->GetWidth();
+    ih = m_proj->GetHeight();
+    if (GetSelection(&x0, &y0, &x1, &y1))
+    {
+        px = x0;
+        py = y0;
+    }
+    else
+    {
+        px = g_clipx;
+        py = g_clipy;
+    }
+    x0 = max(px, 0);
+    y0 = max(py, 0);
+    x1 = min(px + g_clipw, iw) - 1;
+    y1 = min(py + g_cliph, ih) - 1;
+    if (x0 > x1 || y0 > y1)
+        return;
+    CancelStroke();
+    {
+        int32 w = x1 - x0 + 1, h = y1 - y0 + 1, i, j;
+        uint32 *cur, *out;
+
+        if ((cur = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+            return;
+        if ((out = (uint32 *)malloc(w * h * 4)) == NULL || !ReadCurrent(cur))
+        {
+            free(out);
+            free(cur);
+            return;
+        }
+        /* In alpha mode only the alpha channel is pasted. */
+        for (j = 0; j < h; j++)
+            for (i = 0; i < w; i++)
+            {
+                uint32 c = g_clip[(y0 - py + j) * g_clipw + (x0 - px + i)];
+                if (m_alphamode)
+                    c = (c & 0xFF000000) | (cur[(y0 + j) * SIZE + x0 + i] & 0x00FFFFFF);
+                out[j * w + i] = c;
+            }
+        free(cur);
+        if (StoreRegion(out, w, x0, y0, w, h))
+            WriteRegion(out, w, x0, y0, w, h);
+        free(out);
+    }
+    m_hassel = TRUE;
+    m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
+    ShowDoc();
+}
+
+/* Paste and the brush need something copied. */
+void CGUI :: UpdateClipGadgets()
+{
+    struct Window *win;
+
+    if (m_win == NULL)
+        return;
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled, m_proj == NULL || g_clip == NULL, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled, g_clip == NULL, TAG_DONE);
+}
+
+/* The pen size and anti-alias are shown for the tools that use them. */
+void CGUI :: UpdatePenPanel()
+{
+    struct Window *win;
+    uint32 page;
+
+    if (m_win == NULL || m_penpage == NULL)
+        return;
+    switch (m_mode)
+    {
+    case GADID_FREEHAND:
+    case GADID_POINTS:
+    case GADID_LINE:
+    case GADID_RECTANGLE:
+    case GADID_ELLIPSE:
+    case GADID_ERASER:
+        page = 1;
+        break;
+    default:
+        page = 0;
+    }
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
+    ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
+}

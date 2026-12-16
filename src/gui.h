@@ -26,6 +26,11 @@
 #define GADID_TABS       103
 #define GADID_PREVIEW1   104   /* preview of the selected image */
 #define GADID_STATERADIO 105
+#define GADID_PENSIZE    106
+#define GADID_ANTIALIAS  107
+#define GADID_PENPAGE    108
+
+#define PENSIZE_MAX 16
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
 #define MAXIMAGES 40
@@ -33,7 +38,7 @@
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 16
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_NUMGADS};
 
 #define MENU_PROJECT 0
 #define MENU_ICONTYPE 1
@@ -67,10 +72,11 @@ struct Operation
     int polycount;
     uint32 color;
     int alphamode;
-    uint32 *pixels;     /* OP_IMAGE: the whole image, 256 x 256 ARGB */
+    uint32 *pixels;     /* OP_IMAGE: startx/starty, endx (w) x endy (h) ARGB */
 };
 
 void FreeOperation(struct Node *node);
+void FreeClipboard();
 
 /* An open icon that is not the current one. The current icon's state is
    in CGUI's own members (m_proj, m_undobm, ...), so the paint code works
@@ -132,6 +138,36 @@ private:
         Object *m_images[MAXIMAGES];
         struct BitMap *m_imagebm[MAXIMAGES][2];
         int     m_numimages;
+        /* Pen size, anti-alias and the drawing done by tools.cpp. */
+        int     m_pensize;
+        BOOL    m_antialias;
+        struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage;
+        uint32  *m_sbase, *m_sbuf, *m_slayer;   /* 256 x 256 ARGB */
+        unsigned char *m_smask;                 /* 256 x 256 coverage */
+        BOOL    m_stroking;
+        int32   m_slastx, m_slasty, m_stampx, m_stampy;
+        int32   m_dx0, m_dy0, m_dx1, m_dy1;     /* changed by the stroke */
+        int32   m_px0, m_py0, m_px1, m_py1;     /* last shape (line, ...) */
+        BOOL    m_hassel, m_selecting;
+        int32   m_selx0, m_sely0, m_selx1, m_sely1;
+        BOOL    NewTool();
+        void    PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box);
+        void    StrokeBegin();
+        void    StrokeEnd();
+        void    StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1);
+        BOOL    ReadCurrent(uint32 *buf);
+        void    WriteRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h);
+        BOOL    StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h);
+        void    PostRedraw();
+public:
+        void    CancelStroke();
+        void    UpdatePenPanel();
+        void    UpdateClipGadgets();
+        void    Copy();
+        void    Paste();
+        void    ClearSelection();
+        BOOL    GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1);
+private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
         Object *MakeImage(const char *name, const char *selname);
         void    FreeImages();
@@ -213,6 +249,13 @@ public:
                 m_closeimage = NULL;
                 m_numimages = 0;
                 m_gadsoff = FALSE;
+                m_pensize = 1;
+                m_antialias = FALSE;
+                m_pensizegad = m_antialiasgad = m_penpage = NULL;
+                m_sbase = m_sbuf = m_slayer = NULL;
+                m_smask = NULL;
+                m_stroking = FALSE;
+                m_hassel = m_selecting = FALSE;
                 m_previewgad[0] = m_previewgad[1] = NULL;
                 m_stateradio = NULL;
                 m_previewflip = -1;

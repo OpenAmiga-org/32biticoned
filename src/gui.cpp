@@ -471,6 +471,30 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         IGraphics->Move(&rp, min(width * scale, box->Width), 0);
         IGraphics->Draw(&rp, min(width * scale, box->Width), min(height * scale, box->Height));
     }
+    {
+        /* The selection: a dashed frame around the selected pixels. */
+        int32 sx0, sy0, sx1, sy1;
+        if (gui->GetSelection(&sx0, &sy0, &sx1, &sy1))
+        {
+            int32 l = (sx0 - (int32)xoffset) * scale, t = (sy0 - (int32)yoffset) * scale;
+            int32 r = (sx1 + 1 - (int32)xoffset) * scale - 1, b = (sy1 + 1 - (int32)yoffset) * scale - 1;
+            int32 maxx = box->Width - 1, maxy = box->Height - 1;
+            rp.BitMap = bm;
+            IGraphics->SetAPen(&rp, 1);
+            IGraphics->SetBPen(&rp, 2);
+            IGraphics->SetDrMd(&rp, JAM2);
+            SetDrPt(&rp, 0xF0F0);
+            if (l <= maxx && t <= maxy && r >= 0 && b >= 0)
+            {
+                int32 cl = max(l, 0), ct = max(t, 0), cr = min(r, maxx), cb = min(b, maxy);
+                if (t >= 0) { IGraphics->Move(&rp, cl, t); IGraphics->Draw(&rp, cr, t); }
+                if (b <= maxy) { IGraphics->Move(&rp, cl, b); IGraphics->Draw(&rp, cr, b); }
+                if (l >= 0) { IGraphics->Move(&rp, l, ct); IGraphics->Draw(&rp, l, cb); }
+                if (r <= maxx) { IGraphics->Move(&rp, r, ct); IGraphics->Draw(&rp, r, cb); }
+            }
+            SetDrPt(&rp, 0xFFFF);
+        }
+    }
     IGraphics->BltBitMapTags(
         BLITA_SrcX, 0,
         BLITA_SrcY, 0,
@@ -763,6 +787,7 @@ void CGUI :: StoreDoc()
 {
     struct Document *d = &m_docs[m_curdoc];
 
+    CancelStroke();
     EndPolygon();
     if (m_alphamode)
         CopyAlphaToARGB();
@@ -780,6 +805,7 @@ void CGUI :: FetchDoc(int i)
 {
     struct Document *d = &m_docs[i];
 
+    ClearSelection();
     m_curdoc = i;
     m_proj = d->proj;
     m_undobm[0] = d->undobm[0];
@@ -828,6 +854,7 @@ BOOL CGUI :: AddDoc(CProject *proj)
     struct BitMap *bm0, *bm1;
     struct Window *win = NULL;
 
+    ClearSelection();
     if (m_win != NULL)
         IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (m_numdocs >= MAXDOCS)
@@ -916,6 +943,7 @@ BOOL CGUI :: CloseDoc(BOOL ask)
         m_currentop[0] = m_currentop[1] = NULL;
         m_changed = FALSE;
         m_begin = FALSE;
+        ClearSelection();
     }
     else
         FetchDoc(i < m_numdocs ? i : m_numdocs - 1);
@@ -1039,7 +1067,8 @@ void CGUI :: UpdateGadgets()
     {
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
-        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS
+        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS,
+        GADID_COPY, GADID_PASTE
     };
     static const uint32 menus[] =
     {
@@ -1073,7 +1102,8 @@ void CGUI :: UpdateGadgets()
 static BOOL NeedsIcon(uint32 id)
 {
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
-        id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS;
+        id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS ||
+        id == GADID_COPY || id == GADID_PASTE;
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -1083,6 +1113,7 @@ void CGUI :: ShowDoc()
     if (m_win == NULL)
         return;
     UpdateGadgets();
+    UpdateClipGadgets();
     SetTitle();
     SetProps();
     Redraw();
@@ -1262,6 +1293,10 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 RedrawPreview();
                 IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
             }
+            else if (ie->ie_Code == 0x33)
+                Copy();
+            else if (ie->ie_Code == 0x34)
+                Paste();
             else if (ie->ie_Code == 0x15)
             {
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -1385,6 +1420,7 @@ int CGUI :: Handle()
                 SetState(code);
                 break;
             case GADID_TRANSPARENCY:
+                CancelStroke();
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 if (m_alphamode == 0 && code == 1)
@@ -1455,6 +1491,10 @@ int CGUI :: Handle()
             case GADID_FILLED_ELLIPSE:
             case GADID_FILLED_POLYGON:
             case GADID_PIPETTE:
+            case GADID_SELECT:
+            case GADID_ERASER:
+            case GADID_BRUSH:
+                CancelStroke();
                 if (m_mode == GADID_FILLED_POLYGON)
                 {
                     RestoreTemp();
@@ -1468,6 +1508,27 @@ int CGUI :: Handle()
                 IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
                 m_mode = result & WMHI_GADGETMASK;
                 IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
+                UpdatePenPanel();
+                break;
+            case GADID_COPY:
+                Copy();
+                break;
+            case GADID_PASTE:
+                Paste();
+                break;
+            case GADID_PENSIZE:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_pensizegad, &v);
+                    m_pensize = (int)v;
+                }
+                break;
+            case GADID_ANTIALIAS:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(GA_Selected, (Object *)m_antialiasgad, &v);
+                    m_antialias = v != 0;
+                }
                 break;
             case GADID_UNDO:
                 Undo();
@@ -1617,6 +1678,12 @@ Object *CGUI :: CreateToolbar()
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
                 CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_COPY, "copy", "Copy (the selection or the whole image)", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_PASTE, "paste", "Paste", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Effects...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, EndObject,
@@ -1628,9 +1695,13 @@ Object *CGUI :: CreateToolbox()
 {
         return VGroupObject,
                 LAYOUT_SpaceInner, FALSE,
+                LAYOUT_AddChild, ImageButton(GADID_SELECT, "select", "Select", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FREEHAND, "freehand", "Freehand", TRUE, TRUE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_POINTS, "freehandpoints", "Freehand dots", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ERASER, "eraser", "Eraser", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_LINE, "line", "Line", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
@@ -1641,6 +1712,8 @@ Object *CGUI :: CreateToolbox()
                 LAYOUT_AddChild, ImageButton(GADID_ELLIPSE, "elypse", "Ellipse", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FILLED_POLYGON, "hexagonfilled", "Filled polygon", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_BRUSH, "brush", "Brush (paints with the copy)", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PIPETTE, "pipette", "Pick colour", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
@@ -1725,6 +1798,35 @@ Object *CGUI :: CreateView()
                                 SPACE_DomainBevel, TRUE,
                         EndObject,
                         CHILD_WeightedWidth, 0,
+                        CHILD_WeightedHeight, 0,
+                        /* Pen size and anti-alias, shown for the tools
+                           that use them (UpdatePenPanel). */
+                        LAYOUT_AddChild, m_penpage = (struct Gadget *)PageObject,
+                                GA_ID, GADID_PENPAGE,
+                                PAGE_Add, SpaceObject, EndObject,
+                                PAGE_Add, VGroupObject,
+                                        LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_AddChild, m_pensizegad = (struct Gadget *)SliderObject,
+                                                GA_ID, GADID_PENSIZE,
+                                                GA_RelVerify, TRUE,
+                                                SLIDER_Min, 1,
+                                                SLIDER_Max, PENSIZE_MAX,
+                                                SLIDER_Level, m_pensize,
+                                                SLIDER_Orientation, SORIENT_HORIZ,
+                                                SLIDER_LevelFormat, "%ld",
+                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
+                                                SLIDER_LevelMaxLen, 2,
+                                        EndObject,
+                                        CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
+                                        LAYOUT_AddChild, m_antialiasgad = (struct Gadget *)CheckBoxObject,
+                                                GA_ID, GADID_ANTIALIAS,
+                                                GA_RelVerify, TRUE,
+                                                GA_Text, "Anti-alias",
+                                                GA_Selected, m_antialias,
+                                        EndObject,
+                                EndObject,
+                                PAGE_Current, 0,
+                        EndObject,
                         CHILD_WeightedHeight, 0,
                         LAYOUT_AddChild, SpaceObject, EndObject,
                 EndGroup,
@@ -2007,6 +2109,7 @@ void CGUI :: SetState(int state)
 {
     struct Window *win;
 
+    CancelStroke();
     EndPolygon();
     m_state = state ? 1 : 0;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
@@ -2132,6 +2235,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
                         m_sigmask = sigmask | (1L << m_port->mp_SigBit);
                         ShowDoc();
+                        UpdatePenPanel();
                         return SUCCESS;
                     }
                     if (m_win != NULL)
@@ -2189,6 +2293,10 @@ void CGUI :: Shutdown()
             IClickTab->FreeClickTabNode(node);
         FreeImages();
         FreeStateLabels();
+        free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask);
+        m_sbase = m_sbuf = m_slayer = NULL;
+        m_smask = NULL;
+        FreeClipboard();
         if (m_curdoc >= 0)
         {
             StoreDoc();

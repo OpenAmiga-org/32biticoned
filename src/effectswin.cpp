@@ -22,7 +22,7 @@
 
 enum
 {
-    FXID_ZOOMED = 1, FXID_NATURAL, FXID_BRIGHT, FXID_GLOW, FXID_GLOWDEF, FXID_SIZE, FXID_SIZEDEF,
+    FXID_ZOOMED = 1, FXID_NATURAL, FXID_BRIGHT, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF, FXID_SIZE, FXID_SIZEDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_COUNT
 };
 
@@ -257,7 +257,11 @@ void CGUI :: Effects()
             EndObject,
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
-                LAYOUT_AddChild, FxSlider(gad, FXID_BRIGHT, FX_BRIGHT_MIN, FX_BRIGHT_MAX, 0),
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxSlider(gad, FXID_BRIGHT, FX_BRIGHT_MIN, FX_BRIGHT_MAX, 0),
+                    LAYOUT_AddChild, FxButton(gad, FXID_BRIGHTDEF, "Defau_lt"),
+                    CHILD_WeightedWidth, 0,
+                EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Brightness", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
                     LAYOUT_AddChild, FxSlider(gad, FXID_GLOW, 0, FX_GLOW_MAX, 0),
@@ -317,6 +321,13 @@ void CGUI :: Effects()
                     case FXID_BRIGHT:
                     case FXID_GLOW:
                     case FXID_SIZE:
+                        fx->dirty = TRUE;
+                        FxPush(fx, gad, win);
+                        break;
+                    case FXID_BRIGHTDEF:
+                        FxGet(gad, &p);
+                        p.brightness = 0;
+                        FxSet(gad, win, &p);
                         fx->dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
