@@ -410,14 +410,20 @@ it.
                 about the centre of the icon. The icon keeps its
                 size; what grows past its edges is cut off.
    @{b}Shadow@{ub}       A half transparent copy of the picture behind
-                it, in the current @{"colour" LINK Colours} (the one
-                chosen when the window opens). @{b}Horizontal@{ub}
-                moves it left or right, @{b}Vertical@{ub} up or down,
-                up to 16 pixels; both start in the middle, 0.
-                @{b}Softness@{ub} starts at the left, sharp; to the
-                right the edges get softer and wider (0 to 10). With
+                it, in the current @{"colour" LINK Colours}.
+                @{b}Horizontal@{ub} moves it left or right,
+                @{b}Vertical@{ub} up or down, up to 16 pixels; both
+                start in the middle, 0. @{b}Softness@{ub} starts at
+                the left, sharp; to the right the edges get softer
+                and wider (0.0 to 4.0, in steps of 0.1). With
                 softness but no offset the shadow is a soft halo
                 around the picture.
+                The @{b}Colour@{ub} button shows the shadow's colour.
+                Click it to open the Colour window: the same palette,
+                colour wheel and sliders as in the main window. The
+                colour you choose there is the shadow's colour and
+                also the current colour of the main window. Close
+                the window to go back to the effects.
 
 Each effect has a @{b}Default@{ub} button:
 
@@ -427,7 +433,8 @@ Each effect has a @{b}Default@{ub} button:
      with AmigaOS 4.
    - Size: shrinks the picture just enough for the glow (or the
      default 5 pixel glow) to fit, or to 90% when it fits already.
-   - Shadow: all three sliders back to 0, no shadow.
+   - Shadow: the three sliders back to 0, no shadow (the colour
+     stays).
 
 The effects are applied in that order: size, brightness, glow, shadow.
 So the brightness does not change the glow, and the glow casts a

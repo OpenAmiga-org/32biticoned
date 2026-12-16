@@ -119,6 +119,10 @@ private:
         struct List m_statelabels;
         int     m_previewflip;
         struct Gadget *m_gad[GADID_NUMGADS];
+        /* The colour gadgets in use: m_gad in the main window, or those of
+           the colour window while it is open. */
+        struct Gadget **m_cg;
+        Object *m_cwin;
         uint32  m_sigmask;
         int     m_state;
         int     m_scale;
@@ -238,7 +242,8 @@ private:
         Object *CreateToolbar();
         Object *CreateToolbox();
         Object *CreateView();
-        Object *CreateColors();
+        Object *CreateColors(struct Gadget **g);
+        void SyncColors();
         BOOL    ObtainPens(CConfig *cfg);
         void    Redraw();
         void    RedrawPreview();
@@ -283,6 +288,8 @@ public:
                 m_alpha = 255;
                 m_color = 0xFF00007F;
                 m_activepen = 0;
+                m_cg = m_gad;
+                m_cwin = NULL;
                 m_currentop[0] = m_currentop[1] = NULL;
                 m_changed = m_tabchanged = FALSE;
                 m_numdocs = 0;
@@ -385,6 +392,13 @@ public:
             m_color |= alpha << 24;
         }
         void UpdateColor();
+        void SelectPen(int pen);
+        BOOL ColourWindow(Object *refwin);
+        /* Whether o is one of the colour gadgets in use (see m_cg). */
+        BOOL IsColourGadget(int id, APTR o)
+        {
+            return m_cg[id] == (struct Gadget *)o;
+        }
         void UpdateColorWheel();
         void UpdateColorSliders();
         void RefreshPalette();

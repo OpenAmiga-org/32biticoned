@@ -142,6 +142,11 @@ ULONG sliderdispfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
                 return 0;
         if ((tag = IUtility->FindTagItem(GA_ID, tags)) != NULL)
         {
+                /* Only the sliders in use: the main window's are left
+                   behind while the colour window is open. */
+                if (tag->ti_Data >= GADID_RED && tag->ti_Data <= GADID_ALPHA &&
+                    !gui->IsColourGadget(tag->ti_Data, slider))
+                        return 0;
                 if ((leveltag = IUtility->FindTagItem(SLIDER_Level, tags)) != NULL)
                 {
                         if (tag->ti_Data == GADID_RED)
@@ -201,13 +206,13 @@ void CGUI :: UpdateColorSliders()
         struct ColorWheelRGB rgb;
         struct Window *win;
 
-        IIntuition->GetAttr(WHEEL_HSB, (Object *)m_gad[GADID_COLORWHEEL], (uint32 *)&hsb);
-        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+        IIntuition->GetAttr(WHEEL_HSB, (Object *)m_cg[GADID_COLORWHEEL], (uint32 *)&hsb);
+        IIntuition->GetAttr(WINDOW_Window, m_cwin != NULL ? m_cwin : m_win, (uint32 *)&win);
         IColorWheel->ConvertHSBToRGB(&hsb, &rgb);
-        IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_RED], win, NULL, SLIDER_Level, rgb.cw_Red >> 24, TAG_DONE);
-        IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_GREEN], win, NULL, SLIDER_Level, rgb.cw_Green >> 24, TAG_DONE);
-        IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_BLUE], win, NULL, SLIDER_Level, rgb.cw_Blue >> 24, TAG_DONE);
-        IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_ALPHA], win, NULL, SLIDER_Level, m_alpha, TAG_DONE);
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_RED], win, NULL, SLIDER_Level, rgb.cw_Red >> 24, TAG_DONE);
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_GREEN], win, NULL, SLIDER_Level, rgb.cw_Green >> 24, TAG_DONE);
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_BLUE], win, NULL, SLIDER_Level, rgb.cw_Blue >> 24, TAG_DONE);
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_ALPHA], win, NULL, SLIDER_Level, m_alpha, TAG_DONE);
         /*
         for (int i = 0; i < 4; i++)
         {
@@ -215,7 +220,7 @@ void CGUI :: UpdateColorSliders()
                 IColorWheel->ConvertHSBToRGB(&hsb,&rgb);
                 IGraphics->SetRGB32(&m_screen->ViewPort, m_gradpens[i], rgb.cw_Red, rgb.cw_Green, rgb.cw_Blue);
         }
-    IIntuition->RefreshGList((struct Gadget *)m_gad[GAD_GRADIENT], m_win, NULL, 1);
+    IIntuition->RefreshGList((struct Gadget *)m_cg[GAD_GRADIENT], m_win, NULL, 1);
     */
 }
 
@@ -223,8 +228,8 @@ void CGUI :: UpdateColorWheel()
 {
     struct Window *win;
 
-    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    IIntuition->SetGadgetAttrs((struct Gadget *)m_gad[GADID_COLORWHEEL], win, NULL, WHEEL_Red, ((m_red & 0xF0) << 24) | ((m_red & 0xF) * 0x1111111), WHEEL_Green, ((m_green & 0xF0) << 24) | ((m_green & 0xF) * 0x1111111), WHEEL_Blue, ((m_blue & 0xF0) << 24) | ((m_blue & 0xF) * 0x1111111));
+    IIntuition->GetAttr(WINDOW_Window, m_cwin != NULL ? m_cwin : m_win, (uint32 *)&win);
+    IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_COLORWHEEL], win, NULL, WHEEL_Red, ((m_red & 0xF0) << 24) | ((m_red & 0xF) * 0x1111111), WHEEL_Green, ((m_green & 0xF0) << 24) | ((m_green & 0xF) * 0x1111111), WHEEL_Blue, ((m_blue & 0xF0) << 24) | ((m_blue & 0xF) * 0x1111111));
         //LoadGradientColors();
 }
 
@@ -232,8 +237,145 @@ void CGUI :: RefreshPalette()
 {
     struct Window *win;
 
-    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    IIntuition->RefreshGList((struct Gadget *)m_gad[GADID_PALETTE], win, NULL, 1);
+    IIntuition->GetAttr(WINDOW_Window, m_cwin != NULL ? m_cwin : m_win, (uint32 *)&win);
+    IIntuition->RefreshGList((struct Gadget *)m_cg[GADID_PALETTE], win, NULL, 1);
+}
+
+/* Makes palette entry `pen` the current colour. */
+void CGUI :: SelectPen(int pen)
+{
+    uint32 triplet[3];
+
+    m_activepen = pen;
+    IGraphics->GetRGB32(m_s->ViewPort.ColorMap, m_pens[m_activepen], 1, triplet);
+    SetRedComponent(triplet[0] >> 24);
+    SetGreenComponent(triplet[1] >> 24);
+    SetBlueComponent(triplet[2] >> 24);
+    UpdateColorWheel();
+    UpdateColorSliders();
+}
+
+/* Shows the current colour in the colour gadgets in use. */
+void CGUI :: SyncColors()
+{
+    struct Window *win;
+
+    IIntuition->GetAttr(WINDOW_Window, m_cwin != NULL ? m_cwin : m_win, (uint32 *)&win);
+    IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_PALETTE], win, NULL, PALETTE_Colour, m_activepen, TAG_DONE);
+    UpdateColorWheel();
+    IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_RED], win, NULL, SLIDER_Level, m_red, TAG_DONE);
+    IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_GREEN], win, NULL, SLIDER_Level, m_green, TAG_DONE);
+    IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_BLUE], win, NULL, SLIDER_Level, m_blue, TAG_DONE);
+    IIntuition->SetGadgetAttrs((struct Gadget *)m_cg[GADID_ALPHA], win, NULL, SLIDER_Level, m_alpha, TAG_DONE);
+    RefreshPalette();
+}
+
+/* The colour window's wheel and brightness bar update its sliders. */
+static ULONG colidcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
+{
+    struct TagItem *tag;
+    CGUI *gui = (CGUI *)hook->h_Data;
+
+    if (msg->Class != IDCMP_IDCMPUPDATE || gui == NULL)
+        return 0;
+    if ((tag = IUtility->FindTagItem(GA_ID, (struct TagItem *)msg->IAddress)) != NULL &&
+        (tag->ti_Data == GADID_COLORWHEEL || tag->ti_Data == GADID_GRADIENT) &&
+        IUtility->GetTagData(GA_UserInput, FALSE, (struct TagItem *)msg->IAddress))
+        gui->UpdateColorSliders();
+    return 0;
+}
+
+#define GADID_COLCLOSE GADID_NUMGADS
+
+/* A window with the same colour gadgets as the main window, for choosing
+   the current colour; the main window shows the result. refwin (the
+   window that opened it) is kept refreshed meanwhile. TRUE when it could
+   be opened. */
+BOOL CGUI :: ColourWindow(Object *refwin)
+{
+    struct Gadget *cg[GADID_NUMGADS];
+    struct Hook colhook = {{NULL, NULL}, (HOOKFUNC)colidcmpfunc, NULL, NULL};
+    struct Window *refw, *win;
+    Object *colwin;
+    uint32 sigmask, result, othersig = 0;
+    uint16 code;
+    BOOL done = FALSE;
+
+    memset(cg, 0, sizeof(cg));
+    colhook.h_Data = this;
+    IIntuition->GetAttr(WINDOW_Window, refwin, (uint32 *)&refw);
+    colwin = WindowObject,
+        WA_Title, "Colour",
+        WA_ScreenTitle, "32BitIconEd",
+        WA_CustomScreen, m_s,
+        WA_CloseGadget, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_DragBar, TRUE,
+        WA_SizeGadget, TRUE,
+        WA_Activate, TRUE,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE,
+        WINDOW_IDCMPHook, &colhook,
+        WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE,
+        WINDOW_RefWindow, refw,
+        WINDOW_Position, WPOS_CENTERWINDOW,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_AddChild, CreateColors(cg),
+            CHILD_MinHeight, 110,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+                LAYOUT_AddChild, ButtonObject,
+                    GA_ID, GADID_COLCLOSE,
+                    GA_RelVerify, TRUE,
+                    GA_Text, "_Close",
+                EndObject,
+                CHILD_WeightedWidth, 0,
+            EndObject,
+            CHILD_WeightedHeight, 0,
+        EndObject,
+    EndObject;
+    if (colwin == NULL || (win = (struct Window *)IIntuition->IDoMethod(colwin, WM_OPEN)) == NULL)
+    {
+        if (colwin != NULL)
+            IIntuition->DisposeObject(colwin);
+        return FALSE;
+    }
+    IIntuition->SetGadgetAttrs(cg[GADID_COLORWHEEL], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+    IIntuition->SetGadgetAttrs(cg[GADID_GRADIENT], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+    IIntuition->SetAttrs(refwin, WA_BusyPointer, TRUE, TAG_DONE);
+    m_cg = cg;
+    m_cwin = colwin;
+    IIntuition->GetAttr(WINDOW_SigMask, colwin, &sigmask);
+    IIntuition->GetAttr(WINDOW_SigMask, refwin, &othersig);
+    while (!done)
+    {
+        IExec->Wait(sigmask | othersig | m_sigmask);
+        /* Keep the other windows' messages flowing (refreshes). */
+        while (IIntuition->IDoMethod((Object *)m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
+            ;
+        while (IIntuition->IDoMethod(refwin, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
+            ;
+        while ((result = IIntuition->IDoMethod(colwin, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
+        {
+            switch (result & WMHI_CLASSMASK)
+            {
+            case WMHI_CLOSEWINDOW:
+                done = TRUE;
+                break;
+            case WMHI_GADGETUP:
+                if ((result & WMHI_GADGETMASK) == GADID_PALETTE)
+                    SelectPen(code);
+                else if ((result & WMHI_GADGETMASK) == GADID_COLCLOSE)
+                    done = TRUE;
+                break;
+            }
+        }
+    }
+    m_cg = m_gad;
+    m_cwin = NULL;
+    IIntuition->DisposeObject(colwin);
+    IIntuition->SetAttrs(refwin, WA_BusyPointer, FALSE, TAG_DONE);
+    SyncColors();
+    return TRUE;
 }
 
 void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
@@ -1379,7 +1521,6 @@ int CGUI :: Handle()
     struct MyMessage *mymsg;
     int refresh, redrawpreview;
     int menu, menunum, itemnum;
-    uint32 triplet[3];
     struct InputEvent *ie;
 
     if (m_sigmask == 0)
@@ -1431,13 +1572,7 @@ int CGUI :: Handle()
             switch (result & WMHI_GADGETMASK)
             {
             case GADID_PALETTE:
-                m_activepen = code;
-                IGraphics->GetRGB32(m_s->ViewPort.ColorMap, m_pens[m_activepen], 1, triplet);
-                SetRedComponent(triplet[0] >> 24);
-                SetGreenComponent(triplet[1] >> 24);
-                SetBlueComponent(triplet[2] >> 24);
-                UpdateColorWheel();
-                UpdateColorSliders();
+                SelectPen(code);
                 break;
             case GADID_NEW:
                 NewIcon();
@@ -1991,9 +2126,9 @@ Object *CGUI :: CreateView()
         EndGroup;
 }
 
-/* The colours at the bottom: palette, brightness, colour wheel and the
-   RGBA sliders. */
-Object *CGUI :: CreateColors()
+/* The colours at the bottom of the main window and in the colour window:
+   palette, brightness, colour wheel and the RGBA sliders, made into g[]. */
+Object *CGUI :: CreateColors(struct Gadget **g)
 {
         uint32 triplet[3];
 
@@ -2002,30 +2137,31 @@ Object *CGUI :: CreateColors()
         SetGreenComponent(triplet[1] >> 24);
         SetBlueComponent(triplet[2] >> 24);
         return HGroupObject,
-                        StartMember, m_gad[GADID_PALETTE] = (struct Gadget *)PaletteObject,
+                        StartMember, g[GADID_PALETTE] = (struct Gadget *)PaletteObject,
                                 GA_ID, GADID_PALETTE,
                                 PALETTE_NumColors, COLORS,
                                 PALETTE_ColorTable, m_pens,
+                                PALETTE_Colour, m_activepen,
                                 GA_RelVerify, TRUE,
                         EndMember,
                         CHILD_MinWidth, 212,
-                        StartMember, m_gad[GADID_GRADIENT] = (struct Gadget *)GradientObject,
+                        StartMember, g[GADID_GRADIENT] = (struct Gadget *)GradientObject,
                                 GA_ID,                                  GADID_GRADIENT,
                                 GRAD_KnobPixels,                20,
                                 PGA_Freedom,                     LORIENT_VERT,
                         EndMember,
                         CHILD_WeightedWidth, 0,
                         CHILD_MinWidth, 24,
-                        StartMember, m_gad[GADID_COLORWHEEL] = (struct Gadget *)ColorWheelObject,
+                        StartMember, g[GADID_COLORWHEEL] = (struct Gadget *)ColorWheelObject,
                                 GA_ID, GADID_COLORWHEEL,
                                 WHEEL_Screen, m_s,
-                                WHEEL_GradientSlider,   m_gad[ GADID_GRADIENT ],
+                                WHEEL_GradientSlider,   g[ GADID_GRADIENT ],
                                 WHEEL_KeepAspect, TRUE,
                                 WHEEL_Red, triplet[0],
                                 WHEEL_Green, triplet[1],
                                 WHEEL_Blue, triplet[2],
                                 GA_FollowMouse, TRUE,
-                                GA_Previous, m_gad[ GADID_GRADIENT ],
+                                GA_Previous, g[ GADID_GRADIENT ],
                                 GA_RelVerify, TRUE,
                         EndMember,
                         CHILD_WeightedWidth, 0,
@@ -2034,7 +2170,7 @@ Object *CGUI :: CreateColors()
                         StartMember, VGroupObject,
                         LAYOUT_SpaceInner, FALSE,
                         LAYOUT_VertAlignment, LALIGN_CENTER,
-                        StartMember, m_gad[ GADID_RED ] = (struct Gadget *)SliderObject,
+                        StartMember, g[ GADID_RED ] = (struct Gadget *)SliderObject,
                                 GA_ID,                                  GADID_RED,
                                 GA_RelVerify,                   TRUE,
                                 SLIDER_Level,                   m_red,
@@ -2050,7 +2186,7 @@ Object *CGUI :: CreateColors()
                         CHILD_WeightedHeight,   0,
                         CHILD_MinWidth,                 128,
                         CHILD_MaxWidth,                 256,
-                        StartMember, m_gad[ GADID_GREEN ] = (struct Gadget *)SliderObject,
+                        StartMember, g[ GADID_GREEN ] = (struct Gadget *)SliderObject,
                                 GA_ID,                                  GADID_GREEN,
                                 GA_RelVerify,                   TRUE,
                                 SLIDER_Level,                         m_green,
@@ -2065,7 +2201,7 @@ Object *CGUI :: CreateColors()
                         Label("Green"),
                         CHILD_WeightedHeight,   0,
                         CHILD_MaxWidth,                 256,
-                        StartMember, m_gad[ GADID_BLUE ] = (struct Gadget *)SliderObject,
+                        StartMember, g[ GADID_BLUE ] = (struct Gadget *)SliderObject,
                                 GA_ID,                                  GADID_BLUE,
                                 GA_RelVerify,                   TRUE,
                                 SLIDER_Level,                         m_blue,
@@ -2080,9 +2216,9 @@ Object *CGUI :: CreateColors()
                         Label("Blue"),
                         CHILD_WeightedHeight,   0,
                         CHILD_MaxWidth,                 256,
-                        StartMember, m_gad[ GADID_ALPHA ] = (struct Gadget *)SliderObject,
+                        StartMember, g[ GADID_ALPHA ] = (struct Gadget *)SliderObject,
                                 GA_ID,                                  GADID_ALPHA,
-                                SLIDER_Level,                   255,
+                                SLIDER_Level,                   m_alpha,
                                 SLIDER_Orientation,     SORIENT_HORIZ,
                                 SLIDER_Max,                     255,
                                 SLIDER_LevelFormat,     "%3ld",
@@ -2391,7 +2527,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                                     EndObject,
                                     CHILD_WeightedHeight, 0,
                                     LAYOUT_AddChild, CreateView(),
-                                    LAYOUT_AddChild, CreateColors(),
+                                    LAYOUT_AddChild, CreateColors(m_gad),
                                     CHILD_WeightedHeight, 0,
                                     CHILD_MinHeight, 110,
                                 EndGroup,

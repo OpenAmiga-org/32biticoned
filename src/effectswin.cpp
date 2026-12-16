@@ -23,7 +23,7 @@
 enum
 {
     FXID_ZOOMED = 1, FXID_NATURAL, FXID_BRIGHT, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF, FXID_SIZE, FXID_SIZEDEF,
-    FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWDEF,
+    FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_COUNT
 };
 
@@ -112,6 +112,60 @@ static Object *FxSlider(Object **gad, int id, int min, int max, int level)
         SLIDER_LevelFormat, "%ld",
         SLIDER_LevelPlace, PLACETEXT_RIGHT,
         SLIDER_LevelMaxLen, 4,
+    EndObject;
+}
+
+/* The softness levels (tenths) as text, 0.0 to 4.0. */
+static char softtxt[FX_SOFT_MAX + 1][4];
+
+/* Shows a softness level: the slider formats the returned string with
+   "%s". It can run on the input.device task, so it only reads the table. */
+static ULONG softlevelfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
+{
+    int32 v = (int32)IUtility->GetTagData(SLIDER_Level, 0, tags);
+
+    if (v < 0) v = 0;
+    if (v > FX_SOFT_MAX) v = FX_SOFT_MAX;
+    return (ULONG)softtxt[v];
+}
+
+static struct Hook softlevelhook = {{NULL, NULL}, (HOOKFUNC)softlevelfunc, NULL, NULL};
+
+static Object *FxSoftSlider(Object **gad, int id, int max)
+{
+    int i;
+
+    for (i = 0; i <= FX_SOFT_MAX; i++)
+    {
+        softtxt[i][0] = '0' + i / 10;
+        softtxt[i][1] = '.';
+        softtxt[i][2] = '0' + i % 10;
+        softtxt[i][3] = '\0';
+    }
+    return gad[id] = SliderObject,
+        GA_ID, id,
+        GA_RelVerify, TRUE,
+        ICA_TARGET, ICTARGET_IDCMP,
+        SLIDER_Min, 0,
+        SLIDER_Max, max,
+        SLIDER_Level, 0,
+        SLIDER_Orientation, SORIENT_HORIZ,
+        SLIDER_LevelFormat, "%s",
+        SLIDER_LevelHook, &softlevelhook,
+        SLIDER_LevelPlace, PLACETEXT_RIGHT,
+        SLIDER_LevelMaxLen, 4,
+    EndObject;
+}
+
+/* A button filled with the pen of the current colour. */
+static Object *FxColourButton(Object **gad, int id, LONG pen)
+{
+    return gad[id] = ButtonObject,
+        GA_ID, id,
+        GA_RelVerify, TRUE,
+        GA_Text, "",
+        BUTTON_BackgroundPen, pen,
+        BUTTON_FillPen, pen,
     EndObject;
 }
 
@@ -331,8 +385,10 @@ void CGUI :: Effects()
                         CHILD_Label, LabelObject, LABEL_Text, "Horizontal", LabelEnd,
                         LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWY, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
                         CHILD_Label, LabelObject, LABEL_Text, "Vertical", LabelEnd,
-                        LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWSOFT, 0, FX_SOFT_MAX, 0),
+                        LAYOUT_AddChild, FxSoftSlider(gad, FXID_SHADOWSOFT, FX_SOFT_MAX),
                         CHILD_Label, LabelObject, LABEL_Text, "Softness", LabelEnd,
+                        LAYOUT_AddChild, FxColourButton(gad, FXID_SHADOWCOLOUR, m_pens[m_activepen]),
+                        CHILD_Label, LabelObject, LABEL_Text, "Colour", LabelEnd,
                     EndObject,
                     LAYOUT_AddChild, FxButton(gad, FXID_SHADOWDEF, "Def_ault"),
                     CHILD_WeightedWidth, 0,
@@ -419,6 +475,21 @@ void CGUI :: Effects()
                         FxSet(gad, win, &p);
                         fx->dirty = TRUE;
                         FxPush(fx, gad, win);
+                        break;
+                    case FXID_SHADOWCOLOUR:
+                        /* The current colour, chosen in the colour window;
+                           it is the main window's colour, not an undo step. */
+                        if (ColourWindow(fxwin))
+                        {
+                            int i;
+
+                            fx->shadowcolor = (uint32_t)(m_red & 0xFF) << 16 | (uint32_t)(m_green & 0xFF) << 8 | (uint32_t)(m_blue & 0xFF);
+                            for (i = 0; i <= fx->top; i++)
+                                fx->hist[i].shadowcolor = fx->shadowcolor;
+                            IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWCOLOUR], win, NULL,
+                                BUTTON_BackgroundPen, m_pens[m_activepen], BUTTON_FillPen, m_pens[m_activepen], TAG_DONE);
+                            fx->dirty = TRUE;
+                        }
                         break;
                     case FXID_SHADOWDEF:
                         /* No shadow. */

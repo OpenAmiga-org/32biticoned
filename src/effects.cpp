@@ -277,40 +277,54 @@ static int glow(uint32_t *img, int w, int h, int stride, int width)
 
 #define SHADOW_ALPHA 0.5    /* half transparent */
 
-/* One pass of a box blur of radius r along rows (step 1) or columns
-   (step w) of the w x h mask; outside the mask counts as 0. */
-static void boxblur(const float *in, float *out, int w, int h, int r, int alongx)
+#define FX_BLUR_R 16        /* 3 sigma at FX_SOFT_MAX (sigma 4.5) is 14 */
+
+/* One pass of a Gaussian blur (kernel k[-r..r]) along rows or columns of
+   the w x h mask; outside the mask counts as 0. */
+static void gaussblur(const float *in, float *out, int w, int h, const float *k, int r, int alongx)
 {
     int n = alongx ? w : h, lines = alongx ? h : w;
     int step = alongx ? 1 : w, next = alongx ? w : 1;
-    int l, i;
+    int l, i, j;
 
     for (l = 0; l < lines; l++)
     {
         const float *a = in + l * next;
         float *b = out + l * next;
-        double sum = 0.0, inv = 1.0 / (2 * r + 1);
 
-        for (i = 0; i <= r && i < n; i++)
-            sum += a[i * step];
         for (i = 0; i < n; i++)
         {
-            b[i * step] = (float)(sum * inv);
-            if (i + r + 1 < n)
-                sum += a[(i + r + 1) * step];
-            if (i - r >= 0)
-                sum -= a[(i - r) * step];
+            int lo = i - r < 0 ? -i : -r, hi = i + r >= n ? n - 1 - i : r;
+            float sum = 0.0f;
+
+            for (j = lo; j <= hi; j++)
+                sum += a[(i + j) * step] * k[j];
+            b[i * step] = sum;
         }
     }
 }
 
 /* A copy of the picture's shape in `color`, moved by dx, dy and blurred
-   by `soft` pixels, behind the picture. */
+   by `soft` (tenths, up to FX_SOFT_MAX), behind the picture. */
 static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy, int soft, uint32_t color)
 {
-    float *mask, *tmp = NULL;
-    int x, y, pass;
+    float *mask, *tmp = NULL, kern[2 * FX_BLUR_R + 1], *k = kern + FX_BLUR_R;
+    int x, y, r = 0;
     double cr = (color >> 16) & 0xFF, cg = (color >> 8) & 0xFF, cb = color & 0xFF;
+
+    if (soft > 0)
+    {
+        /* As wide as three box blurs of radius v: sigma = sqrt(v (v + 1)). */
+        double v = soft / 10.0, sigma = sqrt(v * (v + 1.0)), sum = 0.0;
+
+        r = (int)ceil(3.0 * sigma);
+        if (r > FX_BLUR_R)
+            r = FX_BLUR_R;
+        for (x = -r; x <= r; x++)
+            sum += (k[x] = (float)exp(-(x * x) / (2.0 * sigma * sigma)));
+        for (x = -r; x <= r; x++)
+            k[x] = (float)(k[x] / sum);
+    }
 
     mask = (float *)malloc((size_t)w * h * sizeof(float));
     if (soft > 0)
@@ -327,13 +341,11 @@ static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy, int s
             mask[y * w + x] = (sx < 0 || sy < 0 || sx >= w || sy >= h) ? 0.0f :
                 (float)((img[sy * stride + sx] >> 24) / 255.0 * SHADOW_ALPHA);
         }
-    /* Three box blurs come close to a Gaussian blur. */
     if (soft > 0)
-        for (pass = 0; pass < 3; pass++)
-        {
-            boxblur(mask, tmp, w, h, soft, 1);
-            boxblur(tmp, mask, w, h, soft, 0);
-        }
+    {
+        gaussblur(mask, tmp, w, h, k, r, 1);
+        gaussblur(tmp, mask, w, h, k, r, 0);
+    }
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
         {

@@ -13,7 +13,7 @@
 #define FX_SIZE_MIN     50
 #define FX_SIZE_MAX     150
 #define FX_SHADOW_MAX   16
-#define FX_SOFT_MAX     10
+#define FX_SOFT_MAX     40  /* tenths: 0.0 to 4.0 */
 
 struct FxParams
 {
@@ -21,7 +21,7 @@ struct FxParams
     int glow;       /* glow width in pixels, 0 = no glow */
     int size;       /* percent, 100 = unchanged */
     int shadowx, shadowy;   /* shadow offset in pixels */
-    int shadowsoft;         /* shadow blur radius in pixels, 0 = sharp */
+    int shadowsoft;         /* shadow softness in tenths, 0 = sharp */
     uint32_t shadowcolor;   /* 0x00RRGGBB */
     /* No shadow when the offset and the softness are all 0. */
 };
