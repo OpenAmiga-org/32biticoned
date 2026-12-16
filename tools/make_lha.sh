@@ -4,10 +4,10 @@
 #   (build src/iconed first, see README.md "Building")
 #   tools/make_lha.sh            pack dist/32biticoned.lha
 #   tools/make_lha.sh --release  also copy it and its readme to $RELEASES
+#                                (the readme goes beside the archive, not in it)
 #
 # Layout of the archive:
 #   32biticoned.info              drawer icon
-#   32biticoned.readme(.info)     OS4Depot readme
 #   32biticoned/
 #     iconed(.info)               the program (stripped)
 #     Images/                     toolbar images for systems without AISS
@@ -44,7 +44,7 @@ if [ "$top" != "$ver ($date)" ]; then
 	echo "package/32biticoned.readme: newest History entry is '$top', expected '$ver ($date)'" >&2
 	exit 1
 fi
-for f in 32biticoned iconed GettingStarted.guide LICENSE 32biticoned.readme; do
+for f in 32biticoned iconed GettingStarted.guide LICENSE; do
 	if [ ! -f "$I/$f.info" ]; then
 		echo "package/icons/$f.info is missing (made with tools/make_icons.py and mkicon in an AmigaOS 4 guest)" >&2
 		exit 1
@@ -63,11 +63,11 @@ cp "$ROOT/LICENSE" "$D/"
 sed -e "s/@VERSION@/$ver/g" -e "s/@DATE@/$date/g" "$ROOT/package/32biticoned.readme" \
 	| iconv -f UTF-8 -t ISO-8859-1 > "$STAGE/32biticoned.readme"
 # icons saved by icon.library itself (tools/make_icons.py)
-cp "$I/32biticoned.info" "$I/32biticoned.readme.info" "$STAGE/"
+cp "$I/32biticoned.info" "$STAGE/"
 cp "$I/iconed.info" "$I/GettingStarted.guide.info" "$I/LICENSE.info" "$D/"
 
 rm -f "$OUT"
-(cd "$STAGE" && "$LHA" aq2o5 "$OUT" 32biticoned.info 32biticoned.readme 32biticoned.readme.info 32biticoned)
+(cd "$STAGE" && "$LHA" aq2o5 "$OUT" 32biticoned.info 32biticoned)
 "$LHA" l "$OUT"
 echo "iconed $ver ($date) -> $OUT"
 
