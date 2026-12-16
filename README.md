@@ -19,6 +19,8 @@ Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&
 - `package/32biticoned/`: files for the archive: `GettingStarted.guide`
   and `Images/`, toolbar images for systems without AISS.
 - `package/icons/`: the release icons (`.info`) and their pictures.
+- `docs/workspace.md`: the agreed design for projects, the project
+  explorer, image tabs and Build (not built yet).
 - `tools/make_lha.sh`: packs `dist/32biticoned.lha`.
 - `tools/make_icons.py`: prepares the icon pictures for mkicon.
 - `tools/update_readme.py`: makes the Changelog below from the readme.

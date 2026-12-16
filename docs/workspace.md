@@ -1,0 +1,275 @@
+# iconed: projects and the project explorer (design)
+
+Status: agreed design, not built yet (December 2026). It is meant for
+iconed 2.x on the `development` branch.
+
+## Why
+
+iconed edits one icon, or a few in tabs, and forgets everything when it
+quits. Icon designers work on sets: a theme, or all the icons of a
+program. This design borrows from software IDEs. A project is a drawer.
+A project explorer shows its drawers and files, and double-clicking a
+file opens it in a tab. The work is kept as sources, and a Build makes
+all the icons at once.
+
+Quick editing stays as it is now: open any icon from anywhere, change
+it, save it, with no project at all.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| Project | A root drawer with a project file in it. |
+| Project file | `<name>.iconed` in the root drawer: the project's settings and session. |
+| `.iced` file | One icon with everything iconed keeps: layers, both images, hidden layers, tool types, default tool, type, position. It replaces today's `.iconproject` (the name: an icon "frozen" with all its layers). |
+| Source | What iconed edits for a name: the `.iced` file if there is one, otherwise the `.info` file. |
+| Build folder | `build/` in the project root, where Build writes the icons. |
+| Quick mode | iconed with no project open: today's behaviour. |
+
+## Rename: `.iconproject` becomes `.iced`
+
+The word "project" now means the drawer-based project. So, first:
+
+- Layered icons are saved as `.iced`. Old `.iconproject` files still
+  load (the format is the same), so nothing saved with the 2.0 beta is
+  lost.
+- In quick mode the toolbar buttons and menu items Load project, Save
+  project and Save project as become **Save with layers** and **Save
+  with layers as...**. Open reads `.info`, `.iced` and `.iconproject`
+  (and pictures once image tabs exist, step 5), so there is no separate
+  load item. In a project these two items are not needed: Save writes
+  the `.iced` file there (see Sources, Save and Export), so they are
+  disabled while a project is open.
+- The images `projectopen`, `projectsave` and `projectsaveas` get new
+  names for the layer buttons. New images for them, and for the real
+  project actions (New project, Open project, Build), come from the icon
+  creation session.
+- The readme, `GettingStarted.guide` and the History follow.
+
+## Starting iconed
+
+### Started without a file
+
+A start window opens over the main window:
+
+- A list of the last used projects, newest first, with the newest
+  selected. Each entry shows the project's name and its drawer, so two
+  projects with the same name can be told apart. Up to about 10.
+- **Open**, or Return, or a double-click on an entry: opens that
+  project.
+- **New project...**: asks for the root drawer and a name, then makes
+  the project file and the `build/` drawer.
+- **Open other...**: a drawer requester for a project that is not in
+  the list.
+- **No project**, or Esc, or the close gadget: quick mode.
+- A project that cannot be found (its volume is not mounted, or it was
+  deleted) stays in the list, marked "not found". Opening it says why;
+  **Remove** takes it out of the list.
+
+The recent list is kept in iconed's settings
+(`ENVARC:32biticoned.config`), not in a project.
+
+### Started on a file
+
+No start window: the file opens in quick mode at once, and the last
+project is not touched. This covers:
+
+- iconed as the default tool of an icon, or an icon shift-clicked with
+  iconed;
+- `iconed <file>` from the Shell.
+
+Workbench passes the object (`foo`, a drawer, or a disk), not
+`foo.info`; iconed then opens that object's icon (`foo.info`,
+`Disk.info` for a disk). For a picture this is open, see Not decided
+yet.
+
+This is all new: iconed reads no arguments today.
+
+### An icon dropped on the window
+
+iconed's window is an AppWindow. A dropped icon opens in a new tab
+while iconed runs: as a project file when it lies in the open project's
+drawers, otherwise as a file from outside the project (see below).
+
+## Quick mode
+
+- No explorer (or an empty one that says "No project"); the view gets
+  the room.
+- Open reads any `.info`, `.iced` or picture from anywhere.
+- Save always writes the icon (`.info`), as now: back where it came
+  from, or, for a tab opened from an `.iced` file, beside it with the
+  same name. Save with layers writes the `.iced` file.
+
+## The Project menu
+
+- **New project...**
+- **Open project...**
+- The recent projects.
+- **Close project** (back to quick mode).
+- **Build**
+- **Rebuild all**
+- **Project settings...** (for now: turn the Export question back on,
+  see Export).
+
+**Quit** stays at the end of the Project menu.
+
+Today's first menu (also called Project, with the icon items) becomes
+the **Icon** menu, for the current tab: New icon, Open..., Save, Save
+with layers (as)..., Export icon, Close. The Icon Type, Sketchboard and
+Images menus stay.
+
+## Files in a project
+
+- **Project file**, `<name>.iconed` in the root:
+  - the open tabs, the current tab and the window layout (the session);
+  - the per-file settings, keyed by the path relative to the root: the
+    transparent colours chosen for a palette picture, the last size
+    chosen for an icon made from it, and the like;
+  - the "Don't ask again" choice for Export.
+
+  One file rather than small files beside the pictures: it is one file
+  to back up, and the artist's drawers stay clean. (AmigaOS has no
+  hidden-file convention like Unix dot files, so small files would show
+  in directory listings and in Workbench's Show all files view.)
+- **Sources**: the `.info` and `.iced` files in the project's drawers.
+- **`build/`**: the output of Build, with the same drawer structure as
+  the project.
+
+## The project explorer
+
+- A tree at the left of the window; the toolbox moves to the right of
+  it.
+- Drawers give the structure. `build/` is left out.
+- What it lists:
+  - Icons: `.info` and `.iced` files. `foo.info`, `foo.iced` or both
+    make one entry, `foo`, so an icon that has not been exported yet (it
+    has only an `.iced` file) is listed too. Each is an entry of its
+    own, whatever its icon type, so the drawer icon `Gfx.info` is an
+    entry next to the drawer `Gfx`.
+  - When an icon entry has the name of a listed picture (`logo.png`
+    and its icon `logo.png.info`), the icon is shown as
+    `logo.png.info`, so that the two can be told apart.
+  - Pictures: any file datatypes can read as a picture (PNG, JPEG,
+    IFF-ILBM, GIF and whatever datatypes the user has), not a list of
+    extensions. They show with their full name, such as `logo.png`.
+    Datatypes have to read the start of each file to tell, so a drawer
+    is checked only when it is opened in the tree, and the result is
+    remembered.
+- Version 1 shows names only; the tree's open/close marks tell drawers
+  from files. Later: each icon's image, scaled down to the height of the
+  font, so that the tree stays easy to read.
+- Later, perhaps: a mark per icon entry, as in an IDE: only `.info`
+  (imported, no layers), not exported yet, exported, changed since the
+  export.
+- Double-click:
+  - an icon entry opens its source in an icon tab (the `.iced` file if
+    there is one, with its layers; otherwise the `.info`), or goes to
+    its tab if it is open already;
+  - a picture opens in an image tab.
+
+## Sources, Save and Export
+
+- An existing `.info` is a source. A designer who already has a drawer
+  of icons makes it a project, and those icons are the starting point.
+- **Save** in a project writes the `.iced` file beside the `.info`. The
+  user never has to see the `.iced` file: the explorer shows one entry.
+- **Export icon** is an active choice: it writes the `.info` in the
+  source tree, from the visible layers. When a `.info` is there already
+  it asks first: "foo.info exists. Replace it?" with **Replace** and
+  **Cancel**, and a **Don't ask again** checkbox. That choice is kept in
+  the project file, so it applies to this project only; Project
+  settings turns the question back on.
+
+## Build
+
+- **Build** makes, for every icon entry whose source is newer than its
+  output, `build/<same path>/<name>.info`. **Rebuild all** makes every
+  one.
+- The source is the `.iced` file if there is one, otherwise the
+  `.info`. A `.info` without an `.iced` file is saved again as a 32-bit
+  AmigaOS 4 icon.
+- A small window shows the progress and lists what was built and what
+  failed.
+
+## Files from outside the project
+
+Open works on any file while a project is open. Such a tab is marked
+(its name in another style). It is not part of the project's session,
+Build ignores it, and Save writes it back where it came from, as in
+quick mode.
+
+## Image tabs
+
+- A picture opens in an image tab: read-only, any size, with zoom,
+  scrolling, the Select tool and Copy. Copy and the Brush then work as
+  between icon tabs.
+- Everything is 32-bit inside iconed:
+  - pictures with an alpha channel (32-bit PNG) keep it;
+  - pictures without alpha and without a palette (JPEG, 24-bit PNG,
+    deep IFF) become 32-bit, fully opaque;
+  - palette pictures go through the transparency window first (below),
+    then become 32-bit.
+- Image tabs free their memory when they are closed. A picture of
+  4000 x 3000 pixels takes 48 MB at 32 bits, so a very large picture
+  should get a warning.
+
+### The transparency window (palette pictures)
+
+- The picture's palette as a grid, and a preview over a checkerboard.
+- Click colours in the grid or in the preview to make them transparent;
+  several colours can be picked.
+- **None** keeps the picture opaque. **OK** converts it.
+- A palette picture that says itself which colour is transparent (a GIF
+  transparent index, an IFF mask colour, an 8-bit PNG with
+  transparency) skips the window for now and uses the picture's own
+  transparency: one colour, or for a PNG the alpha of each palette
+  entry.
+- In a project, the colours chosen are kept in the project file for
+  that picture.
+
+## New icon from an image or a selection
+
+- In an image tab, **New icon from selection** (or from the whole image
+  when nothing is selected) opens a size window first:
+  - the icon size (up to 256 x 256);
+  - how the picture fits: scale to fit, scale to fill and crop, or 1:1
+    (cut out at the real size).
+- The new icon opens in an icon tab; saving it works as for any other
+  icon. Scaling reuses the bilinear sampling of the Size effect
+  (`sample()` in `src/effects.cpp`), with a new function that scales
+  from the selection's size to the icon size (the Size effect itself
+  keeps the canvas size).
+
+## Order of work
+
+Each step is useful on its own.
+
+1. Rename `.iconproject` to `.iced`, with the new wording in the
+   toolbar and menus.
+2. Projects: the project file, the start window, the Project menu
+   (New, Open, recent, Close), and the open tabs restored.
+3. Starting on a file (Workbench and Shell arguments) and icons dropped
+   on the window.
+4. The project explorer: drawers, `.info` and `.iced` as one entry per
+   name, and pictures; double-click opens a tab. Save writes the `.iced`
+   file; Export with its question.
+5. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;
+   everything 32-bit.
+6. The transparency window for palette pictures.
+7. New icon from an image or a selection, with the size window.
+8. Build and Rebuild all.
+9. Images in the explorer, scaled to the font height.
+10. Later: the explorer's state marks, and batch actions such as one
+    effect on many icons.
+
+## Not decided yet
+
+- Where the toolbox goes for good (for now it moves over for the
+  explorer).
+- Whether image tabs will ever be editable (they are read-only for
+  now).
+- The images for the new buttons (from the icon creation session).
+- What iconed opens when it is the default tool of a picture's icon
+  (`logo.png.info`): the picture in an image tab, or the icon.
+- The project file's extension: `.iconed` is only a working name, and
+  it is close to `.iced`.
