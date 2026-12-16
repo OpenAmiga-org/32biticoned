@@ -1,4 +1,4 @@
-/* The Effects window: brightness, glow and size of the current image,
+/* The Effects window: brightness, glow, size and shadow of the current image,
    shown live, with its own undo/redo. Modal to the main window. */
 
 #define ALL_REACTION_CLASSES
@@ -23,6 +23,7 @@
 enum
 {
     FXID_ZOOMED = 1, FXID_NATURAL, FXID_BRIGHT, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF, FXID_SIZE, FXID_SIZEDEF,
+    FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_COUNT
 };
 
@@ -122,6 +123,20 @@ static Object *FxButton(Object **gad, int id, const char *text)
     EndObject;
 }
 
+/* An image button with the text's underlined key as its shortcut; the
+   text itself when there is no image. */
+static Object *FxImageButton(Object **gad, int id, Object *image, const char *text, const char *key)
+{
+    if (image == NULL)
+        return FxButton(gad, id, text);
+    return gad[id] = ButtonObject,
+        GA_ID, id,
+        GA_RelVerify, TRUE,
+        GA_Image, image,
+        GA_ActivateKey, key,
+    EndObject;
+}
+
 static void FxGet(Object **gad, struct FxParams *p)
 {
     uint32 v;
@@ -132,6 +147,10 @@ static void FxGet(Object **gad, struct FxParams *p)
     p->glow = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SIZE], &v);
     p->size = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWX], &v);
+    p->shadowx = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWY], &v);
+    p->shadowy = (int32)v;
 }
 
 static void FxSet(Object **gad, struct Window *win, const struct FxParams *p)
@@ -139,6 +158,8 @@ static void FxSet(Object **gad, struct Window *win, const struct FxParams *p)
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_BRIGHT], win, NULL, SLIDER_Level, p->brightness, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_GLOW], win, NULL, SLIDER_Level, p->glow, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SIZE], win, NULL, SLIDER_Level, p->size, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWX], win, NULL, SLIDER_Level, p->shadowx, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWY], win, NULL, SLIDER_Level, p->shadowy, TAG_DONE);
 }
 
 static void FxShow(struct FxState *fx, Object **gad, struct Window *win)
@@ -297,11 +318,25 @@ void CGUI :: Effects()
                     CHILD_WeightedWidth, 0,
                 EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Size", LabelEnd,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, VGroupObject,
+                        LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWX, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
+                        CHILD_Label, LabelObject, LABEL_Text, "Horizontal", LabelEnd,
+                        LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWY, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
+                        CHILD_Label, LabelObject, LABEL_Text, "Vertical", LabelEnd,
+                    EndObject,
+                    LAYOUT_AddChild, FxButton(gad, FXID_SHADOWDEF, "Def_ault"),
+                    CHILD_WeightedWidth, 0,
+                    CHILD_WeightedHeight, 0,
+                EndObject,
+                CHILD_Label, LabelObject, LABEL_Text, "Shadow", LabelEnd,
             EndObject,
             CHILD_WeightedHeight, 0,
             LAYOUT_AddChild, HGroupObject,
-                LAYOUT_AddChild, FxButton(gad, FXID_UNDO, "_Undo"),
-                LAYOUT_AddChild, FxButton(gad, FXID_REDO, "Red_o"),
+                LAYOUT_AddChild, FxImageButton(gad, FXID_UNDO, ToolbarImage(0), "_Undo", "u"),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, FxImageButton(gad, FXID_REDO, ToolbarImage(1), "Red_o", "o"),
+                CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, EndObject,
                 LAYOUT_AddChild, FxButton(gad, FXID_RESET, "_Reset"),
             EndObject,
@@ -343,6 +378,8 @@ void CGUI :: Effects()
                     case FXID_BRIGHT:
                     case FXID_GLOW:
                     case FXID_SIZE:
+                    case FXID_SHADOWX:
+                    case FXID_SHADOWY:
                         fx->dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
@@ -369,6 +406,15 @@ void CGUI :: Effects()
                         p.size = FxDefaultSize(fx->src, fx->w, fx->h, 256, p.glow > 0 ? p.glow : fx_default_glow);
                         if (p.size == 100)
                             p.size = 90;
+                        FxSet(gad, win, &p);
+                        fx->dirty = TRUE;
+                        FxPush(fx, gad, win);
+                        break;
+                    case FXID_SHADOWDEF:
+                        /* No shadow. */
+                        FxGet(gad, &p);
+                        p.shadowx = 0;
+                        p.shadowy = 0;
                         FxSet(gad, win, &p);
                         fx->dirty = TRUE;
                         FxPush(fx, gad, win);

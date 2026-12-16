@@ -2195,6 +2195,17 @@ struct BitMap *CGUI :: ReadImage(const char *name, uint32 *width, uint32 *height
     return bm;
 }
 
+/* The Undo (0) and Redo (1) images for the Effects window, made once and
+   kept until FreeImages(); NULL when there is none. */
+Object *CGUI :: ToolbarImage(int which)
+{
+    static const char *names[2][2] = {{"undo", "undo_s"}, {"redo", "redo_s"}};
+
+    if (m_fximage[which] == NULL)
+        m_fximage[which] = MakeImage(TBImage(names[which][0]), TBImage(names[which][1]));
+    return m_fximage[which];
+}
+
 /* An image from a picture file, with a second picture for the selected
    (pressed) state; NULL when the first picture cannot be read. */
 Object *CGUI :: MakeImage(const char *name, const char *selname)
@@ -2250,6 +2261,7 @@ void CGUI :: FreeImages()
             IGraphics->FreeBitMap(m_imagebm[m_numimages][1]);
     }
     m_closeimage = NULL;
+    m_fximage[0] = m_fximage[1] = NULL;
 }
 
 void CGUI :: FreeStateLabels()

@@ -25,6 +25,8 @@ void FxReset(struct FxParams *p)
     p->brightness = 0;
     p->glow = 0;
     p->size = 100;
+    p->shadowx = 0;
+    p->shadowy = 0;
 }
 
 static inline int clamp255(int v)
@@ -269,6 +271,43 @@ static int glow(uint32_t *img, int w, int h, int stride, int width)
     return 1;
 }
 
+/* ---- shadow -------------------------------------------------------- */
+
+#define SHADOW_ALPHA 0.5    /* how dark: half transparent black */
+
+/* A black copy of the picture's shape, moved by dx, dy, behind it. */
+static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy)
+{
+    uint32_t *copy;
+    int x, y;
+
+    if ((copy = (uint32_t *)malloc((size_t)w * h * sizeof(uint32_t))) == NULL)
+        return 0;
+    for (y = 0; y < h; y++)
+        memcpy(copy + y * w, img + y * stride, w * sizeof(uint32_t));
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            uint32_t c = copy[y * w + x];
+            int sx = x - dx, sy = y - dy;
+            double fa = (c >> 24) / 255.0, sa, oa;
+
+            if (fa >= 1.0 || sx < 0 || sy < 0 || sx >= w || sy >= h)
+                continue;
+            sa = (copy[sy * w + sx] >> 24) / 255.0 * SHADOW_ALPHA;
+            if (sa <= 0.0)
+                continue;
+            /* The picture over the shadow (black, so only its alpha). */
+            oa = fa + sa * (1.0 - fa);
+            img[y * stride + x] = (uint32_t)clamp255((int)(oa * 255.0 + 0.5)) << 24 |
+                (uint32_t)clamp255((int)(((c >> 16) & 0xFF) * fa / oa + 0.5)) << 16 |
+                (uint32_t)clamp255((int)(((c >> 8) & 0xFF) * fa / oa + 0.5)) << 8 |
+                (uint32_t)clamp255((int)((c & 0xFF) * fa / oa + 0.5));
+        }
+    free(copy);
+    return 1;
+}
+
 /* ---- all ----------------------------------------------------------- */
 
 int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int width)
@@ -319,5 +358,7 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
             }
     if (p->glow > 0)
         ok = glow(dst, w, h, stride, p->glow);
+    if (ok && (p->shadowx != 0 || p->shadowy != 0))
+        ok = shadow(dst, w, h, stride, p->shadowx, p->shadowy);
     return ok;
 }

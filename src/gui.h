@@ -151,6 +151,7 @@ private:
         BOOL    m_tabchanged;
         struct Gadget *m_tabsgad;
         Object *m_closeimage;
+        Object *m_fximage[2];                   /* Effects window: undo, redo */
         Object *m_images[MAXIMAGES];
         struct BitMap *m_imagebm[MAXIMAGES][2];
         int     m_numimages;
@@ -208,6 +209,7 @@ public:
 private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
         Object *MakeImage(const char *name, const char *selname);
+        Object *ToolbarImage(int which);
         void    FreeImages();
         void    FreeStateLabels();
         void    SetState(int state);
@@ -287,6 +289,7 @@ public:
                 m_curdoc = -1;
                 m_tabsgad = NULL;
                 m_closeimage = NULL;
+                m_fximage[0] = m_fximage[1] = NULL;
                 m_numimages = 0;
                 m_gadsoff = FALSE;
                 m_pensize = 1;

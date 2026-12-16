@@ -1,7 +1,7 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
-/* Image effects: size, brightness and glow, applied in that order to an
+/* Image effects: size, brightness, glow and shadow, applied in that order to an
    ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
    Amiga calls, so it can be tested on any machine. */
 
@@ -12,12 +12,14 @@
 #define FX_GLOW_MAX     20
 #define FX_SIZE_MIN     50
 #define FX_SIZE_MAX     150
+#define FX_SHADOW_MAX   16
 
 struct FxParams
 {
     int brightness; /* added to every colour channel, 0 = unchanged */
     int glow;       /* glow width in pixels, 0 = no glow */
     int size;       /* percent, 100 = unchanged */
+    int shadowx, shadowy;   /* shadow offset in pixels, 0, 0 = no shadow */
 };
 
 /* The AmigaOS 4 selected-image look (measured on the stock icons). */
