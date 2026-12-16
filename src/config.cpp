@@ -1,6 +1,7 @@
 
 #include "config.h"
 #include <stdio.h>
+#include <string.h>
 #include <intuition/intuition.h>
 #include <classes/window.h>
 #include <proto/intuition.h>
@@ -34,7 +35,8 @@ const UBYTE defaultpalette[COLORS * 3] =
 
 union anyconfig
 {
-    struct config v2;
+    struct config v3;
+    struct config_v2 v2;
     struct config_v1 v1;
 };
 
@@ -48,7 +50,9 @@ static int ReadConfig(const char *name, union anyconfig *cfg)
     if ((f = fopen(name, "r")) != NULL)
     {
         len = fread(cfg, 1, sizeof(union anyconfig), f);
-        if (len == sizeof(struct config) && cfg->v2.version == 2)
+        if (len == sizeof(struct config) && cfg->v3.version == 3)
+            version = 3;
+        else if (len == sizeof(struct config_v2) && cfg->v2.version == 2)
             version = 2;
         else if (len == sizeof(struct config_v1) && cfg->v1.version == 1)
             version = 1;
@@ -70,13 +74,26 @@ static void WriteConfig(const char *name, struct config *cfg)
 
 void CConfig :: LoadConfig()
 {
-    union anyconfig cfg;
+    static union anyconfig cfg;   /* 5.5 KB: not on the stack */
     int i, version;
 
     if ((version = ReadConfig(CONFIG_ENV, &cfg)) == 0)
         if ((version = ReadConfig(CONFIG_OLD, &cfg)) == 0)
             version = ReadConfig(CONFIG_OLDER, &cfg);
-    if (version == 2)
+    if (version == 3)
+    {
+        winbox = cfg.v3.winbox;
+        for (i = 0; i < COLORS * 3; i++)
+            colors[i] = cfg.v3.colors[i];
+        numrecent = 0;
+        for (i = 0; i < MAXRECENT; i++)
+        {
+            cfg.v3.recent[i][RECENTLEN - 1] = '\0';
+            if (cfg.v3.recent[i][0] != '\0')
+                strcpy(recent[numrecent++], cfg.v3.recent[i]);
+        }
+    }
+    else if (version == 2)
     {
         winbox = cfg.v2.winbox;
         for (i = 0; i < COLORS * 3; i++)
@@ -91,7 +108,7 @@ void CConfig :: LoadConfig()
 
 void CConfig :: SaveConfig(CGUI *gui)
 {
-    struct config cfg;
+    static struct config cfg;   /* 5.5 KB: not on the stack */
     struct Window *win;
     APTR oldwin;
     int i;
@@ -102,6 +119,9 @@ void CConfig :: SaveConfig(CGUI *gui)
     {
         IGraphics->GetRGB32(gui->m_s->ViewPort.ColorMap, gui->m_pens[i], 1, &cfg.colors[i * 3]);
     }
+    memset(cfg.recent, 0, sizeof(cfg.recent));
+    for (i = 0; i < numrecent; i++)
+        strcpy(cfg.recent[i], recent[i]);
     cfg.version = VERSION;
     oldwin = IDOS->SetProcWindow((APTR)-1);
     WriteConfig(CONFIG_ENV, &cfg);
@@ -109,3 +129,33 @@ void CConfig :: SaveConfig(CGUI *gui)
     IDOS->SetProcWindow(oldwin);
 }
 
+
+/* Puts a project at the top of the recent list. */
+void CConfig :: AddRecent(const char *path)
+{
+    int i;
+
+    if (strlen(path) >= RECENTLEN)
+        return;
+    for (i = 0; i < numrecent; i++)
+        if (strcasecmp(recent[i], path) == 0)
+        {
+            RemoveRecent(i);
+            break;
+        }
+    if (numrecent == MAXRECENT)
+        numrecent--;
+    for (i = numrecent; i > 0; i--)
+        strcpy(recent[i], recent[i - 1]);
+    strcpy(recent[0], path);
+    numrecent++;
+}
+
+void CConfig :: RemoveRecent(int i)
+{
+    if (i < 0 || i >= numrecent)
+        return;
+    for (; i < numrecent - 1; i++)
+        strcpy(recent[i], recent[i + 1]);
+    numrecent--;
+}

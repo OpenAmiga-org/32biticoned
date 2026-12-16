@@ -60,21 +60,27 @@ also works without AISS.
 
 ## Using it
 
-Start `iconed` from its icon. It opens its own screen with one window:
-the main toolbar (new, open, save, save as, save with layers, save with
-layers as, zoom, image, alpha channel, grid, move, copy, paste, effects)
-at the top, the paint tools on the left, the zoomed image with a preview
-of both icon images in the middle and the colours below the image. The
-radio buttons above the previews choose the image you edit (normal or
-selected); hold the mouse button on a preview to see the other image
-there. Each open icon has a tab above the image; New and Open add a tab,
-the tab's close button or Project/Close Icon closes it. When the last
-one is closed, the view says "No icon loaded" until New or Open adds a
-tab again. A tab marked with `*` has changes that are not saved; iconed
-asks before it closes or quits without saving them.
-`GettingStarted.guide` is the manual: the window, every tool, layers
-and saving with layers, the effects, the menus and the keys. Quit with
-the close gadget of the window or Project/Quit.
+Start `iconed` from its icon. It opens its own screen with one window,
+and over it the start window: open one of the last projects, make a new
+one, or choose No project (Esc) to work on single icons as before.
+Started on a file (`iconed <file>`, or as the default tool of an icon),
+iconed opens it at once without the start window. A project is a drawer
+of icons with a project file (name.icedp) in it, which remembers the
+icons that were open in tabs. The main window has the main toolbar (new,
+open, save, save as, save with layers, save with layers as, zoom, image,
+alpha channel, grid, move, copy, paste, effects) at the top, the paint
+tools on the left, the zoomed image with a preview of both icon images
+in the middle and the colours below the image. The radio buttons above
+the previews choose the image you edit (normal or selected); hold the
+mouse button on a preview to see the other image there. Each open icon
+has a tab above the image; New and Open add a tab, the tab's close
+button or Icon/Close Icon closes it. When the last one is closed, the
+view says "No icon loaded" until New or Open adds a tab again. A tab
+marked with `*` has changes that are not saved; iconed asks before it
+closes or quits without saving them. `GettingStarted.guide` is the
+manual: the window, every tool, layers and saving with layers, the
+effects, the menus and the keys. Quit with the close gadget of the
+window or Project/Quit.
 
 For an ellipse or a filled ellipse, press at the centre and drag
 outwards; the filled ellipse is smooth with Anti-alias on. To draw a
@@ -176,7 +182,7 @@ domain.
   tools on the left, the zoomed image with its scrollers and the
   preview in the middle, the colours at the bottom.
 - Tabs: several icons can be open at the same time, each with its own
-  undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the
+  undo. New and Open add a tab; Icon/Close Icon (Amiga+W) or the
   tab's close button closes one. Closing the last one leaves an empty
   view ("No icon loaded"); the buttons and menu items that need an
   icon are disabled until New or Open.
@@ -194,8 +200,15 @@ domain.
   with a checkbox; each has its own undo; the icon is saved with the
   visible layers merged.
 - GettingStarted.guide rewritten for 2.0.
+- Projects: a drawer of icons with a project file (name.icedp) that
+  remembers the open tabs. A start window lists the last projects;
+  the Project menu has New, Open and Close Project and the last ten
+  projects, and the icon items are now in the Icon menu.
+- iconed opens the files it is started on, from Workbench (as the
+  default tool of an icon, or with shift-click) or the Shell (`iconed
+  <file>`), with no start window.
 - .iced files keep the layers and the whole icon: Save with layers
-  and Save with layers as in the toolbar and the Project menu, and Open
+  and Save with layers as in the toolbar and the Icon menu, and Open
   opens them like icons (.iconproject files of beta 1 still open).
 - The view is larger than the icon: the icon can be scrolled anywhere
   in it, and drawing over its edges paints only the part inside.

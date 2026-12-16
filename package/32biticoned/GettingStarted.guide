@@ -17,6 +17,7 @@ everything with its layers in an .iced file to go on with later.
 
    @{" Introduction       " LINK Intro}  What iconed is, and what you need
    @{" The window         " LINK Window}  A tour of the one window
+   @{" Projects           " LINK Projects}  Drawers of icons, the start window
    @{" Icons and tabs     " LINK Tabs}  New, open, save, close
    @{" The two images     " LINK Images}  Normal and selected image, previews
    @{" The paint tools    " LINK Tools}  Freehand, shapes, eraser, pipette...
@@ -144,7 +145,7 @@ images, layers and undo.
 
    - @{b}New icon@{ub} and @{b}Open icon@{ub} add a tab. An untouched
      "Unnamed" icon makes way for an opened one.
-   - The close button on a tab, or Project/Close Icon (Amiga+W),
+   - The close button on a tab, or Icon/Close Icon (Amiga+W),
      closes that icon.
    - A tab marked with * has changes that are not saved. iconed asks
      before it closes such an icon, or quits.
@@ -380,20 +381,79 @@ it is hidden, both images, and everything else of the icon - its type,
 tool types, default tool and position. Use it to go on with an icon
 later; use Save icon to make the icon itself.
 
-   @{b}Open@{ub}               (toolbar, or Project/Open..., Amiga+O)
+   @{b}Open@{ub}               (toolbar, or Icon/Open..., Amiga+O)
                       opens an .iced file in a new tab, like an
                       icon. Save icon then writes name.info beside
                       it.
-   @{b}Save with layers@{ub}   (toolbar, or Project/Save with Layers,
+   @{b}Save with layers@{ub}   (toolbar, or Icon/Save with Layers,
                       Amiga+L) saves the .iced file; the first time
                       it asks for a name.
-   @{b}Save with layers as@{ub} (toolbar, or Project/Save with Layers
+   @{b}Save with layers as@{ub} (toolbar, or Icon/Save with Layers
                       as...) asks for a new name.
 
 When you save over an existing .iced file, iconed writes the new file
 first, so the old one stays if the save fails. Files saved by 2.0 beta
 1 (name.iconproject) open too; Save with layers then writes name.iced
 beside them.
+
+@ENDNODE
+
+@NODE Projects "Projects"
+
+@{b}Projects@{ub}
+
+A project is a drawer of icons you work on together, such as a theme or
+the icons of a program. Its project file, name.icedp, lies in that
+drawer and remembers which icons were open in tabs, and which tab was
+in front. Without a project iconed works as before (quick mode): open
+any icon from anywhere, change it, save it.
+
+@{b}The start window@{ub}
+
+When iconed starts, a window lists the projects you used last, the
+newest first and selected, each with its drawer:
+
+   @{b}Open@{ub}               Opens the selected project (also
+                      Return, or a double-click on it).
+   @{b}Remove from list@{ub}   Takes the project out of the list (its
+                      files stay).
+   @{b}New project...@{ub}     Makes a project (see below).
+   @{b}Open other...@{ub}      Opens a project that is not in the list.
+   @{b}No project@{ub}         Quick mode (also Esc, or the close
+                      gadget).
+
+A project that cannot be found (its disk is not mounted, or it was
+moved or deleted) is marked "not found"; opening it says why.
+
+@{b}Starting on a file@{ub}
+
+When iconed is started on a file, there is no start window: the file
+opens at once, with no project. That is the case when iconed is the
+default tool of an icon, when you shift-click an icon and then iconed,
+and for "iconed <file>" in the Shell. Workbench passes the object (a
+file, a drawer or a disk); iconed opens its icon (name.info, or
+Disk.info for a disk). An .iced file opens with its layers.
+
+@{b}New project@{ub}
+
+Choose the drawer in the requester and type the project's name in the
+File field (left empty, the drawer's name is used); a drawer name typed
+that does not exist yet is made. iconed writes name.icedp into the
+drawer and makes a drawer "build" beside it, for the Build of a later
+version.
+
+@{b}Open, close and the session@{ub}
+
+Open Project... opens a name.icedp file, or a drawer with one in it.
+Opening a project first closes the open tabs (iconed asks if one has
+changes that are not saved). It then opens the icons that were open the
+last time, with the same tab in front. Close Project, quitting, and
+opening another project save that list in the project file. Only icons
+inside the project's drawers count; an icon that was never saved, or
+one from elsewhere, is not kept.
+
+The window title shows the open project. The last ten projects are also
+in the Project menu, newest first.
 
 @ENDNODE
 
@@ -479,16 +539,26 @@ Load Image that of both images.
 
 @{b}Project@{ub}
 
+   New Project...                Makes a @{"project" LINK Projects}.
+   Open Project...               Opens a project.
+   Close Project                 Closes the project and its tabs.
+   (the last projects)           Opens one of them.
+   Build, Rebuild All            Not yet (a later version).
+   Project Settings...           Not yet.
+   Quit                Amiga+Q   Quits iconed.
+
+@{b}Icon@{ub} (the icon in the current tab)
+
    New Icon            Amiga+N   A new icon in a new tab.
    Open...             Amiga+O   Opens an icon or an .iced file in a
                                  new tab.
    Save Icon           Amiga+S   Saves the icon.
    Save Icon as...     Amiga+A   Saves it under a new name.
-   Close Icon          Amiga+W   Closes the icon in the current tab.
    Save with Layers    Amiga+L   Saves the icon with its layers
                                  (@{".iced" LINK SaveLayers}).
    Save with Layers as...        The same, under a new name.
-   Quit                Amiga+Q   Quits iconed.
+   Export Icon...                Not yet (a later version).
+   Close Icon          Amiga+W   Closes the icon in the current tab.
 
 @{b}Icon Type@{ub}
 
@@ -534,6 +604,7 @@ In the Effects window, u and o are Undo and Redo.
 
 iconed keeps the position and size of its window and the 32 colours of
 the palette in ENVARC:32biticoned.config, and saves them when it quits.
+The list of the last @{"projects" LINK Projects} is kept there too.
 Without the file it starts with its built-in settings (the window
 fills the screen). The palette of settings saved by iconed 1.x is
 taken over.
@@ -590,6 +661,8 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
    @{"Previews          " LINK Images}
+   @{"Projects          " LINK Projects}
+   @{"Start window      " LINK Projects}
    @{"Saving with layers" LINK SaveLayers}
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}

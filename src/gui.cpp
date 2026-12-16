@@ -19,6 +19,7 @@
 #include <proto/dos.h>
 #include <string.h>
 #include <proto/intuition.h>
+#include <proto/gadtools.h>
 #include <proto/graphics.h>
 #include <proto/utility.h>
 #include <proto/colorwheel.h>
@@ -87,35 +88,6 @@ int icontypes[]={WBDISK, WBDRAWER, WBTOOL, WBPROJECT, WBGARBAGE};
 extern uint32 colortable[256];
 struct BitMap *g_friendbm;
 
-struct NewMenu mymenu[]=
-{
-    {NM_TITLE, "Project", 0, 0, 0, 0},
-    {NM_ITEM,  "New Icon       ", "N", 0, 0, 0},
-    {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM,  "Open...        ", "O", 0, 0, 0},
-    {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM,  "Save Icon      ", "S", 0, 0, 0},
-    {NM_ITEM,  "Save Icon as...", "A", 0, 0, 0},
-    {NM_ITEM,  "Close Icon     ", "W", 0, 0, 0},
-    {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM,  "Save with Layers      ", "L", 0, 0, 0},
-    {NM_ITEM,  "Save with Layers as...", 0, 0, 0, 0},
-    {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM,  "Quit           ", "Q", 0, 0, 0},
-    {NM_TITLE, "Icon Type", 0, 0, 0, 0},
-    {NM_ITEM,  "Disk   ", "1", CHECKIT, 30, 0}, // 1
-    {NM_ITEM,  "Drawer ", "2", CHECKIT, 29, 0}, // 2
-    {NM_ITEM,  "Tool   ", "3", CHECKIT, 27, 0}, // 4
-    {NM_ITEM,  "Project", "4", CHECKIT|CHECKED, 23, 0}, // 8
-    {NM_ITEM,  "Garbage", "5", CHECKIT, 15, 0}, // 16
-    {NM_TITLE, "Sketchboard", 0, 0, 0, 0},
-    {NM_ITEM,  "Set sketchboard", "K", 0, 0, 0},
-    {NM_TITLE, "Images", 0, 0, 0, 0},
-    {NM_ITEM, "Copy Image   ", "C", 0, 0, 0},
-    {NM_ITEM, NM_BARLABEL, 0, 0, 0, 0},
-    {NM_ITEM, "Load Image...", "J", 0, 0, 0},
-    {NM_END}
-};
 
 char drawer[1024]="", picdrawer[1024]="", wintitle[256];
 
@@ -1214,6 +1186,15 @@ void CGUI :: SetTitle()
         snprintf(wintitle, sizeof(wintitle), "%s", scrname);
     else
         snprintf(wintitle, sizeof(wintitle), "%s%s", m_proj->GetName(), m_changed ? " (changed)" : "");
+    if (m_projfile[0] != '\0')
+    {
+        /* The project: its file's name without .icedp. */
+        const char *f = IDOS->FilePart(m_projfile);
+        size_t l = strlen(wintitle);
+
+        snprintf(wintitle + l, sizeof(wintitle) - l, "%s[Project %.*s]", m_proj != NULL ? "   " : " ",
+            (int)(strlen(f) - (HasSuffix(f, PROJECT_SUFFIX) ? strlen(PROJECT_SUFFIX) : 0)), f);
+    }
     IIntuition->SetWindowTitles(win, wintitle, scrname);
 }
 
@@ -1266,11 +1247,11 @@ void CGUI :: UpdateGadgets()
     };
     static const uint32 menus[] =
     {
-        FULLMENUNUM(MENU_PROJECT, ITEM_SAVE, NOSUB),
-        FULLMENUNUM(MENU_PROJECT, ITEM_SAVEAS, NOSUB),
-        FULLMENUNUM(MENU_PROJECT, ITEM_CLOSE, NOSUB),
-        FULLMENUNUM(MENU_PROJECT, ITEM_SAVELAYERS, NOSUB),
-        FULLMENUNUM(MENU_PROJECT, ITEM_SAVELAYERSAS, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_SAVE, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_SAVEAS, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_CLOSE, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB),
         FULLMENUNUM(MENU_SKETCHBOARD, NOITEM, NOSUB),
         FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
     };
@@ -1341,53 +1322,68 @@ void CGUI :: LoadImage()
    tab makes way for it. */
 void CGUI :: LoadIcon()
 {
-    CProject *newproj;
     struct Window *win;
     char *name, filename[256];
-    int old;
-    BOOL untouched;
 
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestFile(win, FALSE, drawer, filename)) == NULL)
         return;
-    if (HasSuffix(name, LAYERS_SUFFIX) || HasSuffix(name, OLDLAYERS_SUFFIX))
-    {
-        /* An icon saved with its layers. */
-        OpenLayers(name);
-        return;
-    }
+    OpenPath(name, FALSE);
+}
+
+/* Opens a file in a new tab: an icon (with or without ".info"), or an
+   icon saved with its layers. An untouched "Unnamed" icon in the current
+   tab makes way for it. quiet: no requester when it fails. */
+BOOL CGUI :: OpenPath(const char *path, BOOL quiet)
+{
+    CProject *newproj;
+    struct Window *win;
+    char name[1024];
+    int old;
+    BOOL untouched;
+    size_t n;
+
+    if (HasSuffix(path, LAYERS_SUFFIX) || HasSuffix(path, OLDLAYERS_SUFFIX))
+        return OpenLayers(path, quiet);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    snprintf(name, sizeof(name), "%s", path);
+    n = strlen(name);
+    if (HasSuffix(name, ".info"))
+        name[n - 5] = '\0';
+    else if (n > 0 && name[n - 1] == ':')
+        IDOS->AddPart(name, "Disk", sizeof(name));    /* a volume: Disk.info */
     newproj = new CProject;
-    if (newproj->LoadDiskIcon(name) == SUCCESS)
+    if (newproj->LoadDiskIcon(name) != SUCCESS)
     {
-        newproj->SetName(name);
-        old = m_curdoc;
-        untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]) &&
-            m_proj->GetNumLayers() <= 1;
-        if (AddDoc(newproj))
+        if (!quiet)
         {
-            if (untouched)
+            struct EasyStruct es =
             {
-                FreeDocAt(old);
-                m_curdoc = m_numdocs - 1;
-                ShowDoc();
-            }
+                sizeof(struct EasyStruct), 0, "32BitIconEd",
+                "Could not load the icon\n%s.info", "OK"
+            };
+            IIntuition->EasyRequest(win, &es, 0, name);
         }
-        else
-        {
-            newproj->FreeIcon();
-            delete newproj;
-        }
-    }
-    else
-    {
-        struct EasyStruct es =
-        {
-            sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "Could not load the icon\n%s.info", "OK"
-        };
-        IIntuition->EasyRequest(win, &es, 0, name);
         delete newproj;
+        return FALSE;
     }
+    newproj->SetName(name);
+    old = m_curdoc;
+    untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 && IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]) &&
+        m_proj->GetNumLayers() <= 1;
+    if (!AddDoc(newproj))
+    {
+        newproj->FreeIcon();
+        delete newproj;
+        return FALSE;
+    }
+    if (untouched)
+    {
+        FreeDocAt(old);
+        m_curdoc = m_numdocs - 1;
+        ShowDoc();
+    }
+    return TRUE;
 }
 
 /* A new icon of the type chosen in the Icon Type menu, in a new tab. */
@@ -1530,10 +1526,14 @@ int CGUI :: Handle()
 
     if (m_sigmask == 0)
         return 0;
-    IExec->Wait(m_sigmask);
+    /* A modal window (colour, effects) may have taken the signal of
+       messages that are still waiting. */
+    if (IsListEmpty(&m_port->mp_MsgList) && (m_appport == NULL || IsListEmpty(&m_appport->mp_MsgList)))
+        IExec->Wait(m_sigmask);
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     refresh = 0;
     redrawpreview = 0;
+    AppMessages();
     while ((mymsg = (struct MyMessage *)IExec->GetMsg(m_port)) != NULL)
     {
         if (mymsg->type == MYMSG_ZOOM)
@@ -1558,7 +1558,10 @@ int CGUI :: Handle()
         {
         case WMHI_CLOSEWINDOW:
             if (ConfirmQuit())
+            {
+                SaveSession();
                 returncode = CLOSE_APP;
+            }
             break;
         case WMHI_RAWKEY:
             IIntuition->GetAttr(WINDOW_InputEvent, m_win, (uint32 *)&ie);
@@ -1786,10 +1789,18 @@ int CGUI :: Handle()
             menu = result & WMHI_MENUMASK;
             menunum = MENUNUM(menu);
             itemnum = ITEMNUM(menu);
-            if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_PROJECT &&
-                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN || itemnum == ITEM_QUIT)))
-                break;
             if (menunum == MENU_PROJECT)
+            {
+                struct MenuItem *item = IIntuition->ItemAddress(win->MenuStrip, menu);
+
+                if (item != NULL && ProjectMenu((uint32)GTMENUITEM_USERDATA(item)))
+                    returncode = CLOSE_APP;
+                break;
+            }
+            if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_ICON &&
+                (itemnum == ITEM_NEW || itemnum == ITEM_OPEN)))
+                break;
+            if (menunum == MENU_ICON)
             {
                 if (itemnum == ITEM_NEW)
                     NewIcon();
@@ -1805,11 +1816,6 @@ int CGUI :: Handle()
                     SaveLayers(FALSE);
                 else if (itemnum == ITEM_SAVELAYERSAS)
                     SaveLayers(TRUE);
-                else if (itemnum == ITEM_QUIT)
-                {
-                    if (ConfirmQuit())
-                        returncode = CLOSE_APP;
-                }
             }
             else if (menunum == MENU_ICONTYPE)
             {
@@ -2456,6 +2462,15 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         TAG_DONE)) == NULL)
             return FAILURE;
         g_friendbm = m_s->RastPort.BitMap;
+        if ((m_vi = IGadTools->GetVisualInfo(m_s, TAG_DONE)) == NULL || (m_menustrip = BuildMenus()) == NULL)
+        {
+            if (m_vi != NULL)
+                IGadTools->FreeVisualInfo(m_vi);
+            m_vi = NULL;
+            IIntuition->CloseScreen(m_s);
+            m_s = NULL;
+            return FAILURE;
+        }
         edithook.h_Data = this;
         previewhook.h_Data = this;
         idcmphook.h_Data = this;
@@ -2480,6 +2495,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         }
         if (ObtainPens(cfg))
         {
+            m_appport = IExec->CreateMsgPort();
             if ((m_port = IExec->CreateMsgPort()) != NULL)
             {
                 m_tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
@@ -2504,7 +2520,9 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         WINDOW_GadgetHelp,      TRUE,
                         WINDOW_IDCMPHook,       &idcmphook,
                         WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_EXTENDEDMOUSE,
-                        WINDOW_NewMenu,         &mymenu,
+                        WINDOW_MenuStrip,       m_menustrip,
+                        WINDOW_AppPort,         m_appport,
+                        WINDOW_AppWindow,       m_appport != NULL,
                         WINDOW_Layout, VGroupObject,
                             LAYOUT_DeferLayout, TRUE,
                             LAYOUT_AddChild, CreateToolbar(),
@@ -2543,6 +2561,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                         IIntuition->SetGadgetAttrs(m_previewgad[1], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
                         IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
                         m_sigmask = sigmask | (1L << m_port->mp_SigBit);
+                        if (m_appport != NULL)
+                            m_sigmask |= 1L << m_appport->mp_SigBit;
                         ShowDoc();
                         UpdatePenPanel();
                         return SUCCESS;
@@ -2578,6 +2598,11 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                 IExec->DeleteMsgPort(m_port);
                 m_port = NULL;
             }
+            if (m_appport != NULL)
+            {
+                IExec->DeleteMsgPort(m_appport);
+                m_appport = NULL;
+            }
             for (int i = 0; i < COLORS; i++)
                 IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
         }
@@ -2587,6 +2612,10 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);
         m_layercols = NULL;
+        IGadTools->FreeMenus(m_menustrip);
+        m_menustrip = NULL;
+        IGadTools->FreeVisualInfo(m_vi);
+        m_vi = NULL;
         IIntuition->CloseScreen(m_s);
         m_s = NULL;
         return FAILURE;
@@ -2624,11 +2653,27 @@ void CGUI :: Shutdown()
         }
         for (i = 0; i < COLORS; i++)
             IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
+        if (m_menustrip != NULL)
+            IGadTools->FreeMenus(m_menustrip);
+        m_menustrip = NULL;
+        if (m_vi != NULL)
+            IGadTools->FreeVisualInfo(m_vi);
+        m_vi = NULL;
         if (m_s != NULL)
                 IIntuition->CloseScreen(m_s);
         while ((mymsg = (struct MyMessage *)IExec->GetMsg(m_port)) != NULL)
             IExec->FreeMem(mymsg, sizeof(struct MyMessage));
         IExec->DeleteMsgPort(m_port);
+        if (m_appport != NULL)
+        {
+            /* The window (and so the AppWindow) is gone: answer what is left. */
+            struct Message *am;
+
+            while ((am = IExec->GetMsg(m_appport)) != NULL)
+                IExec->ReplyMsg(am);
+            IExec->DeleteMsgPort(m_appport);
+            m_appport = NULL;
+        }
         IGraphics->FreeBitMap(m_tempbm);
         IGraphics->FreeBitMap(m_alphatempbm);
 }

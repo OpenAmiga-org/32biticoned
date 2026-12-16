@@ -4,6 +4,7 @@
 
 #include <intuition/intuition.h>
 #include <intuition/classes.h>
+#include <libraries/gadtools.h>
 #include <proto/exec.h>
 
 #include "config.h"
@@ -39,6 +40,7 @@
 
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
+#define PROJECT_SUFFIX ".icedp"          /* a project file */
 
 /* Whether name ends with suffix (any case). */
 static inline BOOL HasSuffix(const char *name, const char *suffix)
@@ -58,18 +60,25 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 
 enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_NUMGADS};
 
+/* The menus (built by CGUI::BuildMenus in workspace.cpp). The Project
+   menu's items vary with the recent projects: they carry a PCMD_ as
+   user data. The items of the Icon menu: */
 #define MENU_PROJECT 0
-#define MENU_ICONTYPE 1
-#define MENU_SKETCHBOARD 2
-#define MENU_IMAGES 3
+#define MENU_ICON 1
+#define MENU_ICONTYPE 2
+#define MENU_SKETCHBOARD 3
+#define MENU_IMAGES 4
 #define ITEM_NEW 0
 #define ITEM_OPEN 2
 #define ITEM_SAVE 4
 #define ITEM_SAVEAS 5
-#define ITEM_CLOSE 6
-#define ITEM_SAVELAYERS 8
-#define ITEM_SAVELAYERSAS 9
-#define ITEM_QUIT 11
+#define ITEM_SAVELAYERS 6
+#define ITEM_SAVELAYERSAS 7
+#define ITEM_EXPORT 8
+#define ITEM_CLOSE 10
+enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
+#define MAXMENU 64      /* entries of the NewMenu array */
+#define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
 #define ITEM_SET_SKETCHBOARD 0
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
@@ -208,7 +217,33 @@ public:
         void    UpdateLayerList();
         void    LayerClicked();
         BOOL    SaveLayers(BOOL ask);
-        BOOL    OpenLayers(const char *path);
+        BOOL    OpenLayers(const char *path, BOOL quiet = FALSE);
+        BOOL    OpenPath(const char *path, BOOL quiet);
+        /* workspace.cpp */
+        void    StartWindow();
+        BOOL    OpenArgs(int argc, char **argv);
+private:
+        char    m_projfile[1024];       /* the open project's file; "" in quick mode */
+        char    m_projroot[1024];       /* its drawer */
+        uint32  m_projflags;            /* PROJF_... */
+        struct NewMenu m_newmenu[MAXMENU];
+        char    m_recentlabel[MAXRECENT][80];
+        struct Menu *m_menustrip;
+        APTR    m_vi;
+        struct MsgPort *m_appport;      /* icons dropped on the window */
+        void    AppMessages();
+        struct Window *MainWindow();
+        BOOL    SaveSession();
+        void    FreeAllDocs();
+        BOOL    CloseAll();
+        BOOL    CloseProject();
+        BOOL    OpenProjectFile(const char *path);
+        BOOL    NewProject(Object *refwin);
+        BOOL    OpenProjectDialog(Object *refwin);
+        struct Menu *BuildMenus();
+        void    RefreshMenus();
+        BOOL    ProjectMenu(uint32 cmd);
+public:
         void    PreviewLost();
         void    BrushPreview(BOOL show, int32 wx, int32 wy);
         BOOL    PreviewTool();
@@ -307,6 +342,11 @@ public:
                 m_fximage[0] = m_fximage[1] = NULL;
                 m_numimages = 0;
                 m_gadsoff = FALSE;
+                m_projfile[0] = m_projroot[0] = '\0';
+                m_projflags = 0;
+                m_menustrip = NULL;
+                m_vi = NULL;
+                m_appport = NULL;
                 m_pensize = 1;
                 m_antialias = FALSE;
                 m_pensizegad = m_antialiasgad = m_penpage = NULL;

@@ -463,7 +463,7 @@ BOOL CGUI :: SaveLayers(BOOL ask)
    file) in a new tab; Save then writes the icon (.info) beside it, with
    the same name. An untouched "Unnamed" icon in the current tab makes
    way for it. */
-BOOL CGUI :: OpenLayers(const char *path)
+BOOL CGUI :: OpenLayers(const char *path, BOOL quiet)
 {
     CProject *newproj;
     struct Window *win;
@@ -478,6 +478,11 @@ BOOL CGUI :: OpenLayers(const char *path)
     name[sizeof(name) - 1] = '\0';
     if (newproj->LoadProject(name) != SUCCESS)
     {
+        if (quiet)
+        {
+            delete newproj;
+            return FALSE;
+        }
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",

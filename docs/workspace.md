@@ -1,7 +1,7 @@
 # iconed: projects and the project explorer (design)
 
-Status: agreed design, not built yet (December 2026). It is meant for
-iconed 2.x on the `development` branch.
+Status: agreed design (December 2026), for iconed 2.x on the
+`development` branch. Steps 1 to 3 of the order of work are built.
 
 ## Why
 

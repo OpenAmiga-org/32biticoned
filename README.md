@@ -106,14 +106,16 @@ The OpenAmiga.org project page described the goal like this:
 <!-- changelog start: made by tools/update_readme.py from package/32biticoned.readme -->
 - **2.0** (2026-12-16):
   - One window instead of five: the main toolbar at the top, the paint tools on the left, the zoomed image with its scrollers and the preview in the middle, the colours at the bottom.
-  - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Project/Close Icon (Amiga+W) or the tab's close button closes one. Closing the last one leaves an empty view ("No icon loaded"); the buttons and menu items that need an icon are disabled until New or Open.
+  - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Icon/Close Icon (Amiga+W) or the tab's close button closes one. Closing the last one leaves an empty view ("No icon loaded"); the buttons and menu items that need an icon are disabled until New or Open.
   - Effects window: brightness, glow and size of the image, shown live, with undo/redo; its Default buttons give the look of the AmigaOS 4 selected images. Ctrl + mouse wheel zooms the image.
   - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
   - Filled ellipse tool.
   - Shadow effect in the current colour, with horizontal and vertical offset and softness, and a Colour button that opens a colour window; image buttons for Undo and Redo in the Effects window.
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.
   - GettingStarted.guide rewritten for 2.0.
-  - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Project menu, and Open opens them like icons (.iconproject files of beta 1 still open).
+  - Projects: a drawer of icons with a project file (name.icedp) that remembers the open tabs. A start window lists the last projects; the Project menu has New, Open and Close Project and the last ten projects, and the icon items are now in the Icon menu.
+  - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window.
+  - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
   - iconed asks before it closes an icon or quits with changes that are not saved. Save on a new icon asks for a file name.
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.

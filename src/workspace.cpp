@@ -1,0 +1,961 @@
+/* Projects (docs/workspace.md): the project file (.icedp), the start
+   window, the Project menu and the session (the open tabs). */
+
+#define ALL_REACTION_CLASSES
+#define ALL_REACTION_MACROS
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <reaction/reaction.h>
+#include <reaction/reaction_macros.h>
+#include <libraries/asl.h>
+#include <libraries/gadtools.h>
+#include <gadgets/listbrowser.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <proto/asl.h>
+#include <proto/gadtools.h>
+#include <proto/listbrowser.h>
+#include <proto/wb.h>
+#include <workbench/startup.h>
+#include <workbench/workbench.h>
+#include "gui.h"
+#include "config.h"
+#include "project.h"
+
+extern char defname[];
+extern int icontypes[];
+
+/* ---- The project file ----------------------------------------------------
+
+   <name>.icedp, big-endian:
+     "ICDP", uint32 version (1),
+     then chunks: 4-character id, uint32 size, size bytes of data.
+   A reader skips chunks it does not know, so later versions can add
+   chunks (window layout, per-file settings) without breaking this one.
+     TABS: uint32 current tab, uint32 count, then count file names
+           (NUL-terminated, relative to the project's drawer).
+     OPTS: uint32 flags (PROJF_...). */
+
+#define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
+#define ICDP_MAGIC      ICDP_ID('I', 'C', 'D', 'P')
+#define ICDP_TABS       ICDP_ID('T', 'A', 'B', 'S')
+#define ICDP_OPTS       ICDP_ID('O', 'P', 'T', 'S')
+#define ICDP_VERSION    1
+#define ICDP_MAXSIZE    65536
+
+static char projdirs[1024] = "";       /* where New/Open project start */
+
+static uint32 GetU32(const uint8 *p)
+{
+    return ((uint32)p[0] << 24) | ((uint32)p[1] << 16) | ((uint32)p[2] << 8) | p[3];
+}
+
+static void PutU32(uint8 *p, uint32 v)
+{
+    p[0] = v >> 24;
+    p[1] = v >> 16;
+    p[2] = v >> 8;
+    p[3] = v;
+}
+
+/* The contents of a project file, as read. */
+struct ProjFile
+{
+    uint8 *data;
+    const char *tabs[MAXDOCS];
+    uint32 numtabs, current, flags;
+};
+
+/* Reads a project file; FALSE if it is not one. */
+static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
+{
+    BPTR fh;
+    int32 len;
+    uint32 off, id, size, i, n;
+    const char *s, *end;
+
+    memset(pf, 0, sizeof(*pf));
+    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == 0)
+        return FALSE;
+    if ((pf->data = (uint8 *)malloc(ICDP_MAXSIZE)) == NULL)
+    {
+        IDOS->Close(fh);
+        return FALSE;
+    }
+    len = IDOS->Read(fh, pf->data, ICDP_MAXSIZE);
+    IDOS->Close(fh);
+    if (len < 8 || len >= ICDP_MAXSIZE || GetU32(pf->data) != ICDP_MAGIC || GetU32(pf->data + 4) < 1)
+    {
+        free(pf->data);
+        pf->data = NULL;
+        return FALSE;
+    }
+    for (off = 8; off + 8 <= (uint32)len; off += 8 + size)
+    {
+        id = GetU32(pf->data + off);
+        size = GetU32(pf->data + off + 4);
+        if (size > (uint32)len - off - 8)
+            break;
+        if (id == ICDP_TABS && size >= 8)
+        {
+            pf->current = GetU32(pf->data + off + 8);
+            n = GetU32(pf->data + off + 12);
+            s = (const char *)pf->data + off + 16;
+            end = (const char *)pf->data + off + 8 + size;
+            for (i = 0; i < n && pf->numtabs < MAXDOCS && s < end; i++)
+            {
+                const char *z = (const char *)memchr(s, '\0', end - s);
+
+                if (z == NULL)
+                    break;
+                pf->tabs[pf->numtabs++] = s;
+                s = z + 1;
+            }
+        }
+        else if (id == ICDP_OPTS && size >= 4)
+            pf->flags = GetU32(pf->data + off + 8);
+    }
+    return TRUE;
+}
+
+/* The full name of an existing file or drawer (assigns resolved). */
+/* Locks without "Please insert volume" requesters: a project on a disk
+   that is not mounted is simply not found. */
+static BPTR QuietLock(const char *path)
+{
+    APTR oldwin = IDOS->SetProcWindow((APTR)-1);
+    BPTR lock = IDOS->Lock(path, SHARED_LOCK);
+
+    IDOS->SetProcWindow(oldwin);
+    return lock;
+}
+
+/* The full name of an existing file or drawer (assigns resolved). */
+static BOOL FullName(const char *path, char *out, int32 size)
+{
+    BPTR lock;
+    BOOL ok;
+
+    if ((lock = QuietLock(path)) == 0)
+        return FALSE;
+    ok = IDOS->NameFromLock(lock, out, size);
+    IDOS->UnLock(lock);
+    return ok;
+}
+
+static BOOL Exists(const char *path)
+{
+    BPTR lock;
+
+    if ((lock = QuietLock(path)) == 0)
+        return FALSE;
+    IDOS->UnLock(lock);
+    return TRUE;
+}
+
+/* Writes a file through name.tmp, so a failed write leaves the old file
+   as it was. */
+static BOOL WriteSafely(const char *path, const void *data, int32 len)
+{
+    char tmp[1040];
+    BPTR fh;
+    BOOL ok = FALSE;
+
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    if ((fh = IDOS->Open(tmp, MODE_NEWFILE)) != 0)
+    {
+        ok = IDOS->Write(fh, data, len) == len;
+        if (!IDOS->Close(fh))
+            ok = FALSE;
+    }
+    /* The old file goes only when the new one is complete; if it cannot
+       be deleted (protected, in use), the new one goes instead. */
+    if (ok && !IDOS->Delete(path) && IDOS->IoErr() != ERROR_OBJECT_NOT_FOUND)
+        ok = FALSE;
+    if (!ok)
+    {
+        IDOS->Delete(tmp);
+        return FALSE;
+    }
+    /* If this fails, the project is in name.tmp. */
+    return IDOS->Rename(tmp, path);
+}
+
+/* A project's name: its file's name without .icedp. */
+static void ProjName(const char *path, char *out, size_t size)
+{
+    const char *f = IDOS->FilePart(path);
+    size_t n = strlen(f);
+
+    if (HasSuffix(f, PROJECT_SUFFIX))
+        n -= strlen(PROJECT_SUFFIX);
+    if (n >= size)
+        n = size - 1;
+    memcpy(out, f, n);
+    out[n] = '\0';
+}
+
+static int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
+{
+    struct EasyStruct es =
+    {
+        sizeof(struct EasyStruct), 0, "32BitIconEd", (STRPTR)text, (STRPTR)gadgets
+    };
+
+    return IIntuition->EasyRequest(win, &es, 0, arg);
+}
+
+struct Window *CGUI :: MainWindow()
+{
+    struct Window *win = NULL;
+
+    if (m_win != NULL)
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    return win;
+}
+
+/* The file a tab is kept as: its .iced file, else its .info file;
+   FALSE for an icon that was never saved. */
+static BOOL TabFile(CProject *p, char *out, size_t size)
+{
+    if (p == NULL)
+        return FALSE;
+    if (p->GetProjName()[0] != '\0')
+        snprintf(out, size, "%s", p->GetProjName());
+    else if (strcmp(p->GetName(), defname) != 0)
+        snprintf(out, size, "%s.info", p->GetName());
+    else
+        return FALSE;
+    return TRUE;
+}
+
+/* Writes the open project's file: the tabs whose files lie in the
+   project's drawers, and the options. */
+BOOL CGUI :: SaveSession()
+{
+    char path[1024], full[1024], prefix[1030];
+    uint8 *buf;
+    size_t plen, len, tabsat;
+    uint32 count = 0, current = 0;
+    BOOL ok;
+    int i;
+
+    if (m_projfile[0] == '\0')
+        return TRUE;
+    /* Header 8, TABS 16 + up to MAXDOCS names of at most 1022 bytes
+       with their NULs (the prefix has 2 or more), OPTS 12. */
+    if ((buf = (uint8 *)malloc(32 + MAXDOCS * 1024)) == NULL)
+        return FALSE;
+    snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
+    plen = strlen(prefix);
+    PutU32(buf, ICDP_MAGIC);
+    PutU32(buf + 4, ICDP_VERSION);
+    PutU32(buf + 8, ICDP_TABS);
+    tabsat = 8;
+    len = 24;
+    for (i = 0; i < m_numdocs; i++)
+    {
+        if (!TabFile(i == m_curdoc ? m_proj : m_docs[i].proj, path, sizeof(path)) ||
+            !FullName(path, full, sizeof(full)) ||
+            strncasecmp(full, prefix, plen) != 0 || full[plen] == '\0')
+            continue;
+        if (i == m_curdoc)
+            current = count;
+        strcpy((char *)buf + len, full + plen);
+        len += strlen(full + plen) + 1;
+        count++;
+    }
+    PutU32(buf + tabsat + 4, len - tabsat - 8);
+    PutU32(buf + tabsat + 8, current);
+    PutU32(buf + tabsat + 12, count);
+    PutU32(buf + len, ICDP_OPTS);
+    PutU32(buf + len + 4, 4);
+    PutU32(buf + len + 8, m_projflags);
+    len += 12;
+    ok = WriteSafely(m_projfile, buf, len);
+    free(buf);
+    if (!ok)
+        Ask(MainWindow(), "Could not save the project file\n%s", "OK", m_projfile);
+    return ok;
+}
+
+/* Frees every tab: no icon is open afterwards. */
+void CGUI :: FreeAllDocs()
+{
+    if (m_curdoc >= 0)
+    {
+        StoreDoc();
+        while (m_numdocs > 0)
+            FreeDocAt(m_numdocs - 1);
+    }
+    m_curdoc = -1;
+    m_proj = NULL;
+    m_undobm[0] = m_undobm[1] = NULL;
+    m_currentop[0] = m_currentop[1] = NULL;
+    m_changed = FALSE;
+    m_begin = FALSE;
+    ClearSelection();
+}
+
+/* Closes every tab and the project (its session is saved first). Asks
+   first when a tab has changes; FALSE if the user says no. */
+BOOL CGUI :: CloseAll()
+{
+    int i, n = 0;
+
+    for (i = 0; i < m_numdocs; i++)
+        if (i == m_curdoc ? m_changed : m_docs[i].changed)
+            n++;
+    if (n > 0 && Ask(MainWindow(), "%ld icon(s) have changes that are not saved.", "Close anyway|Cancel", (APTR)n) == 0)
+        return FALSE;
+    SaveSession();
+    FreeAllDocs();
+    m_projfile[0] = m_projroot[0] = '\0';
+    m_projflags = 0;
+    return TRUE;
+}
+
+/* Project/Close project: back to quick mode. */
+BOOL CGUI :: CloseProject()
+{
+    if (m_projfile[0] == '\0' || !CloseAll())
+        return FALSE;
+    RefreshMenus();
+    ShowDoc();
+    return TRUE;
+}
+
+/* Opens a project: closes what is open, then opens the tabs of the
+   project's last session. */
+BOOL CGUI :: OpenProjectFile(const char *path)
+{
+    struct ProjFile pf;
+    char full[1024], file[1024];
+    int index[MAXDOCS];
+    uint32 i, missing = 0;
+
+    if (!FullName(path, full, sizeof(full)))
+    {
+        Ask(MainWindow(), "The project\n%s\ncannot be found: its drawer was moved or\ndeleted, or its disk is not mounted.", "OK", (APTR)path);
+        return FALSE;
+    }
+    /* The open project again: its tabs as they are now. */
+    if (m_projfile[0] != '\0' && strcasecmp(full, m_projfile) == 0)
+        SaveSession();
+    if (!ReadProjFile(full, &pf))
+    {
+        Ask(MainWindow(), "%s\nis not an iconed project file.", "OK", full);
+        return FALSE;
+    }
+    if (!CloseAll())
+    {
+        free(pf.data);
+        return FALSE;
+    }
+    strcpy(m_projfile, full);
+    strcpy(m_projroot, full);
+    *IDOS->PathPart(m_projroot) = '\0';
+    m_projflags = pf.flags;
+    m_cfg->AddRecent(full);
+    m_cfg->SaveConfig(this);
+    for (i = 0; i < pf.numtabs; i++)
+    {
+        index[i] = -1;
+        strcpy(file, m_projroot);
+        if (IDOS->AddPart(file, pf.tabs[i], sizeof(file)) && OpenPath(file, TRUE))
+            index[i] = m_curdoc;
+        else
+            missing++;
+    }
+    if (pf.current < pf.numtabs && index[pf.current] >= 0)
+        SwitchDoc(index[pf.current]);
+    free(pf.data);
+    RefreshMenus();
+    ShowDoc();
+    if (missing > 0)
+        Ask(MainWindow(), "%ld icon(s) of the project's last session\ncould not be opened.", "OK", (APTR)missing);
+    return TRUE;
+}
+
+/* Project/New project: asks for the drawer and the name, makes the
+   project file and the build drawer, and opens the project. */
+BOOL CGUI :: NewProject(Object *refwin)
+{
+    struct FileRequester *req;
+    struct Window *win = NULL;
+    char dir[1024], name[256], path[1024];
+    BPTR lock;
+    BOOL got = FALSE;
+
+    IIntuition->GetAttr(WINDOW_Window, refwin, (uint32 *)&win);
+    if ((req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL)) == NULL)
+        return FALSE;
+    if (IAsl->AslRequestTags(req, ASLFR_Window, win,
+            ASLFR_TitleText, "New project: choose its drawer and type its name",
+            ASLFR_DoSaveMode, TRUE, ASLFR_RejectIcons, TRUE,
+            ASLFR_InitialDrawer, projdirs, ASLFR_InitialFile, "", TAG_DONE))
+    {
+        snprintf(dir, sizeof(dir), "%s", req->fr_Drawer);
+        snprintf(name, sizeof(name), "%s", req->fr_File);
+        got = TRUE;
+    }
+    IAsl->FreeAslRequest(req);
+    if (!got)
+        return FALSE;
+    if (HasSuffix(name, PROJECT_SUFFIX))
+        name[strlen(name) - strlen(PROJECT_SUFFIX)] = '\0';
+    if (strpbrk(name, ":/") != NULL)
+    {
+        Ask(win, "Type only the project's name in the File field;\nchoose its drawer above.", "OK", NULL);
+        return FALSE;
+    }
+    /* No drawer: the current one. A drawer typed into the requester that is not there yet is made. */
+    if ((lock = QuietLock(dir)) == 0)
+        lock = IDOS->CreateDir(dir);
+    if (lock == 0 || !IDOS->NameFromLock(lock, dir, sizeof(dir)))
+    {
+        if (lock != 0)
+            IDOS->UnLock(lock);
+        Ask(win, "Could not use the drawer\n%s", "OK", dir);
+        return FALSE;
+    }
+    IDOS->UnLock(lock);
+    snprintf(projdirs, sizeof(projdirs), "%s", dir);
+    if (name[0] == '\0')
+    {
+        /* No name typed: the drawer's (or the volume's) name. */
+        snprintf(name, sizeof(name), "%s", IDOS->FilePart(dir));
+        if (name[0] == '\0')
+        {
+            snprintf(name, sizeof(name), "%s", dir);
+            if (strchr(name, ':') != NULL)
+                *strchr(name, ':') = '\0';
+        }
+    }
+    strcpy(path, dir);
+    if (!IDOS->AddPart(path, name, sizeof(path) - sizeof(PROJECT_SUFFIX)))
+        return FALSE;
+    strcat(path, PROJECT_SUFFIX);
+    if (Exists(path))
+    {
+        if (Ask(win, "%s\nis a project already.", "Open it|Cancel", path) == 0)
+            return FALSE;
+        return OpenProjectFile(path);
+    }
+    /* An empty project file first: nothing is closed if it fails. */
+    {
+        uint8 empty[36];
+
+        PutU32(empty, ICDP_MAGIC);
+        PutU32(empty + 4, ICDP_VERSION);
+        PutU32(empty + 8, ICDP_TABS);
+        PutU32(empty + 12, 8);
+        PutU32(empty + 16, 0);
+        PutU32(empty + 20, 0);
+        PutU32(empty + 24, ICDP_OPTS);
+        PutU32(empty + 28, 4);
+        PutU32(empty + 32, 0);
+        if (!WriteSafely(path, empty, sizeof(empty)))
+        {
+            Ask(win, "Could not write the project file\n%s", "OK", path);
+            return FALSE;
+        }
+    }
+    if (!CloseAll())
+    {
+        IDOS->Delete(path);
+        return FALSE;
+    }
+    /* build/: where Build will write the icons. */
+    {
+        char build[1024];
+
+        strcpy(build, dir);
+        if (IDOS->AddPart(build, "build", sizeof(build)) && !Exists(build) && (lock = IDOS->CreateDir(build)) != 0)
+            IDOS->UnLock(lock);
+    }
+    return OpenProjectFile(path);
+}
+
+/* Project/Open project: a project file, or a drawer with one in it. */
+BOOL CGUI :: OpenProjectDialog(Object *refwin)
+{
+    struct FileRequester *req;
+    struct Window *win = NULL;
+    char path[1024], found[256] = "";
+    BOOL got = FALSE;
+
+    IIntuition->GetAttr(WINDOW_Window, refwin, (uint32 *)&win);
+    if ((req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL)) == NULL)
+        return FALSE;
+    if (IAsl->AslRequestTags(req, ASLFR_Window, win,
+            ASLFR_TitleText, "Open project",
+            ASLFR_DoPatterns, TRUE, ASLFR_InitialPattern, "#?" PROJECT_SUFFIX,
+            ASLFR_RejectIcons, TRUE, ASLFR_InitialDrawer, projdirs, TAG_DONE))
+    {
+        snprintf(path, sizeof(path), "%s", req->fr_Drawer);
+        snprintf(projdirs, sizeof(projdirs), "%s", req->fr_Drawer);
+        if (req->fr_File[0] != '\0')
+            snprintf(found, sizeof(found), "%s", req->fr_File);
+        got = TRUE;
+    }
+    IAsl->FreeAslRequest(req);
+    if (!got)
+        return FALSE;
+    if (found[0] == '\0')
+    {
+        /* A drawer: its project file. */
+        APTR ctx;
+        struct ExamineData *ed;
+
+        if ((ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, path, EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) != NULL)
+        {
+            while (found[0] == '\0' && (ed = IDOS->ExamineDir(ctx)) != NULL)
+                if (EXD_IS_FILE(ed) && HasSuffix(ed->Name, PROJECT_SUFFIX))
+                    snprintf(found, sizeof(found), "%s", ed->Name);
+            IDOS->ReleaseDirContext(ctx);
+        }
+        if (found[0] == '\0')
+        {
+            Ask(win, "There is no project file (" PROJECT_SUFFIX ") in\n%s", "OK", path);
+            return FALSE;
+        }
+    }
+    if (!IDOS->AddPart(path, found, sizeof(path)))
+        return FALSE;
+    return OpenProjectFile(path);
+}
+
+/* ---- The menus -------------------------------------------------------- */
+
+#define ADDMENU(t, l, k, f, mx, ud) \
+    do { \
+        nm[n].nm_Type = (t); nm[n].nm_Label = (STRPTR)(l); nm[n].nm_CommKey = (STRPTR)(k); \
+        nm[n].nm_Flags = (f); nm[n].nm_MutualExclude = (mx); nm[n].nm_UserData = (APTR)(ud); n++; \
+    } while (0)
+
+/* The menu strip, with the recent projects in the Project menu. */
+struct Menu *CGUI :: BuildMenus()
+{
+    static const LONG typeexclude[] = {30, 29, 27, 23, 15};
+    static const char *typenames[] = {"Disk   ", "Drawer ", "Tool   ", "Project", "Garbage"};
+    static const char *typekeys[] = {"1", "2", "3", "4", "5"};
+    struct NewMenu *nm = m_newmenu;
+    struct Menu *strip;
+    char pname[64];
+    int n = 0, i;
+    BOOL open = m_projfile[0] != '\0';
+
+    ADDMENU(NM_TITLE, "Project", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "New Project...", 0, 0, 0, PCMD_NEW);
+    ADDMENU(NM_ITEM, "Open Project...", 0, 0, 0, PCMD_OPEN);
+    ADDMENU(NM_ITEM, "Close Project", 0, open ? 0 : NM_ITEMDISABLED, 0, PCMD_CLOSE);
+    if (m_cfg->GetNumRecent() > 0)
+    {
+        ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+        for (i = 0; i < m_cfg->GetNumRecent(); i++)
+        {
+            const char *p = m_cfg->GetRecent(i);
+
+            ProjName(p, pname, sizeof(pname));
+            snprintf(m_recentlabel[i], sizeof(m_recentlabel[i]), "%s  (%.*s)", pname,
+                (int)(IDOS->PathPart(p) - p), p);
+            ADDMENU(NM_ITEM, m_recentlabel[i], 0, 0, 0, PCMD_RECENT + i);
+        }
+    }
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Build", 0, NM_ITEMDISABLED, 0, PCMD_BUILD);
+    ADDMENU(NM_ITEM, "Rebuild All", 0, NM_ITEMDISABLED, 0, PCMD_REBUILD);
+    ADDMENU(NM_ITEM, "Project Settings...", 0, NM_ITEMDISABLED, 0, PCMD_SETTINGS);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Quit", "Q", 0, 0, PCMD_QUIT);
+
+    /* The current tab (item numbers: ITEM_... in gui.h). */
+    ADDMENU(NM_TITLE, "Icon", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "New Icon", "N", 0, 0, 0);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Open...", "O", 0, 0, 0);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Save Icon", "S", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Save Icon as...", "A", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Save with Layers", "L", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Save with Layers as...", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Export Icon...", 0, NM_ITEMDISABLED, 0, 0);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);
+
+    ADDMENU(NM_TITLE, "Icon Type", 0, 0, 0, 0);
+    for (i = 0; i < 5; i++)
+        ADDMENU(NM_ITEM, typenames[i], typekeys[i], CHECKIT | (m_type == icontypes[i] ? CHECKED : 0), typeexclude[i], 0);
+    ADDMENU(NM_TITLE, "Sketchboard", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Set sketchboard", "K", 0, 0, 0);
+    ADDMENU(NM_TITLE, "Images", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Copy Image", "C", 0, 0, 0);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Load Image...", "J", 0, 0, 0);
+    ADDMENU(NM_END, 0, 0, 0, 0, 0);
+
+    if ((strip = IGadTools->CreateMenus(nm, TAG_DONE)) != NULL &&
+        !IGadTools->LayoutMenus(strip, m_vi, GTMN_NewLookMenus, TRUE, TAG_DONE))
+    {
+        IGadTools->FreeMenus(strip);
+        strip = NULL;
+    }
+    return strip;
+}
+
+/* Puts up a new menu strip (after the project or the recent list
+   changed). */
+void CGUI :: RefreshMenus()
+{
+    struct Menu *strip;
+    struct Window *win = MainWindow();
+
+    /* Off the window first: BuildMenus rewrites the labels it uses. */
+    if (win != NULL)
+        IIntuition->ClearMenuStrip(win);
+    if ((strip = BuildMenus()) == NULL)
+    {
+        if (win != NULL && m_menustrip != NULL)
+            IIntuition->ResetMenuStrip(win, m_menustrip);
+        return;
+    }
+    IIntuition->SetAttrs(m_win, WINDOW_MenuStrip, strip, TAG_DONE);
+    if (m_menustrip != NULL)
+        IGadTools->FreeMenus(m_menustrip);
+    m_menustrip = strip;
+    /* The new strip has every icon item on: set them again. */
+    m_gadsoff = 2;
+    UpdateGadgets();
+}
+
+/* A pick in the Project menu; TRUE when iconed is to quit. */
+BOOL CGUI :: ProjectMenu(uint32 cmd)
+{
+    char path[RECENTLEN];
+
+    switch (cmd)
+    {
+    case PCMD_NEW:
+        NewProject(m_win);
+        break;
+    case PCMD_OPEN:
+        OpenProjectDialog(m_win);
+        break;
+    case PCMD_CLOSE:
+        CloseProject();
+        break;
+    case PCMD_QUIT:
+        if (ConfirmQuit())
+        {
+            SaveSession();
+            return TRUE;
+        }
+        break;
+    default:
+        if (cmd >= PCMD_RECENT && cmd < (uint32)(PCMD_RECENT + m_cfg->GetNumRecent()))
+        {
+            strcpy(path, m_cfg->GetRecent(cmd - PCMD_RECENT));
+            OpenProjectFile(path);
+        }
+        break;
+    }
+    return FALSE;
+}
+
+/* ---- The start window -------------------------------------------------- */
+
+enum {SW_LIST = 1, SW_OPEN, SW_REMOVE, SW_NEW, SW_OTHER, SW_NONE};
+
+/* The recent projects as list entries: name, drawer, "not found". */
+static void FillRecent(struct List *list, CConfig *cfg)
+{
+    struct Node *node;
+    char name[64], dir[RECENTLEN];
+    int i;
+
+    IExec->NewList(list);
+    for (i = 0; i < cfg->GetNumRecent(); i++)
+    {
+        const char *p = cfg->GetRecent(i);
+
+        ProjName(p, name, sizeof(name));
+        snprintf(dir, sizeof(dir), "%.*s", (int)(IDOS->PathPart(p) - p), p);
+        if ((node = IListBrowser->AllocListBrowserNode(3,
+                LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, name,
+                LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_Text, dir,
+                LBNA_Column, 2, LBNCA_Text, Exists(p) ? "" : "not found",
+                TAG_DONE)) != NULL)
+            IExec->AddTail(list, node);
+    }
+}
+
+/* The window at start: open a recent project, make or open another, or
+   go on without a project (quick mode). */
+void CGUI :: StartWindow()
+{
+    struct List labels;
+    struct ColumnInfo *ci;
+    struct Gadget *list, *openb, *removeb;
+    struct Window *mainw = MainWindow(), *win;
+    Object *sw;
+    uint32 sigmask, othersig = 0, result, sel, event;
+    uint16 code;
+    int n;
+    BOOL done = FALSE, act;
+
+    FillRecent(&labels, m_cfg);
+    n = m_cfg->GetNumRecent();
+    ci = IListBrowser->AllocLBColumnInfo(3,
+            LBCIA_Column, 0, LBCIA_Title, "Project", LBCIA_Weight, 28,
+            LBCIA_Column, 1, LBCIA_Title, "Drawer", LBCIA_Weight, 50,
+            LBCIA_Column, 2, LBCIA_Title, "", LBCIA_Weight, 22,
+        TAG_DONE);
+    sw = WindowObject,
+        WA_Title, "32BitIconEd: Projects",
+        WA_ScreenTitle, "32BitIconEd",
+        WA_CustomScreen, m_s,
+        WA_CloseGadget, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_DragBar, TRUE,
+        WA_SizeGadget, TRUE,
+        WA_Activate, TRUE,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
+        WINDOW_RefWindow, mainw,
+        WINDOW_Position, WPOS_CENTERWINDOW,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Recent projects",
+                LAYOUT_AddChild, list = (struct Gadget *)ListBrowserObject,
+                    GA_ID, SW_LIST,
+                    GA_RelVerify, TRUE,
+                    LISTBROWSER_ColumnInfo, ci,
+                    LISTBROWSER_ColumnTitles, TRUE,
+                    LISTBROWSER_Labels, &labels,
+                    LISTBROWSER_ShowSelected, TRUE,
+                    LISTBROWSER_Selected, n > 0 ? 0 : -1,
+                EndObject,
+                CHILD_MinWidth, 480,
+                CHILD_MinHeight, 160,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, openb = (struct Gadget *)ButtonObject,
+                        GA_ID, SW_OPEN, GA_RelVerify, TRUE, GA_Text, "_Open",
+                        GA_Disabled, n == 0,
+                    EndObject,
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, removeb = (struct Gadget *)ButtonObject,
+                        GA_ID, SW_REMOVE, GA_RelVerify, TRUE, GA_Text, "_Remove from list",
+                        GA_Disabled, n == 0,
+                    EndObject,
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, SpaceObject, EndObject,
+                EndObject,
+                CHILD_WeightedHeight, 0,
+            EndObject,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, ButtonObject,
+                    GA_ID, SW_NEW, GA_RelVerify, TRUE, GA_Text, "_New project...",
+                EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ButtonObject,
+                    GA_ID, SW_OTHER, GA_RelVerify, TRUE, GA_Text, "Open o_ther...",
+                EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+                LAYOUT_AddChild, ButtonObject,
+                    GA_ID, SW_NONE, GA_RelVerify, TRUE, GA_Text, "No pro_ject",
+                EndObject,
+                CHILD_WeightedWidth, 0,
+            EndObject,
+            CHILD_WeightedHeight, 0,
+        EndObject,
+    EndObject;
+    if (sw == NULL || (win = (struct Window *)IIntuition->IDoMethod(sw, WM_OPEN)) == NULL)
+    {
+        if (sw != NULL)
+            IIntuition->DisposeObject(sw);
+        IListBrowser->FreeListBrowserList(&labels);
+        if (ci != NULL)
+            IListBrowser->FreeLBColumnInfo(ci);
+        return;
+    }
+    IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+    IIntuition->GetAttr(WINDOW_SigMask, sw, &sigmask);
+    IIntuition->GetAttr(WINDOW_SigMask, m_win, &othersig);
+    while (!done)
+    {
+        IExec->Wait(sigmask | othersig);
+        /* Keep the main window's messages flowing (refreshes). */
+        while (IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
+            ;
+        while (!done && (result = IIntuition->IDoMethod(sw, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
+        {
+            act = FALSE;
+            sel = (uint32)-1;
+            IIntuition->GetAttr(LISTBROWSER_Selected, (Object *)list, &sel);
+            switch (result & WMHI_CLASSMASK)
+            {
+            case WMHI_CLOSEWINDOW:
+                done = TRUE;
+                break;
+            case WMHI_RAWKEY:
+                code = result & WMHI_KEYMASK;
+                if (code == 0x45)                       /* Esc */
+                    done = TRUE;
+                else if (code == 0x44 || code == 0x43)  /* Return, Enter */
+                    act = TRUE;
+                else if ((code == 0x4C || code == 0x4D) && n > 0)   /* up, down */
+                {
+                    int s = (int32)sel < 0 ? 0 : (int)sel + (code == 0x4C ? -1 : 1);
+
+                    if (s < 0)
+                        s = 0;
+                    if (s >= n)
+                        s = n - 1;
+                    IIntuition->RefreshSetGadgetAttrs(list, win, NULL, LISTBROWSER_Selected, s,
+                        LISTBROWSER_MakeVisible, s, TAG_DONE);
+                }
+                break;
+            case WMHI_GADGETUP:
+                switch (result & WMHI_GADGETMASK)
+                {
+                case SW_LIST:
+                    event = 0;
+                    IIntuition->GetAttr(LISTBROWSER_RelEvent, (Object *)list, &event);
+                    if (event == LBRE_DOUBLECLICK)
+                        act = TRUE;
+                    break;
+                case SW_OPEN:
+                    act = TRUE;
+                    break;
+                case SW_REMOVE:
+                    if ((int32)sel >= 0 && (int)sel < n)
+                    {
+                        IIntuition->SetGadgetAttrs(list, win, NULL, LISTBROWSER_Labels, ~0, TAG_DONE);
+                        IListBrowser->FreeListBrowserList(&labels);
+                        m_cfg->RemoveRecent(sel);
+                        m_cfg->SaveConfig(this);
+                        FillRecent(&labels, m_cfg);
+                        n = m_cfg->GetNumRecent();
+                        if ((int)sel >= n)
+                            sel = n - 1;
+                        IIntuition->RefreshSetGadgetAttrs(list, win, NULL, LISTBROWSER_Labels, &labels,
+                            LISTBROWSER_Selected, n > 0 ? sel : (uint32)-1, TAG_DONE);
+                        IIntuition->RefreshSetGadgetAttrs(openb, win, NULL, GA_Disabled, n == 0, TAG_DONE);
+                        IIntuition->RefreshSetGadgetAttrs(removeb, win, NULL, GA_Disabled, n == 0, TAG_DONE);
+                        RefreshMenus();
+                    }
+                    break;
+                case SW_NEW:
+                    if (NewProject(sw))
+                        done = TRUE;
+                    break;
+                case SW_OTHER:
+                    if (OpenProjectDialog(sw))
+                        done = TRUE;
+                    break;
+                case SW_NONE:
+                    done = TRUE;
+                    break;
+                }
+                break;
+            }
+            if (act && (int32)sel >= 0 && (int)sel < n)
+            {
+                char path[RECENTLEN];
+
+                strcpy(path, m_cfg->GetRecent(sel));
+                if (OpenProjectFile(path))
+                    done = TRUE;
+            }
+        }
+    }
+    IIntuition->DisposeObject(sw);
+    IListBrowser->FreeListBrowserList(&labels);
+    if (ci != NULL)
+        IListBrowser->FreeLBColumnInfo(ci);
+    IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+}
+
+/* ---- Starting on a file, and icons dropped on the window -------------- */
+
+/* The path of an object Workbench passes (a drawer lock and a name):
+   name.info is its icon; a disk comes with no name, its icon is
+   Disk.info. */
+static BOOL ArgPath(BPTR lock, const char *name, char *out, int32 size)
+{
+    BPTR parent;
+
+    if (lock == 0 || !IDOS->NameFromLock(lock, out, size))
+        return FALSE;
+    if (name != NULL && name[0] != '\0')
+        return IDOS->AddPart(out, name, size);
+    /* No name: the lock is the object itself, a drawer (its icon is
+       name.info beside it) or a disk (Disk.info in its root). */
+    if ((parent = IDOS->ParentDir(lock)) == 0)
+        return IDOS->AddPart(out, "Disk", size);
+    IDOS->UnLock(parent);
+    return TRUE;
+}
+
+/* Opens the files iconed was started on, from Workbench (the icons
+   it was the default tool of, or shift-clicked with) or the Shell
+   (iconed <file> ...), in quick mode. FALSE when none could be opened:
+   then the start window comes. */
+BOOL CGUI :: OpenArgs(int argc, char **argv)
+{
+    char path[1024];
+    int i, n = 0;
+
+    if (argc == 0)
+    {
+        struct WBStartup *wbs = (struct WBStartup *)argv;
+
+        /* sm_ArgList[0] is iconed itself. */
+        for (i = 1; wbs != NULL && i < wbs->sm_NumArgs; i++)
+            if (ArgPath(wbs->sm_ArgList[i].wa_Lock, wbs->sm_ArgList[i].wa_Name, path, sizeof(path)) &&
+                OpenPath(path, FALSE))
+                n++;
+    }
+    else
+    {
+        for (i = 1; i < argc; i++)
+        {
+            snprintf(path, sizeof(path), "%s", argv[i]);
+            if (OpenPath(path, FALSE))
+                n++;
+        }
+    }
+    return n > 0;
+}
+
+/* Icons dropped on the window: each opens in a new tab. The paths are
+   taken first and the message answered, so Workbench does not wait
+   while iconed loads (or shows a requester). */
+void CGUI :: AppMessages()
+{
+    struct AppMessage *am;
+    char (*paths)[1024];
+    int i, n;
+
+    if (m_appport == NULL)
+        return;
+    while ((am = (struct AppMessage *)IExec->GetMsg(m_appport)) != NULL)
+    {
+        n = 0;
+        paths = NULL;
+        if (am->am_Type == AMTYPE_APPWINDOW && am->am_NumArgs > 0 &&
+            (paths = (char (*)[1024])malloc(am->am_NumArgs * 1024)) != NULL)
+            for (i = 0; i < am->am_NumArgs; i++)
+                if (ArgPath(am->am_ArgList[i].wa_Lock, am->am_ArgList[i].wa_Name, paths[n], 1024))
+                    n++;
+        IExec->ReplyMsg((struct Message *)am);
+        for (i = 0; i < n; i++)
+            OpenPath(paths[i], FALSE);
+        free(paths);
+    }
+}

@@ -10,6 +10,7 @@
 #include <graphics/gfx.h>
 #include <proto/graphics.h>
 
+static const char __attribute__((used)) stackcookie[] = "$STACK:65536";
 static const char __attribute__((used)) verstag[] = "\0$VER: iconed 2.0 (16.12.2026)";
 
 uint32 colortable[256];
@@ -37,7 +38,7 @@ void FreeAreaRastPort()
             IGraphics->FreeRaster(buffer, 256, 256);
 }
 
-int main()
+int main(int argc, char **argv)
 {
         CGUI gui;
         CConfig *cfg;
@@ -53,6 +54,9 @@ int main()
         cfg->LoadConfig();
         if (gui.Setup(cfg, NULL) == SUCCESS)
         {
+            /* On a file (Workbench or Shell): quick mode at once. */
+            if (!gui.OpenArgs(argc, argv))
+                gui.StartWindow();
             while (gui.Handle() != CLOSE_APP);
             cfg->SaveConfig(&gui);
             gui.Shutdown();
