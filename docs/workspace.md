@@ -40,10 +40,10 @@ The word "project" now means the drawer-based project. So, first:
   load item. In a project these two items are not needed: Save writes
   the `.iced` file there (see Sources, Save and Export), so they are
   disabled while a project is open.
-- The images `projectopen`, `projectsave` and `projectsaveas` get new
-  names for the layer buttons. New images for them, and for the real
-  project actions (New project, Open project, Build), come from the icon
-  creation session.
+- The layer buttons get new images, `savelayers` and `savelayersas`
+  (see Images for new buttons); `projectsave` and `projectsaveas` are
+  then no longer used and are removed. `projectopen` stays, for Open
+  project.
 - The readme, `GettingStarted.guide` and the History follow.
 
 ## Starting iconed
@@ -140,7 +140,9 @@ Images menus stay.
 ## The project explorer
 
 - A tree at the left of the window; the toolbox moves to the right of
-  it.
+  it. The toolbox belongs to the open tab, not to the window: it shows
+  the tools for that kind of file, so an image tab (read-only) shows
+  fewer tools than an icon tab.
 - Drawers give the structure. `build/` is left out.
 - What it lists:
   - Icons: `.info` and `.iced` files. `foo.info`, `foo.iced` or both
@@ -264,10 +266,17 @@ Each step is useful on its own.
 10. Later: the explorer's state marks, and batch actions such as one
     effect on many icons.
 
-## Not decided yet
+## Later, depending on feedback
 
-- Where the toolbox goes for good (for now it moves over for the
-  explorer).
-- Whether image tabs will ever be editable (they are read-only for
-  now).
-- The images for the new buttons (from the icon creation session).
+- Image tabs are read-only. Editing pictures may come later, depending
+  on what users ask for.
+
+## Images for new buttons
+
+From the icon creation session, 24 x 24 RGBA PNG with a `_s` selected
+image, like the others in `package/32biticoned/Images/`:
+
+- `savelayers`, `savelayersas`: Save with layers, Save with layers as.
+- `projectnew`: New project. Open project uses the existing
+  `projectopen`.
+- `build`: Build.
