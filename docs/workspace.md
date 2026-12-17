@@ -395,6 +395,8 @@ Each step is useful on its own.
 
 - Image tabs are read-only. Editing pictures may come later, depending
   on what users ask for.
+- A dark theme.
+- A choice of background behind the icon previews.
 
 ## Images for new buttons
 
