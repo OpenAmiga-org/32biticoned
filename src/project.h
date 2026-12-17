@@ -5,6 +5,19 @@
 #include <string.h>
 #include <workbench/icon.h>
 #include <workbench/workbench.h>
+#include <graphics/gfx.h>
+#include <proto/graphics.h>
+
+/* A bitmap that holds icon data: always 32-bit ARGB, whatever the
+   screen's depth, so nothing is lost on a 16-bit screen. Only bitmaps
+   that are just for display may follow the screen. */
+static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
+{
+    return IGraphics->AllocBitMapTags(width, height, 32,
+        BMATags_PixelFormat, PIXF_A8R8G8B8,
+        BMATags_Clear, TRUE,
+        TAG_DONE);
+}
 
 #define SUCCESS 0
 #define FAILURE -1
@@ -76,7 +89,7 @@ public:
         int LoadBitMappedIcon();
         int LoadPaletteMappedIcon();
         int SaveIcon(char *name);
-        int LoadImage(char *name, int state, struct Screen *pubs);
+        int LoadImage(char *name, int state);
         void FreeIcon();
         void SetName(const char *name)
         {

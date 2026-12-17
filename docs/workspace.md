@@ -1,7 +1,8 @@
 # iconed: projects and the project explorer (design)
 
 Status: agreed design (December 2026), for iconed 2.x on the
-`development` branch. Steps 1 to 3 of the order of work are built.
+`development` branch. Steps 1 to 3 of the order of work are built,
+and the 32-bit rule of step 4 (see The screen).
 
 ## Why
 
@@ -36,7 +37,7 @@ The word "project" now means the drawer-based project. So, first:
 - In quick mode the toolbar buttons and menu items Load project, Save
   project and Save project as become **Save with layers** and **Save
   with layers as...**. Open reads `.info`, `.iced` and `.iconproject`
-  (and pictures once image tabs exist, step 5), so there is no separate
+  (and pictures once image tabs exist, step 7), so there is no separate
   load item. In a project these two items are not needed: Save writes
   the `.iced` file there (see Sources, Save and Export), so they are
   disabled while a project is open.
@@ -83,7 +84,7 @@ Workbench passes the object (`foo`, a drawer, or a disk), not
 `Disk.info` for a disk). For a picture (`logo.png`, whose icon is
 `logo.png.info`) it opens both: the picture in an image tab and its icon
 in an icon tab, with the icon tab in front. Until image tabs exist
-(step 5) only the icon opens.
+(step 7) only the icon opens.
 
 This is all new: iconed reads no arguments today.
 
@@ -92,6 +93,45 @@ This is all new: iconed reads no arguments today.
 iconed's window is an AppWindow. A dropped icon opens in a new tab
 while iconed runs: as a project file when it lies in the open project's
 drawers, otherwise as a file from outside the project (see below).
+Workbench can only drop icons on a window on its own screen, so this
+works when iconed runs on Workbench (see The screen).
+
+## The screen
+
+- **On Workbench by default.** iconed opens its window on the
+  Workbench screen, so icons can be dragged from Workbench onto it.
+- **Own screen** is a menu option, a checkmark item in a new
+  **Settings** menu. It opens iconed on a screen of its own, the size
+  of Workbench, with the title "32BitIconEd". That screen is 32-bit
+  even when Workbench is not: iconed asks for a 32-bit mode of that
+  size, and only if the graphics card has none does it take the
+  deepest mode there is (and says so).
+- Changing the option moves the window at once: it closes and opens
+  again on the other screen. The open icons, their undo, the layers
+  and the project stay as they are. The choice is kept in iconed's
+  settings (`ENVARC:32biticoned.config`) for the next start.
+- **Always 32-bit inside.** Whatever the screen's depth, every image
+  iconed holds (icons, layers, undo, pictures) is 32-bit ARGB, and
+  what it saves is exactly that. A 16-bit screen only changes how the
+  image looks on the screen, never the icon: use Own screen to see
+  the true colours when Workbench is 16-bit.
+
+## Coordinates while editing
+
+From user feedback: iconed shows where the pointer is on the icon.
+
+- A line under the edit view, at its left, shows the pixel under the
+  pointer as `x, y`, counted from the icon's top left corner (0, 0).
+  It changes as the pointer moves and is empty when the pointer is off
+  the icon. The zoom, the scroll position and the grid don't change the
+  numbers.
+- While a line, rectangle, ellipse or selection is drawn, it shows the
+  start, the end and the size: `12, 30 - 40, 52 (29 x 23)`. The size
+  counts both end pixels.
+- The same line shows the icon's size when the pointer is not on it:
+  `64 x 64`.
+- The numbers are the same in the normal and selected image, and in
+  the alpha view.
 
 ## Quick mode
 
@@ -325,18 +365,22 @@ Each step is useful on its own.
    (New, Open, recent, Close), and the open tabs restored.
 3. Starting on a file (Workbench and Shell arguments) and icons dropped
    on the window.
-4. The project explorer: drawers, `.info` and `.iced` as one entry per
+4. The screen: on Workbench by default, Own screen (32-bit) in a new
+   Settings menu, and every image held as 32-bit ARGB whatever the
+   screen's depth.
+5. Coordinates while editing, under the edit view.
+6. The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
    file; Export with its question. The context menu with Open, New
    icon, New folder, Rename, Delete and Export.
-5. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;
+7. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;
    everything 32-bit.
-6. The transparency window for palette pictures, with the Transparency
+8. The transparency window for palette pictures, with the Transparency
    button and menu item to choose again.
-7. New icon from an image or a selection, with the size window.
-8. Build and Rebuild all.
-9. Images in the explorer, scaled to the font height.
-10. Later: the explorer's state marks, and batch actions such as one
+9. New icon from an image or a selection, with the size window.
+10. Build and Rebuild all.
+11. Images in the explorer, scaled to the font height.
+12. Later: the explorer's state marks, and batch actions such as one
     effect on many icons.
 
 ## Later, depending on feedback

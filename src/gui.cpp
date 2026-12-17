@@ -367,9 +367,9 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
         friendbm = m_proj->GetViewBitMap(m_state, x1, y1, x2, y2);
     else
         friendbm = m_proj->GetAlphaBitMap(m_state);
-    if ((bm = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
+    if ((bm = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, g_friendbm)) == NULL)
         return;
-    if ((bm2 = IGraphics->AllocBitMap(width * m_scale, height * m_scale, 32, 0, friendbm)) == NULL)
+    if ((bm2 = IGraphics->AllocBitMap(width * m_scale, height * m_scale, 32, 0, g_friendbm)) == NULL)
     {
         IGraphics->FreeBitMap(bm);
         return;
@@ -516,7 +516,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         friendbm = proj->GetViewBitMap(gui->GetState());
     else
         friendbm = proj->GetAlphaBitMap(gui->GetState());
-    if ((bm = IGraphics->AllocBitMap(box->Width, box->Height, 32, BMF_CLEAR, friendbm)) == NULL)
+    if ((bm = IGraphics->AllocBitMap(box->Width, box->Height, 32, BMF_CLEAR, g_friendbm)) == NULL)
         return 0;
     scale = gui->GetScale();
     gui->GetOffsets(&xoffset, &yoffset);
@@ -531,7 +531,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         int32 dx = (ix0 - xoffset) * scale, dy = (iy0 - yoffset) * scale;
         int32 l, t, r, b;
 
-        if (w > 0 && h > 0 && (bm2 = IGraphics->AllocBitMap(w, h, 32, BMF_CLEAR, friendbm)) != NULL)
+        if (w > 0 && h > 0 && (bm2 = IGraphics->AllocBitMap(w, h, 32, BMF_CLEAR, g_friendbm)) != NULL)
         {
             IGraphics->BltBitMapTags(
                 BLITA_SrcX, ix0,
@@ -673,7 +673,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     ih = (proj->GetHeight() < height) ? proj->GetHeight() : height;
     ox = (width - iw) / 2;
     oy = (height - ih) / 2;
-    if ((bm2 = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, friendbm)) == NULL)
+    if ((bm2 = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, g_friendbm)) == NULL)
         return 0;
     IGraphics->InitRastPort(&rp);
     rp.BitMap = bm2;
@@ -1030,8 +1030,8 @@ BOOL CGUI :: AddDoc(CProject *proj)
         IIntuition->EasyRequest(win, &es, 0, MAXDOCS);
         return FALSE;
     }
-    bm0 = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
-    bm1 = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
+    bm0 = AllocARGB(256, 256);
+    bm1 = AllocARGB(256, 256);
     if (bm0 == NULL || bm1 == NULL)
     {
         if (bm0 != NULL)
@@ -1308,7 +1308,7 @@ void CGUI :: LoadImage()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestPicFile(win, FALSE, picdrawer)) == NULL)
         return;
-    if (m_proj->LoadImage(name, m_state, m_s) == 0)
+    if (m_proj->LoadImage(name, m_state) == 0)
     {
         CopyAlphaToARGB();
         CopyBuffer(0);
@@ -2268,18 +2268,6 @@ void CGUI :: Redraw()
     RedrawPreview();
 }
 
-static void FreeBitMaps(struct BitMap **bm, int n)
-{
-    int i;
-
-    for (i = 0; i < n; i++)
-        if (bm[i] != NULL)
-        {
-            IGraphics->FreeBitMap(bm[i]);
-            bm[i] = NULL;
-        }
-}
-
 /* ---- Images ---------------------------------------------------------------
 
    bitmap.image keeps the picture's datatype object, and with it the file,
@@ -2446,7 +2434,6 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         struct Window *win;
         struct IBox box;
         uint32 sigmask;
-        struct BitMap *bms[2];
 
         if (proj == NULL)
         {
@@ -2498,9 +2485,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             m_appport = IExec->CreateMsgPort();
             if ((m_port = IExec->CreateMsgPort()) != NULL)
             {
-                m_tempbm = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, m_s->RastPort.BitMap);
-                m_alphatempbm = IGraphics->AllocBitMap(256, 256, 8, BMF_CLEAR, m_s->RastPort.BitMap);
-                if (m_tempbm != NULL && m_alphatempbm != NULL && AddDoc(proj))
+                m_tempbm = AllocARGB(256, 256);
+                if (m_tempbm != NULL && AddDoc(proj))
                 {
                     m_win = WindowObject,
                         WA_Left,        box.Left,
@@ -2593,8 +2579,9 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                     delete proj;
                 }
                 m_proj = NULL;
-                bms[0] = m_tempbm; bms[1] = m_alphatempbm;
-                FreeBitMaps(bms, 2);
+                if (m_tempbm != NULL)
+                    IGraphics->FreeBitMap(m_tempbm);
+                m_tempbm = NULL;
                 IExec->DeleteMsgPort(m_port);
                 m_port = NULL;
             }
@@ -2675,5 +2662,4 @@ void CGUI :: Shutdown()
             m_appport = NULL;
         }
         IGraphics->FreeBitMap(m_tempbm);
-        IGraphics->FreeBitMap(m_alphatempbm);
 }

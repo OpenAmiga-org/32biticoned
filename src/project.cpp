@@ -5,18 +5,15 @@
 #include "project.h"
 #include <proto/icon.h>
 #include <proto/graphics.h>
-#include <images/bitmap.h>
-#include <reaction/reaction_macros.h>
 #include <graphics/blitattr.h>
 #include <graphics/rpattr.h>
 #include <proto/Picasso96API.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
-#include <proto/bitmap.h>
 #include <proto/dos.h>
+#include <proto/datatypes.h>
+#include <datatypes/pictureclass.h>
 
-extern struct BitMap *g_friendbm;
-extern uint32 colortable[256];
 
 void CProject :: FreeIcon()
 {
@@ -117,7 +114,7 @@ int CProject :: LoadBitMappedIcon()
         TAG_DONE);
         m_width = IGraphics->GetBitMapAttr(bm[0], BMA_WIDTH);
         m_height = IGraphics->GetBitMapAttr(bm[0], BMA_HEIGHT);
-        if ((m_bm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+        if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
         {
                 IGraphics->InitRastPort(&rp);
                 rp.BitMap = m_bm[0];
@@ -134,7 +131,7 @@ int CProject :: LoadBitMappedIcon()
                         BLITA_SrcType,  BLITT_BITMAP,
                         BLITA_DestType, BLITT_BITMAP,
                 TAG_DONE);
-                if ((m_bm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+                if ((m_bm[1] = AllocARGB(256, 256)) != NULL)
                 {
                         rp.BitMap = m_bm[1];
                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
@@ -150,11 +147,11 @@ int CProject :: LoadBitMappedIcon()
                                 BLITA_SrcType,  BLITT_BITMAP,
                                 BLITA_DestType, BLITT_BITMAP,
                         TAG_DONE);
-                         if ((m_alphabm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+                         if ((m_alphabm[0] = AllocARGB(256, 256)) != NULL)
                          {
                                 rp.BitMap = m_alphabm[0];
                                 IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00FFFFFF);
-                                if ((m_alphabm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+                                if ((m_alphabm[1] = AllocARGB(256, 256)) != NULL)
                                 {
                                         rp.BitMap = m_alphabm[1];
                                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00FFFFFF);
@@ -180,7 +177,7 @@ int CProject :: LoadPaletteMappedIcon()
                 ICONCTRLA_GetWidth,             &m_width,
                 ICONCTRLA_GetHeight,            &m_height,
         TAG_DONE);
-        if ((m_bm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+        if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
         {
                 IGraphics->InitRastPort(&rp);
                 rp.BitMap = m_bm[0];
@@ -197,7 +194,7 @@ int CProject :: LoadPaletteMappedIcon()
                         BLITA_SrcType,  BLITT_BITMAP,
                         BLITA_DestType, BLITT_BITMAP,
                 TAG_DONE);
-                if ((m_bm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+                if ((m_bm[1] = AllocARGB(256, 256)) != NULL)
                 {
                         rp.BitMap = m_bm[1];
                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
@@ -213,11 +210,11 @@ int CProject :: LoadPaletteMappedIcon()
                                 BLITA_SrcType,  BLITT_BITMAP,
                                 BLITA_DestType, BLITT_BITMAP,
                         TAG_DONE);
-                         if ((m_alphabm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+                         if ((m_alphabm[0] = AllocARGB(256, 256)) != NULL)
                          {
                                 rp.BitMap = m_alphabm[0];
                                 IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00FFFFFF);
-                                if ((m_alphabm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, g_friendbm)) != NULL)
+                                if ((m_alphabm[1] = AllocARGB(256, 256)) != NULL)
                                 {
                                         rp.BitMap = m_alphabm[1];
                                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00FFFFFF);
@@ -236,7 +233,6 @@ int CProject :: LoadPaletteMappedIcon()
 int CProject :: LoadIcon()
 {
     uint32 format;
-    struct BitMap *bm;
     uint8 *imagedata[2], *image;
     struct RastPort rp;
     int x, y;
@@ -245,14 +241,12 @@ int CProject :: LoadIcon()
         //if (format == IDFMT_DIRECTMAPPED)
         {
             IIcon->IconControl(m_dobj,
-                ICONCTRLA_GetBitMap1,   &bm,
                 ICONCTRLA_GetImageData1, &imagedata[0],
                 ICONCTRLA_GetImageData2, &imagedata[1],
                 ICONCTRLA_GetWidth,     &m_width,
                 ICONCTRLA_GetHeight,    &m_height,
-                ICONCTRLA_UseFriendBitMap,  TRUE,
             TAG_DONE);
-            if ((m_bm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, bm)) != NULL)
+            if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
             {
                 IGraphics->InitRastPort(&rp);
                 rp.BitMap = m_bm[0];
@@ -271,7 +265,7 @@ int CProject :: LoadIcon()
                     BLITA_DestType, BLITT_BITMAP,
                     BLITA_UseSrcAlpha, FALSE,
                 TAG_DONE);
-                if ((m_bm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, bm)) != NULL)
+                if ((m_bm[1] = AllocARGB(256, 256)) != NULL)
                 {
                     rp.BitMap = m_bm[1];
                     IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
@@ -289,7 +283,7 @@ int CProject :: LoadIcon()
                         BLITA_DestType, BLITT_BITMAP,
                         BLITA_UseSrcAlpha, FALSE,
                     TAG_DONE);
-                    if ((m_alphabm[0] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, bm)) != NULL)
+                    if ((m_alphabm[0] = AllocARGB(256, 256)) != NULL)
                     {
                                                 rp.BitMap = m_alphabm[0];
                                                 IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
@@ -303,7 +297,7 @@ int CProject :: LoadIcon()
                                                                 image += 4;
                                                         }
                                                 }
-                                                if ((m_alphabm[1] = IGraphics->AllocBitMap(256, 256, 32, BMF_CLEAR, bm)) != NULL)
+                                                if ((m_alphabm[1] = AllocARGB(256, 256)) != NULL)
                         {
                                                         rp.BitMap = m_alphabm[1];
                                                         IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
@@ -378,72 +372,65 @@ int CProject :: SaveIcon(char *name)
         return result;
 }
 
-int CProject :: LoadImage(char *name, int state, struct Screen *pubs)
+/* Reads a picture into the image, top left, at most 256 x 256: always as
+   32-bit ARGB from the datatype, whatever the screen's depth. */
+int CProject :: LoadImage(char *name, int state)
 {
-        struct Image *img;
-        struct RastPort rp;
-        struct BitMap *bm, *alphabm;
-        uint32 width, height;
-        struct RenderInfo ri={NULL, 256, 0, RGBFB_ALPHA8};
+    Object *dto;
+    struct BitMapHeader *bmh = NULL;
+    struct RenderInfo ri = {NULL, 0, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 *argb, *grey, alpha = FALSE, pw, ph, width, height, x, y;
+    APTR oldwin;
+    int result = -1;
 
-        img = (struct Image *)BitMapObject,
-                BITMAP_SourceFile, name,
-                BITMAP_Screen, pubs,
-                BITMAP_Masking, TRUE,
-                BITMAP_Precision, PRECISION_EXACT,
-        EndObject;
-        if (img != NULL)
-        {
-                IGraphics->InitRastPort(&rp);
-                rp.BitMap = m_bm[state];
-                IGraphics->SetRast(&rp, 0);
-                alphabm = NULL;
-                IIntuition->GetAttr(BITMAP_BitMap, (Object *)img, (uint32 *)&bm);
-                IIntuition->GetAttr(BITMAP_Width, (Object *)img, &width);
-                IIntuition->GetAttr(BITMAP_Height, (Object *)img, &height);
-                IIntuition->GetAttr(BITMAP_AlphaBitMap, (Object *)img, (uint32 *)&alphabm);
-                if (width > 256)
-                        width =  256;
-                if (height > 256)
-                        height = 256;
-                m_width = width;
-                m_height = height;
-                IGraphics->BltBitMap(bm, 0, 0, m_bm[state], 0, 0, width, height, 0xC0, 0xFF, NULL);
-                if (alphabm != NULL)
-                {
-                        rp.BitMap = m_alphabm[state];
-                        IP96->p96RectFill(&rp, 0, 0, 255, 255, 0);
-                        rp.BitMap = alphabm;
-                        if ((ri.Memory = malloc(256 * 256)) != NULL)
-                        {
-                                IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, width, height);
-                                IGraphics->BltBitMapTags(
-                                        BLITA_SrcX,     0,
-                                        BLITA_SrcY,     0,
-                                        BLITA_DestX,    0,
-                                        BLITA_DestY,    0,
-                                        BLITA_Width,    width,
-                                        BLITA_Height,   height,
-                                        BLITA_Source,   ri.Memory,
-                                        BLITA_Dest,     m_alphabm[state],
-                                        BLITA_SrcType,  BLITT_CHUNKY,
-                                        BLITA_DestType, BLITT_BITMAP,
-                                        BLITA_SrcBytesPerRow, 256,
-                                        BLITA_CLUT,     colortable,
-                                TAG_DONE);
-                                free(ri.Memory);
-                        }
-                }
-                else
-                {
-                        rp.BitMap = m_alphabm[state];
-                        IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0x00FFFFFF, TAG_DONE);
-                        IGraphics->RectFill(&rp, 0, 0, 255, 255);
-                }
-                IIntuition->DisposeObject((Object *)img);
-                return 0;
-        }
+    oldwin = IDOS->SetProcWindow((APTR)-1);
+    dto = IDataTypes->NewDTObject(name,
+        DTA_GroupID, GID_PICTURE,
+        PDTA_DestMode, PMODE_V43,
+        PDTA_Remap, FALSE,
+    TAG_DONE);
+    IDOS->SetProcWindow(oldwin);
+    if (dto == NULL)
         return -1;
+    IDataTypes->GetDTAttrs(dto, PDTA_AlphaChannel, &alpha, TAG_DONE);
+    if (IDataTypes->GetDTAttrs(dto, PDTA_BitMapHeader, &bmh, TAG_DONE) == 1 && bmh != NULL)
+    {
+        pw = bmh->bmh_Width;
+        ph = bmh->bmh_Height;
+        width = (pw > 256) ? 256 : pw;
+        height = (ph > 256) ? 256 : ph;
+        argb = (uint32 *)calloc(width * height, 4);
+        grey = (uint32 *)malloc(width * height * 4);
+        if (argb != NULL && grey != NULL && width > 0 && height > 0)
+        {
+            IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, width * 4, 0, 0, width, height);
+            for (y = 0; y < height; y++)
+                for (x = 0; x < width; x++)
+                {
+                    if (!alpha)     /* no alpha channel: opaque */
+                        argb[y * width + x] |= 0xFF000000;
+                    grey[y * width + x] = (argb[y * width + x] >> 24) * 0x00010101;
+                }
+            IGraphics->InitRastPort(&rp);
+            rp.BitMap = m_bm[state];
+            IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
+            ri.Memory = argb;
+            ri.BytesPerRow = width * 4;
+            IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, width, height);
+            rp.BitMap = m_alphabm[state];
+            IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
+            ri.Memory = grey;
+            IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, width, height);
+            m_width = width;
+            m_height = height;
+            result = 0;
+        }
+        free(argb);
+        free(grey);
+    }
+    IDataTypes->DisposeDTObject(dto);
+    return result;
 }
 
 void CProject :: CopyImage(int state)
@@ -504,8 +491,7 @@ void CProject :: MoveDown(int state)
 
 #define LSIZE 256
 
-/* Makes every pixel 0x00000000 (BMF_CLEAR leaves the screen's background
-   colour, opaque). */
+/* Makes every pixel 0x00000000. */
 void ClearBitMap(struct BitMap *bm)
 {
     struct RastPort rp;
@@ -519,7 +505,7 @@ static struct BitMap *AllocLayerBitMap()
 {
     struct BitMap *bm;
 
-    if ((bm = IGraphics->AllocBitMap(LSIZE, LSIZE, 32, BMF_CLEAR, g_friendbm)) != NULL)
+    if ((bm = AllocARGB(LSIZE, LSIZE)) != NULL)
         ClearBitMap(bm);
     return bm;
 }
@@ -706,7 +692,7 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
 
     if (m_numlayers == 0 || (m_numlayers == 1 && !m_layer[0]->hidden))
         return m_bm[state];
-    if (m_viewbm[state] == NULL && (m_viewbm[state] = IGraphics->AllocBitMap(LSIZE, LSIZE, 32, BMF_CLEAR, m_bm[state])) == NULL)
+    if (m_viewbm[state] == NULL && (m_viewbm[state] = AllocARGB(LSIZE, LSIZE)) == NULL)
         return m_bm[state];
     if (!Buffers())
         return m_bm[state];

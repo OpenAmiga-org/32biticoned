@@ -38,7 +38,7 @@ void CGUI :: CopyARGBToAlpha()
     mem = (ULONG *)ri.Memory;
     for (y = 0; y < 256; y++)
         for (x = 0; x < 256; x++)
-            *mem++ = ((*mem) >> 24) * 0x00010101;
+            mem[y * 256 + x] = (mem[y * 256 + x] >> 24) * 0x00010101;
     rp.BitMap = m_proj->GetAlphaBitMap(m_state);
     IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
     free(ri.Memory);
@@ -62,7 +62,7 @@ void CGUI :: CopyAlphaToARGB()
     dest = (ULONG *)ri[1].Memory;
     for (y = 0; y < 256; y++)
         for (x = 0; x < 256; x++)
-            *dest++ = (*src++ << 24) | (*dest & 0x00FFFFFF);
+            dest[y * 256 + x] = (src[y * 256 + x] << 24) | (dest[y * 256 + x] & 0x00FFFFFF);
     rp.BitMap = m_proj->GetBitMap(m_state);
     IP96->p96WritePixelArray(&ri[1], 0, 0, &rp, 0, 0, 256, 256);
     free(ri[0].Memory);

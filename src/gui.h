@@ -154,7 +154,7 @@ private:
         int32   m_polyx[POLYPOINTS], m_polyy[POLYPOINTS];
         int     m_polycount;
         BOOL    m_polydone, m_polyclick;
-        struct BitMap *m_tempbm, *m_undobm[2], *m_alphatempbm;
+        struct BitMap *m_tempbm, *m_undobm[2];
         BOOL    m_begin;
         uint32  m_color;
         int     m_activepen;

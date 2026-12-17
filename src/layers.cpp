@@ -71,7 +71,7 @@ void CGUI :: SetupLayers()
             continue;
         for (s = 0; s < 2; s++)
             if (l->undobm[s] == NULL &&
-                (l->undobm[s] = IGraphics->AllocBitMap(SIZE, SIZE, 32, BMF_CLEAR, m_s->RastPort.BitMap)) != NULL)
+                (l->undobm[s] = AllocARGB(SIZE, SIZE)) != NULL)
                 IGraphics->BltBitMap(l->bm[s], 0, 0, l->undobm[s], 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
     }
 }
@@ -142,7 +142,7 @@ void CGUI :: AddLayer()
         return;
     for (s = 0; s < 2; s++)
     {
-        if ((l->undobm[s] = IGraphics->AllocBitMap(SIZE, SIZE, 32, BMF_CLEAR, m_s->RastPort.BitMap)) == NULL)
+        if ((l->undobm[s] = AllocARGB(SIZE, SIZE)) == NULL)
         {
             FreeLayerUndo(l);
             m_proj->FreeLayer(l);

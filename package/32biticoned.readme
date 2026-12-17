@@ -204,6 +204,9 @@ domain.
   remembers the open tabs. A start window lists the last projects;
   the Project menu has New, Open and Close Project and the last ten
   projects, and the icon items are now in the Icon menu.
+- Images are always held as 32-bit ARGB, whatever the screen's depth.
+  A picture loaded into an icon keeps its full colours on a 16-bit
+  screen; before, it was cut down to the screen's colours.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window.

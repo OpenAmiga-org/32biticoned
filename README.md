@@ -114,6 +114,7 @@ The OpenAmiga.org project page described the goal like this:
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.
   - GettingStarted.guide rewritten for 2.0.
   - Projects: a drawer of icons with a project file (name.icedp) that remembers the open tabs. A start window lists the last projects; the Project menu has New, Open and Close Project and the last ten projects, and the icon items are now in the Icon menu.
+  - Images are always held as 32-bit ARGB, whatever the screen's depth. A picture loaded into an icon keeps its full colours on a 16-bit screen; before, it was cut down to the screen's colours.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
