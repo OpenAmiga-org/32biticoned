@@ -110,6 +110,12 @@ works when iconed runs on Workbench (see The screen).
   again on the other screen. The open icons, their undo, the layers
   and the project stay as they are. The choice is kept in iconed's
   settings (`ENVARC:32biticoned.config`) for the next start.
+- **A Workbench with a palette** (8-bit or less) can't show 32-bit
+  icons. There iconed always opens its own 32-bit screen and says why
+  once; Own screen is then checked and can't be unchecked, and icons
+  can't be dropped on the window. A 16-bit Workbench is fine for
+  editing and follows the option as usual. If users ask for something
+  else on palette screens, this can change.
 - **Always 32-bit inside.** Whatever the screen's depth, every image
   iconed holds (icons, layers, undo, pictures) is 32-bit ARGB, and
   what it saves is exactly that. A 16-bit screen only changes how the
@@ -366,8 +372,8 @@ Each step is useful on its own.
 3. Starting on a file (Workbench and Shell arguments) and icons dropped
    on the window.
 4. The screen: on Workbench by default, Own screen (32-bit) in a new
-   Settings menu, and every image held as 32-bit ARGB whatever the
-   screen's depth.
+   Settings menu, always its own screen when Workbench has a palette,
+   and every image held as 32-bit ARGB whatever the screen's depth.
 5. Coordinates while editing, under the edit view.
 6. The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
