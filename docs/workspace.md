@@ -388,19 +388,20 @@ Each step is useful on its own.
 9. New icon from an image or a selection, with the size window.
 10. Build and Rebuild all.
 11. Images in the explorer, scaled to the font height.
-12. Later: the explorer's state marks, and batch actions such as one
-    effect on many icons.
+12. Later:
+    - the explorer's state marks, and batch actions such as one effect
+      on many icons;
+    - a dark theme;
+    - a choice of background behind the icon previews;
+    - menus: replace the Sketchboard menu, remove the Images menu, and
+      move Icon type into the Icon menu;
+    - brushes: rotating the brush, and brush modes such as Replace;
+    - the Effects button moved to the layer buttons.
 
 ## Later, depending on feedback
 
 - Image tabs are read-only. Editing pictures may come later, depending
   on what users ask for.
-- A dark theme.
-- A choice of background behind the icon previews.
-- Menus: replace the Sketchboard menu, remove the Images menu, and move
-  Icon type into the Icon menu.
-- Brushes: rotating the brush, and brush modes such as Replace.
-- Move the Effects button to the layer buttons.
 
 ## Images for new buttons
 
