@@ -1,7 +1,7 @@
 # iconed: projects and the project explorer (design)
 
 Status: agreed design (December 2026), for iconed 2.x on the
-`development` branch. Steps 1 to 4 of the order of work are built.
+`development` branch. Steps 1 to 5 of the order of work are built.
 
 ## Why
 
@@ -125,18 +125,21 @@ works when iconed runs on Workbench (see The screen).
 
 From user feedback: iconed shows where the pointer is on the icon.
 
-- A line under the edit view, at its left, shows the pixel under the
-  pointer as `x, y`, counted from the icon's top left corner (0, 0).
-  It changes as the pointer moves and is empty when the pointer is off
-  the icon. The zoom, the scroll position and the grid don't change the
-  numbers.
+- The view's bottom left corner shows the pixel under the pointer as
+  `x, y`, counted from the icon's top left corner (0, 0), in light text
+  on a small dark box. It changes as the pointer moves. The zoom, the
+  scroll position and the grid don't change the numbers.
 - While a line, rectangle, ellipse or selection is drawn, it shows the
   start, the end and the size: `12, 30 - 40, 52 (29 x 23)`. The size
-  counts both end pixels.
-- The same line shows the icon's size when the pointer is not on it:
+  counts both end pixels. An ellipse is drawn from its centre, so it
+  shows the centre, the pointer and the ellipse's whole size.
+- When the pointer is not on the icon, it shows the icon's size:
   `64 x 64`.
 - The numbers are the same in the normal and selected image, and in
   the alpha view.
+- The box covers a little of the view. Where the icon reaches into the
+  corner (zoomed in, or scrolled there), that part of it is under the
+  box.
 
 ## Quick mode
 
@@ -373,7 +376,7 @@ Each step is useful on its own.
 4. The screen: on Workbench by default, Own screen (32-bit) in a new
    Settings menu, always its own screen when Workbench has a palette,
    and every image held as 32-bit ARGB whatever the screen's depth.
-5. Coordinates while editing, under the edit view.
+5. Coordinates while editing, in the view's bottom left corner.
 6. The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
    file; Export with its question. The context menu with Open, New

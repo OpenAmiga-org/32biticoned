@@ -281,6 +281,13 @@ The middle of the window shows the image you edit, zoomed.
      @{"The main toolbar" LINK Toolbar}).
    - @{b}Size@{ub}: Sketchboard/Set sketchboard sets the width and
      height of the icon (16 to 256 pixels).
+   - @{b}Coordinates@{ub}: the view's bottom left corner shows the
+     pixel under the pointer as "x, y", counted from the icon's top left
+     corner (0, 0). While you draw a line, rectangle or selection it
+     shows the start, the end and the size, for example
+     "12, 30 - 40, 52 (29 x 23)"; for an ellipse, the centre, the
+     pointer and the ellipse's size. With the pointer off the icon
+     it shows the icon's size, "64 x 64".
 
 With several @{"layers" LINK Layers}, the view shows all visible
 layers together.

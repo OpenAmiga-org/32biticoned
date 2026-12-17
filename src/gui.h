@@ -140,6 +140,10 @@ private:
         Object *m_win;
         struct MsgPort *m_port;
         struct Gadget *m_spacegad, *m_previewgad[2], *m_horizprop, *m_vertprop;
+        char m_coordtext[64];           /* the coordinates in the view */
+        int32 m_coordboxw;              /* their box's width since the view was drawn */
+        int32 m_coordvx, m_coordvy;     /* the pointer in the view, last seen */
+        BOOL m_coordin;                 /* ... and whether it was in it */
         struct Gadget *m_stateradio;
         struct List m_statelabels;
         int     m_previewflip;
@@ -326,6 +330,10 @@ public:
         CGUI()
         {
                 m_s = NULL;
+                m_coordboxw = 0;
+                m_coordtext[0] = '\0';
+                m_coordvx = m_coordvy = 0;
+                m_coordin = FALSE;
                 m_ownscreen = m_screenforced = m_screensaid = m_switchscreen = m_haspens = FALSE;
                 m_screenwhy = 0;
                 m_win = NULL;
@@ -431,6 +439,9 @@ public:
             return m_alphamode;
         }
         void Paint(int32 mx, int32 my, int32 selected, struct IBox *box);
+        void UpdateCoords(int32 vx, int32 vy, BOOL inview);
+        void DrawCoords(struct RastPort *wrp, BOOL newview);
+        void BuildCoordText();
         void RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2);
         void SetRedComponent(int red)
         {

@@ -4,6 +4,7 @@
 
 #define ALL_REACTION_CLASSES
 #define ALL_REACTION_MACROS
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -13,6 +14,7 @@
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
+#include <graphics/rpattr.h>
 #include <proto/Picasso96API.h>
 #include "gui.h"
 #include "project.h"
@@ -623,6 +625,122 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     if (b.x0 <= b.x1)
         StrokeShow(b.x0, b.y0, b.x1, b.y1);
 }
+
+/* The coordinates in the view's bottom left corner: the pixel under the
+   pointer (vx, vy: in the view), the start, end and size of a shape or
+   selection being drawn, or the icon's size when the pointer is not on
+   the icon. */
+void CGUI :: UpdateCoords(int32 vx, int32 vy, BOOL inview)
+{
+    struct Window *win;
+
+    m_coordvx = vx;
+    m_coordvy = vy;
+    m_coordin = inview;
+    if (m_spacegad == NULL || (win = MainWindow()) == NULL)
+        return;
+    /* Drawn again even when the same: the brush preview may have gone
+       over it. */
+    DrawCoords(win->RPort, FALSE);
+}
+
+/* m_coordtext for the pointer last seen (m_coordvx, m_coordvy). */
+void CGUI :: BuildCoordText()
+{
+    char *text = m_coordtext;
+    const size_t size = sizeof(m_coordtext);
+    int32 x, y, iw, ih, vx = m_coordvx, vy = m_coordvy;
+    BOOL shape, inview = m_coordin;
+
+    text[0] = '\0';
+    if (m_proj != NULL)
+    {
+        GetOffsets(&m_xoffset, &m_yoffset);
+        iw = m_proj->GetWidth();
+        ih = m_proj->GetHeight();
+        x = floordiv(vx, m_scale) + m_xoffset;
+        y = floordiv(vy, m_scale) + m_yoffset;
+        shape = m_stroking && (m_mode == GADID_LINE || m_mode == GADID_RECTANGLE ||
+            m_mode == GADID_FILLED_RECTANGLE || m_mode == GADID_ELLIPSE ||
+            m_mode == GADID_FILLED_ELLIPSE);
+        if (m_mode == GADID_SELECT && m_selecting)
+        {
+            /* A selection stays on the icon. */
+            x = clampi(x, 0, iw - 1);
+            y = clampi(y, 0, ih - 1);
+            shape = TRUE;
+        }
+        if (shape && (m_mode == GADID_ELLIPSE || m_mode == GADID_FILLED_ELLIPSE))
+            /* From the centre: the size is the ellipse's. */
+            snprintf(text, size, "%ld, %ld - %ld, %ld (%ld x %ld)",
+                (long)m_startx, (long)m_starty, (long)x, (long)y,
+                (long)(2 * abs(x - m_startx) + 1), (long)(2 * abs(y - m_starty) + 1));
+        else if (shape)
+            snprintf(text, size, "%ld, %ld - %ld, %ld (%ld x %ld)",
+                (long)m_startx, (long)m_starty, (long)x, (long)y,
+                (long)(abs(x - m_startx) + 1), (long)(abs(y - m_starty) + 1));
+        else if (inview && x >= 0 && y >= 0 && x < iw && y < ih)
+            snprintf(text, size, "%ld, %ld", (long)x, (long)y);
+        else
+            snprintf(text, size, "%ld x %ld", (long)iw, (long)ih);
+    }
+}
+
+/* Light text on a dark box, in the view's bottom left corner. The box
+   only grows until the view is drawn again (newview), so a shorter text
+   leaves nothing of a longer one behind. */
+void CGUI :: DrawCoords(struct RastPort *wrp, BOOL newview)
+{
+    struct IBox *box = NULL;
+    struct RastPort rp;
+    struct TextExtent te;
+    struct DrawInfo *dri;
+    int32 len, n, w, h, x, y;
+    BOOL palette;
+
+    if (newview)
+        m_coordboxw = 0;
+    BuildCoordText();
+    if (wrp == NULL || m_spacegad == NULL || m_coordtext[0] == '\0')
+        return;
+    IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
+    if (box == NULL)
+        return;
+    rp = *wrp;      /* the window's own pens stay as they are */
+    palette = IGraphics->GetBitMapAttr(rp.BitMap, BMA_DEPTH) <= 8;
+    len = strlen(m_coordtext);
+    w = IGraphics->TextLength(&rp, m_coordtext, len) + 8;
+    h = rp.TxHeight + 4;
+    if (w < m_coordboxw)
+        w = m_coordboxw;
+    m_coordboxw = w;
+    if (w > box->Width)
+        w = box->Width;
+    if (h > box->Height || w < 8)
+        return;
+    x = box->Left;
+    y = box->Top + box->Height - h;
+    /* A palette screen has no colours of their own: the screen's pens. */
+    if (palette && m_s != NULL && (dri = IIntuition->GetScreenDrawInfo(m_s)) != NULL)
+    {
+        IGraphics->SetAPen(&rp, dri->dri_Pens[SHADOWPEN]);
+        IGraphics->RectFill(&rp, x, y, x + w - 1, y + h - 1);
+        IGraphics->SetAPen(&rp, dri->dri_Pens[SHINEPEN]);
+        IGraphics->SetDrMd(&rp, JAM1);
+        IIntuition->FreeScreenDrawInfo(m_s, dri);
+    }
+    else
+    {
+        IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0xFF404040, TAG_DONE);
+        IGraphics->RectFill(&rp, x, y, x + w - 1, y + h - 1);
+        IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0xFFFFFFFF, RPTAG_DrMd, JAM1, TAG_DONE);
+    }
+    n = IGraphics->TextFit(&rp, m_coordtext, len, &te, NULL, 1, w - 8, h);
+    IGraphics->Move(&rp, x + 4, y + 2 + rp.TxBaseline);
+    IGraphics->Text(&rp, m_coordtext, n);
+}
+
+
 
 /* ---- selection, copy and paste --------------------------------------- */
 

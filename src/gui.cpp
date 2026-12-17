@@ -474,6 +474,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     TAG_DONE);
     IGraphics->FreeBitMap(bm);
     IGraphics->FreeBitMap(bm2);
+    DrawCoords(win->RPort, FALSE);
     //free(ri.Memory);
 }
 
@@ -638,6 +639,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         BLITA_Height, box->Height,
     TAG_DONE);
     IGraphics->FreeBitMap(bm);
+    gui->DrawCoords(gpr->gpr_RPort, TRUE);
     return 0;
 }
 
@@ -757,6 +759,11 @@ ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
                                 if (gui->GetProject() == NULL)
                                     break;
                                 gui->Paint(mx, my, selected, box);
+                                /* Only whole cells are drawn: the strip
+                                   after the last one is off the icon. */
+                                gui->UpdateCoords(mx, my, mx >= 0 && my >= 0 &&
+                                    mx < box->Width / gui->GetScale() * gui->GetScale() &&
+                                    my < box->Height / gui->GetScale() * gui->GetScale());
                                 if (!selected)
                                 {
                                     if ((mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
@@ -846,6 +853,7 @@ void CGUI :: Zoom(int delta)
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     SetProps();
     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+    UpdateCoords(m_coordvx, m_coordvy, m_coordin);
 }
 
 /* The view is larger than the icon: the scrollers have a margin of one
@@ -1545,7 +1553,10 @@ int CGUI :: Handle()
         IExec->FreeMem(mymsg, sizeof(struct MyMessage));
     }
     if (refresh)
+    {
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+        UpdateCoords(m_coordvx, m_coordvy, m_coordin);
+    }
     if (redrawpreview)
     {
         if (m_alphamode && m_proj != NULL)
@@ -1571,6 +1582,15 @@ int CGUI :: Handle()
             /* The brush or the pen follows the pointer over the view. */
             if (PreviewTool() || m_bpvalid)
                 BrushPreview(TRUE, win->MouseX, win->MouseY);
+            {
+                struct IBox *box = NULL;
+
+                IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
+                if (box != NULL)
+                    UpdateCoords(win->MouseX - box->Left, win->MouseY - box->Top,
+                        win->MouseX >= box->Left && win->MouseX < box->Left + box->Width / m_scale * m_scale &&
+                        win->MouseY >= box->Top && win->MouseY < box->Top + box->Height / m_scale * m_scale);
+            }
             break;
         case WMHI_GADGETUP:
             if (SetPreviewFlip(-1))
@@ -2290,6 +2310,7 @@ void CGUI :: Redraw()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
     RedrawPreview();
+    UpdateCoords(m_coordvx, m_coordvy, m_coordin);
 }
 
 /* ---- Images ---------------------------------------------------------------
