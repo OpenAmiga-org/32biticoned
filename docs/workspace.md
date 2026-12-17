@@ -367,16 +367,16 @@ today). Image tabs are read-only, so they never get the mark.
 
 Each step is useful on its own.
 
-1. Rename `.iconproject` to `.iced`, with the new wording in the
+1. (Done) Rename `.iconproject` to `.iced`, with the new wording in the
    toolbar and menus.
-2. Projects: the project file, the start window, the Project menu
+2. (Done) Projects: the project file, the start window, the Project menu
    (New, Open, recent, Close), and the open tabs restored.
-3. Starting on a file (Workbench and Shell arguments) and icons dropped
+3. (Done) Starting on a file (Workbench and Shell arguments) and icons dropped
    on the window.
-4. The screen: on Workbench by default, Own screen (32-bit) in a new
+4. (Done) The screen: on Workbench by default, Own screen (32-bit) in a new
    Settings menu, always its own screen when Workbench has a palette,
    and every image held as 32-bit ARGB whatever the screen's depth.
-5. Coordinates while editing, in the view's bottom left corner.
+5. (Done) Coordinates while editing, in the view's bottom left corner.
 6. The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
    file; Export with its question. The context menu with Open, New
