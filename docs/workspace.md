@@ -399,6 +399,7 @@ Each step is useful on its own.
 - A choice of background behind the icon previews.
 - Menus: replace the Sketchboard menu, remove the Images menu, and move
   Icon type into the Icon menu.
+- Brushes: rotating the brush, and brush modes such as Replace.
 
 ## Images for new buttons
 
