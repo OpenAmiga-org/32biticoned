@@ -68,6 +68,8 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define MENU_ICONTYPE 2
 #define MENU_SKETCHBOARD 3
 #define MENU_IMAGES 4
+#define MENU_SETTINGS 5
+#define ITEM_OWNSCREEN 0
 #define ITEM_NEW 0
 #define ITEM_OPEN 2
 #define ITEM_SAVE 4
@@ -129,6 +131,12 @@ private:
         CConfig         *m_cfg;
         CProject        *m_proj;
         struct Screen *m_s;
+        BOOL m_ownscreen;       /* m_s is iconed's own screen, not Workbench */
+        BOOL m_screenforced;    /* Workbench can't be used: always own screen */
+        int m_screenwhy;        /* SWHY_: what to say about the screen */
+        BOOL m_screensaid;      /* said once already */
+        BOOL m_switchscreen;    /* Own Screen was picked: switch after the input */
+        BOOL m_haspens;         /* m_pens are obtained on m_s */
         Object *m_win;
         struct MsgPort *m_port;
         struct Gadget *m_spacegad, *m_previewgad[2], *m_horizprop, *m_vertprop;
@@ -241,6 +249,13 @@ private:
         BOOL    NewProject(Object *refwin);
         BOOL    OpenProjectDialog(Object *refwin);
         struct Menu *BuildMenus();
+        BOOL    OpenScreenPart(BOOL own);
+        int     ScreenSetup();
+        void    CloseScreenPart();
+        BOOL    OpenMainWindow();
+        BOOL    SwitchScreen();
+        void    ScreenNote();
+        uint32  ScreenTag() { return m_ownscreen ? WA_CustomScreen : WA_PubScreen; }
         void    RefreshMenus();
         BOOL    ProjectMenu(uint32 cmd);
 public:
@@ -311,6 +326,8 @@ public:
         CGUI()
         {
                 m_s = NULL;
+                m_ownscreen = m_screenforced = m_screensaid = m_switchscreen = m_haspens = FALSE;
+                m_screenwhy = 0;
                 m_win = NULL;
                 m_sigmask = 0;
                 m_state = 0;

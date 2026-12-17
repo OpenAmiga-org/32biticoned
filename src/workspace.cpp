@@ -19,6 +19,9 @@
 #include <proto/gadtools.h>
 #include <proto/listbrowser.h>
 #include <proto/wb.h>
+#include <proto/graphics.h>
+#include <graphics/modeid.h>
+#include <graphics/displayinfo.h>
 #include <workbench/startup.h>
 #include <workbench/workbench.h>
 #include "gui.h"
@@ -596,6 +599,9 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "Copy Image", "C", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Load Image...", "J", 0, 0, 0);
+    ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Own Screen", 0, CHECKIT | MENUTOGGLE | (m_ownscreen ? CHECKED : 0) |
+        (m_screenforced ? NM_ITEMDISABLED : 0), 0, 0);
     ADDMENU(NM_END, 0, 0, 0, 0, 0);
 
     if ((strip = IGadTools->CreateMenus(nm, TAG_DONE)) != NULL &&
@@ -717,7 +723,7 @@ void CGUI :: StartWindow()
     sw = WindowObject,
         WA_Title, "32BitIconEd: Projects",
         WA_ScreenTitle, "32BitIconEd",
-        WA_CustomScreen, m_s,
+        ScreenTag(), m_s,
         WA_CloseGadget, TRUE,
         WA_DepthGadget, TRUE,
         WA_DragBar, TRUE,
@@ -958,4 +964,254 @@ void CGUI :: AppMessages()
             OpenPath(paths[i], FALSE);
         free(paths);
     }
+}
+
+/* ---- The screen ----------------------------------------------------------
+
+   iconed opens on Workbench, or on a screen of its own when the settings
+   say so. That screen is 32-bit even when Workbench is not. A Workbench
+   with a palette (8-bit or less) shows 32-bit icons too badly to edit
+   them, so then it is always the own screen. */
+
+enum {SWHY_NONE, SWHY_PALETTE, SWHY_PENS};
+
+extern struct BitMap *g_friendbm;
+extern char scrname[];
+
+enum {SSET_OK, SSET_FAILED, SSET_NOPENS};
+
+/* Gets what iconed needs of m_s: the bitmap friend, the menus and the
+   palette pens. SSET_NOPENS when only the pens could not be had. */
+int CGUI :: ScreenSetup()
+{
+    int result = SSET_FAILED;
+
+    g_friendbm = m_s->RastPort.BitMap;
+    if ((m_vi = IGadTools->GetVisualInfo(m_s, TAG_DONE)) != NULL)
+    {
+        if ((m_menustrip = BuildMenus()) != NULL)
+        {
+            if (ObtainPens(m_cfg))
+                return SSET_OK;
+            result = SSET_NOPENS;
+            IGadTools->FreeMenus(m_menustrip);
+            m_menustrip = NULL;
+        }
+        IGadTools->FreeVisualInfo(m_vi);
+        m_vi = NULL;
+    }
+    g_friendbm = NULL;
+    return result;
+}
+
+/* Opens iconed's own screen (own TRUE) or takes Workbench, with the
+   menus and pens; FALSE when neither can be had. */
+BOOL CGUI :: OpenScreenPart(BOOL own)
+{
+    /* Depth 24 is a true colour mode (ARGB too: depth is not bits per
+       pixel); the deepest there is, when there is none. */
+    static const uint32 depths[] = {24, 16, 15};
+    struct Screen *wb;
+    struct DimensionInfo dims;
+    uint32 w = 0, h = 0, id = INVALID_ID, depth = 0, monitor = 0;
+    int i;
+
+    m_screenforced = FALSE;
+    if ((wb = IIntuition->LockPubScreen("Workbench")) != NULL)
+    {
+        w = wb->Width;
+        h = wb->Height;
+        monitor = IGraphics->GetVPModeID(&wb->ViewPort) & MONITOR_ID_MASK;
+        if (IGraphics->GetBitMapAttr(wb->RastPort.BitMap, BMA_DEPTH) <= 8)
+        {
+            m_screenforced = TRUE;
+            m_screenwhy = SWHY_PALETTE;
+            own = TRUE;
+        }
+        if (!own)
+        {
+            int r;
+
+            m_s = wb;
+            m_ownscreen = FALSE;
+            if ((r = ScreenSetup()) == SSET_OK)
+                return TRUE;
+            m_s = NULL;
+            if (r == SSET_NOPENS)
+            {
+                /* Its pens are all taken. */
+                m_screenforced = TRUE;
+                m_screenwhy = SWHY_PENS;
+            }
+        }
+    }
+    /* The deepest mode of Workbench's size, on its monitor. */
+    if (w > 0)
+        for (i = 0; i < 3 && id == INVALID_ID; i++)
+            id = IGraphics->BestModeID(
+                BIDTAG_MonitorID, monitor,
+                BIDTAG_NominalWidth, w,
+                BIDTAG_NominalHeight, h,
+                BIDTAG_MinDepth, depths[i],
+            TAG_DONE);
+    if (id != INVALID_ID)
+    {
+        if (IGraphics->GetDisplayInfoData(NULL, (UBYTE *)&dims, sizeof(dims), DTAG_DIMS, id) > 0)
+            depth = dims.MaxDepth;
+        else
+            id = INVALID_ID;
+    }
+    if (id != INVALID_ID)
+        m_s = IIntuition->OpenScreenTags(NULL,
+            SA_LikeWorkbench, TRUE,
+            SA_DisplayID, id,
+            SA_Depth, depth,
+            SA_Width, w,
+            SA_Height, h,
+            SA_Title, scrname,
+        TAG_DONE);
+    if (m_s == NULL)
+        m_s = IIntuition->OpenScreenTags(NULL,
+            SA_LikeWorkbench, TRUE,
+            SA_Title, scrname,
+        TAG_DONE);
+    if (wb != NULL)
+        IIntuition->UnlockPubScreen(NULL, wb);
+    if (m_s == NULL)
+        return FALSE;
+    m_ownscreen = TRUE;
+    if (ScreenSetup() == SSET_OK)
+        return TRUE;
+    IIntuition->CloseScreen(m_s);
+    m_s = NULL;
+    return FALSE;
+}
+
+/* Gives back the pens, menus and screen (after the windows on it are
+   closed). */
+void CGUI :: CloseScreenPart()
+{
+    int i;
+
+    if (m_s == NULL)
+        return;
+    if (m_haspens)
+        for (i = 0; i < COLORS; i++)
+            IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
+    m_haspens = FALSE;
+    if (m_menustrip != NULL)
+        IGadTools->FreeMenus(m_menustrip);
+    m_menustrip = NULL;
+    if (m_vi != NULL)
+        IGadTools->FreeVisualInfo(m_vi);
+    m_vi = NULL;
+    if (m_ownscreen)
+        IIntuition->CloseScreen(m_s);
+    else
+        IIntuition->UnlockPubScreen(NULL, m_s);
+    m_s = NULL;
+    g_friendbm = NULL;
+}
+
+/* Says once why iconed is not where it was asked to be, and when its
+   own screen is not true colour. */
+void CGUI :: ScreenNote()
+{
+    const char *why = NULL, *shallow = NULL;
+
+    if (m_screensaid)
+        return;
+    if (m_screenwhy == SWHY_PALETTE)
+        why = "Workbench has 256 colours or fewer, too few to show\n"
+            "32-bit icons. iconed has opened a screen of its own.";
+    else if (m_screenwhy == SWHY_PENS)
+        why = "Workbench has no free colours for iconed's palette.\n"
+            "iconed has opened a screen of its own.";
+    if (m_ownscreen && IGraphics->GetBitMapAttr(m_s->RastPort.BitMap, BMA_DEPTH) < 24)
+        shallow = "The graphics card has no true colour screen mode of\n"
+            "this size, so the colours on iconed's screen are not exact.\n"
+            "The icons are still kept and saved in 32 bits.";
+    if (why == NULL && shallow == NULL)
+        return;
+    m_screensaid = TRUE;
+    if (why != NULL && shallow != NULL)
+    {
+        char both[400];
+
+        snprintf(both, sizeof(both), "%s\n\n%s", why, shallow);
+        Ask(MainWindow(), "%s", "OK", (APTR)both);
+    }
+    else
+        Ask(MainWindow(), "%s", "OK", (APTR)(why != NULL ? why : shallow));
+}
+
+/* Moves iconed between Workbench and its own screen: the window closes
+   and opens again; the icons, their undo and the project stay. FALSE
+   when no screen could be had (iconed quits then). */
+BOOL CGUI :: SwitchScreen()
+{
+    BOOL want = !m_ownscreen;
+
+    if (m_screenforced)
+        return TRUE;
+    /* Workbench first checked: closing iconed's screen and then not
+       getting Workbench would leave no window. */
+    if (!want)
+    {
+        struct Screen *wb;
+        uint32 pens[COLORS];
+        int i, n = 0;
+        BOOL ok = FALSE;
+
+        if ((wb = IIntuition->LockPubScreen("Workbench")) != NULL)
+        {
+            if (IGraphics->GetBitMapAttr(wb->RastPort.BitMap, BMA_DEPTH) > 8)
+            {
+                for (n = 0; n < COLORS; n++)
+                    if ((int32)(pens[n] = IGraphics->ObtainPen(wb->ViewPort.ColorMap, -1, 0, 0, 0, PEN_EXCLUSIVE)) == -1)
+                        break;
+                ok = n == COLORS;
+                for (i = 0; i < n; i++)
+                    IGraphics->ReleasePen(wb->ViewPort.ColorMap, pens[i]);
+            }
+            IIntuition->UnlockPubScreen(NULL, wb);
+        }
+        if (!ok)
+        {
+            Ask(MainWindow(), "iconed can't open on Workbench: it has too few\n"
+                "colours, or none free for iconed's palette.", "OK", NULL);
+            RefreshMenus();     /* the checkmark back */
+            return TRUE;
+        }
+    }
+    CancelStroke();
+    EndPolygon();
+    m_bpvalid = FALSE;
+    m_cfg->StoreWindow(this);
+    if (m_win != NULL)
+        IIntuition->DisposeObject(m_win);
+    m_win = NULL;
+    m_sigmask = 0;
+    m_stateradio = NULL;
+    m_previewgad[0] = m_previewgad[1] = NULL;
+    m_tabsgad = NULL;
+    FreeImages();
+    CloseScreenPart();
+    m_screenwhy = SWHY_NONE;
+    m_screensaid = FALSE;
+    if (!OpenScreenPart(want) && !OpenScreenPart(!want))
+        return FALSE;
+    if (!OpenMainWindow())
+    {
+        FreeImages();
+        /* Back where it was. */
+        CloseScreenPart();
+        if (!OpenScreenPart(!want) || !OpenMainWindow())
+            return FALSE;
+    }
+    if (m_ownscreen == want)
+        m_cfg->SetOwnScreen(want);
+    ScreenNote();
+    m_cfg->SaveConfig(this);
+    return TRUE;
 }

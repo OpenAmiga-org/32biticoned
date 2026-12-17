@@ -322,7 +322,7 @@ void CGUI :: Effects()
     fxwin = WindowObject,
         WA_Title, "Effects",
         WA_ScreenTitle, "32BitIconEd",
-        WA_CustomScreen, m_s,
+        ScreenTag(), m_s,
         WA_CloseGadget, TRUE,
         WA_DepthGadget, TRUE,
         WA_DragBar, TRUE,

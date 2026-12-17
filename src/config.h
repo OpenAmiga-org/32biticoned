@@ -4,7 +4,7 @@
 
 #include <intuition/intuition.h>
 
-#define VERSION 3
+#define VERSION 4
 #define MAXRECENT 10      /* recent projects kept */
 #define RECENTLEN 512     /* longest path of a project file */
 
@@ -12,9 +12,23 @@ class CGUI;
 
 extern const UBYTE defaultpalette[];
 
-/* Version 3 (iconed 2.0 beta 2): adds the recent projects (paths of
-   their .icedp files, newest first; empty strings after the last). */
+#define CFGF_OWNSCREEN 1   /* iconed opens on a screen of its own */
+
+/* Version 4 (iconed 2.0 beta 2): adds the screen choice and the window
+   on Workbench (winbox is the window on iconed's own screen). */
 struct config
+{
+    int version;
+    struct IBox winbox;
+    uint32 colors[32*3];
+    char recent[MAXRECENT][RECENTLEN];
+    uint32 flags;
+    struct IBox wbbox;
+};
+
+/* Version 3 (development builds only): adds the recent projects (paths
+   of their .icedp files, newest first; empty strings after the last). */
+struct config_v3
 {
     int version;
     struct IBox winbox;
@@ -46,7 +60,9 @@ class CConfig
 {
         friend class CGUI;
 private:
-        struct IBox winbox;
+        struct IBox winbox;     /* on iconed's own screen */
+        struct IBox wbbox;      /* on Workbench */
+        uint32 flags;
         uint32 colors[32*3];
         char recent[MAXRECENT][RECENTLEN];
         int numrecent;
@@ -57,14 +73,25 @@ public:
 
                 /* Width 0: the window fills the screen. */
                 winbox.Left = winbox.Top = winbox.Width = winbox.Height = 0;
+                wbbox = winbox;
+                flags = 0;
                 numrecent = 0;
                 for (i = 0; i < 32 * 3; i++)
                         colors[i] = (uint32)defaultpalette[i] * 0x01010101;
         }
-        struct IBox *GetWinBox()
+        struct IBox *GetWinBox(BOOL ownscreen)
         {
-                return &winbox;
+                return ownscreen ? &winbox : &wbbox;
         }
+        BOOL GetOwnScreen()
+        {
+                return (flags & CFGF_OWNSCREEN) != 0;
+        }
+        void SetOwnScreen(BOOL own)
+        {
+                flags = own ? (flags | CFGF_OWNSCREEN) : (flags & ~CFGF_OWNSCREEN);
+        }
+        void StoreWindow(CGUI *gui);
         int GetNumRecent()
         {
                 return numrecent;

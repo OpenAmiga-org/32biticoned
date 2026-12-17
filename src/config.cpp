@@ -35,7 +35,8 @@ const UBYTE defaultpalette[COLORS * 3] =
 
 union anyconfig
 {
-    struct config v3;
+    struct config v4;
+    struct config_v3 v3;
     struct config_v2 v2;
     struct config_v1 v1;
 };
@@ -50,7 +51,9 @@ static int ReadConfig(const char *name, union anyconfig *cfg)
     if ((f = fopen(name, "r")) != NULL)
     {
         len = fread(cfg, 1, sizeof(union anyconfig), f);
-        if (len == sizeof(struct config) && cfg->v3.version == 3)
+        if (len == sizeof(struct config) && cfg->v4.version == 4)
+            version = 4;
+        else if (len == sizeof(struct config_v3) && cfg->v3.version == 3)
             version = 3;
         else if (len == sizeof(struct config_v2) && cfg->v2.version == 2)
             version = 2;
@@ -80,7 +83,22 @@ void CConfig :: LoadConfig()
     if ((version = ReadConfig(CONFIG_ENV, &cfg)) == 0)
         if ((version = ReadConfig(CONFIG_OLD, &cfg)) == 0)
             version = ReadConfig(CONFIG_OLDER, &cfg);
-    if (version == 3)
+    if (version == 4)
+    {
+        winbox = cfg.v4.winbox;
+        wbbox = cfg.v4.wbbox;
+        flags = cfg.v4.flags;
+        for (i = 0; i < COLORS * 3; i++)
+            colors[i] = cfg.v4.colors[i];
+        numrecent = 0;
+        for (i = 0; i < MAXRECENT; i++)
+        {
+            cfg.v4.recent[i][RECENTLEN - 1] = '\0';
+            if (cfg.v4.recent[i][0] != '\0')
+                strcpy(recent[numrecent++], cfg.v4.recent[i]);
+        }
+    }
+    else if (version == 3)
     {
         winbox = cfg.v3.winbox;
         for (i = 0; i < COLORS * 3; i++)
@@ -106,19 +124,34 @@ void CConfig :: LoadConfig()
     }
 }
 
+/* Takes the window's place and the palette's colours from the GUI, when
+   it has them. */
+void CConfig :: StoreWindow(CGUI *gui)
+{
+    struct Window *win = NULL;
+    int i;
+
+    if (gui->m_win != NULL)
+        IIntuition->GetAttr(WINDOW_Window, gui->m_win, (uint32 *)&win);
+    if (win != NULL)
+        IIntuition->GetWindowAttr(win, WA_WindowBox, GetWinBox(gui->m_ownscreen), sizeof(struct IBox));
+    if (gui->m_s != NULL && gui->m_haspens)
+        for (i = 0; i < COLORS; i++)
+            IGraphics->GetRGB32(gui->m_s->ViewPort.ColorMap, gui->m_pens[i], 1, &colors[i * 3]);
+}
+
 void CConfig :: SaveConfig(CGUI *gui)
 {
     static struct config cfg;   /* 5.5 KB: not on the stack */
-    struct Window *win;
     APTR oldwin;
     int i;
 
-    IIntuition->GetAttr(WINDOW_Window, gui->m_win, (uint32 *)&win);
-    IIntuition->GetWindowAttr(win, WA_WindowBox, &cfg.winbox, sizeof(struct IBox));
-    for (i = 0; i < COLORS; i++)
-    {
-        IGraphics->GetRGB32(gui->m_s->ViewPort.ColorMap, gui->m_pens[i], 1, &cfg.colors[i * 3]);
-    }
+    StoreWindow(gui);
+    cfg.winbox = winbox;
+    cfg.wbbox = wbbox;
+    cfg.flags = flags;
+    for (i = 0; i < COLORS * 3; i++)
+        cfg.colors[i] = colors[i];
     memset(cfg.recent, 0, sizeof(cfg.recent));
     for (i = 0; i < numrecent; i++)
         strcpy(cfg.recent[i], recent[i]);
@@ -128,7 +161,6 @@ void CConfig :: SaveConfig(CGUI *gui)
     WriteConfig(CONFIG_ENVARC, &cfg);
     IDOS->SetProcWindow(oldwin);
 }
-
 
 /* Puts a project at the top of the recent list. */
 void CConfig :: AddRecent(const char *path)

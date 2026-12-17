@@ -71,7 +71,8 @@ drawer next to iconed; it holds the images of the buttons.
 
 @{b}The window@{ub}
 
-iconed opens its own screen, "32BitIconEd", with one window on it:
+iconed opens one window on Workbench, or on a screen of its own (see
+@{"Settings" LINK Settings}). The window has:
 
    @{b}Top@{ub}      The @{"main toolbar" LINK Toolbar}: files, layers,
             zoom, image, alpha, grid, moving, copy, paste, effects.
@@ -580,6 +581,11 @@ Load Image that of both images.
                                  The icon takes the size of the
                                  picture (at most 256 x 256).
 
+@{b}Settings@{ub}
+
+   Own Screen                    Moves iconed to a screen of its own
+                                 and back (see @{"Settings" LINK Settings}).
+
 @ENDNODE
 
 @NODE Keys "Keyboard"
@@ -604,10 +610,28 @@ In the Effects window, u and o are Undo and Redo.
 
 iconed keeps the position and size of its window and the 32 colours of
 the palette in ENVARC:32biticoned.config, and saves them when it quits.
-The list of the last @{"projects" LINK Projects} is kept there too.
-Without the file it starts with its built-in settings (the window
-fills the screen). The palette of settings saved by iconed 1.x is
-taken over.
+The list of the last @{"projects" LINK Projects} and the screen choice
+are kept there too. Without the file it starts with its built-in
+settings (the window fills the screen). The palette of settings saved
+by iconed 1.x is taken over.
+
+@{b}The screen@{ub}
+
+iconed opens on Workbench, so icons can be dragged from Workbench onto
+its window. @{b}Settings > Own Screen@{ub} moves it at once to a
+screen of its own, "32BitIconEd", and back; the open icons stay as
+they are. The window keeps its own place on each screen.
+
+iconed's own screen is 32-bit even when Workbench is not. When the
+graphics card has no 32-bit mode of Workbench's size, iconed takes the
+deepest mode there is and says so.
+
+When Workbench has 256 colours or fewer, iconed always opens its own
+screen and says why; Own Screen can't be turned off then. The same
+happens when Workbench has no free colours for iconed's palette.
+
+Whatever the screen, iconed keeps and saves every icon in 32 bits: a
+16-bit screen only shows the colours less exactly.
 
 @ENDNODE
 

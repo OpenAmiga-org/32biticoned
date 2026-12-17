@@ -278,7 +278,7 @@ BOOL CGUI :: ColourWindow(Object *refwin)
     colwin = WindowObject,
         WA_Title, "Colour",
         WA_ScreenTitle, "32BitIconEd",
-        WA_CustomScreen, m_s,
+        ScreenTag(), m_s,
         WA_CloseGadget, TRUE,
         WA_DepthGadget, TRUE,
         WA_DragBar, TRUE,
@@ -1418,7 +1418,7 @@ void CGUI :: SetSketchboard()
         WA_CloseGadget, TRUE,
         //WA_DepthGadget, TRUE,
         WA_Activate, TRUE,
-        WA_CustomScreen, m_s,
+        ScreenTag(), m_s,
         WINDOW_Position, WPOS_CENTERSCREEN,
         WINDOW_ParentGroup, VGroupObject,
             LAYOUT_AddChild, IntegerObject,
@@ -1797,6 +1797,19 @@ int CGUI :: Handle()
                     returncode = CLOSE_APP;
                 break;
             }
+            if (menunum == MENU_SETTINGS)
+            {
+                struct MenuItem *item = IIntuition->ItemAddress(win->MenuStrip, menu);
+
+                /* A pick lost while a modal window was open still moved
+                   the checkmark: go by the checkmark. */
+                if (itemnum == ITEM_OWNSCREEN && item != NULL)
+                {
+                    if (((item->Flags & CHECKED) != 0) != m_ownscreen)
+                        m_switchscreen = TRUE;
+                }
+                break;
+            }
             if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_ICON &&
                 (itemnum == ITEM_NEW || itemnum == ITEM_OPEN)))
                 break;
@@ -1859,6 +1872,14 @@ int CGUI :: Handle()
     {
         UpdateTabs();
         SetTitle();
+    }
+    /* Own Screen: the window is closed and opened again, so only after
+       its input is done. */
+    if (m_switchscreen)
+    {
+        m_switchscreen = FALSE;
+        if (returncode != CLOSE_APP && !SwitchScreen())
+            returncode = CLOSE_APP;
     }
     return returncode;
 }
@@ -2246,7 +2267,9 @@ BOOL CGUI :: ObtainPens(CConfig *cfg)
 
     for (i = 0; i < COLORS; i++)
     {
-        if ((m_pens[i] = IGraphics->ObtainPen(m_s->ViewPort.ColorMap, -1, cfg->colors[i * 3], cfg->colors[(i * 3) + 1], cfg->colors[(i * 3) + 2], 0)) == -1)
+        /* Exclusive: iconed changes their colours, and on Workbench other
+           programs must not get them. */
+        if ((m_pens[i] = IGraphics->ObtainPen(m_s->ViewPort.ColorMap, -1, cfg->colors[i * 3], cfg->colors[(i * 3) + 1], cfg->colors[(i * 3) + 2], PEN_EXCLUSIVE)) == -1)
            break;
     }
     if (i < COLORS)
@@ -2255,6 +2278,7 @@ BOOL CGUI :: ObtainPens(CConfig *cfg)
             IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
         return FALSE;
     }
+    m_haspens = TRUE;
     return TRUE;
 }
 
@@ -2431,10 +2455,6 @@ void CGUI :: RedrawPreview()
 
 int CGUI :: Setup(CConfig *cfg, CProject *proj)
 {
-        struct Window *win;
-        struct IBox box;
-        uint32 sigmask;
-
         if (proj == NULL)
         {
             proj = new CProject;
@@ -2443,35 +2463,12 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         }
         m_proj  = proj;
         m_cfg   = cfg;
-        if ((m_s = IIntuition->OpenScreenTags(NULL,
-                SA_LikeWorkbench,       TRUE,
-                SA_Title,                       scrname,
-        TAG_DONE)) == NULL)
+        if (!OpenScreenPart(cfg->GetOwnScreen()))
             return FAILURE;
-        g_friendbm = m_s->RastPort.BitMap;
-        if ((m_vi = IGadTools->GetVisualInfo(m_s, TAG_DONE)) == NULL || (m_menustrip = BuildMenus()) == NULL)
-        {
-            if (m_vi != NULL)
-                IGadTools->FreeVisualInfo(m_vi);
-            m_vi = NULL;
-            IIntuition->CloseScreen(m_s);
-            m_s = NULL;
-            return FAILURE;
-        }
         edithook.h_Data = this;
         previewhook.h_Data = this;
         idcmphook.h_Data = this;
         sliderdisphook.h_Data = this;
-        box = *cfg->GetWinBox();
-        if (box.Width == 0 || box.Height == 0)
-        {
-            box.Left = 0;
-            box.Top = m_s->BarHeight + 1;
-            box.Width = m_s->Width;
-            box.Height = m_s->Height - box.Top;
-        }
-        /* The close button of the tabs: a black X. */
-        m_closeimage = MakeImage("PROGDIR:Images/tabclose", "PROGDIR:Images/tabclose_s");
         {
             static const char *statenames[] = { "Normal image", "Selected image" };
             struct Node *node;
@@ -2480,118 +2477,50 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
                 if ((node = IRadioButton->AllocRadioButtonNode(0, RBNA_Label, statenames[i], TAG_DONE)) != NULL)
                     IExec->AddTail(&m_statelabels, node);
         }
-        if (ObtainPens(cfg))
+        m_appport = IExec->CreateMsgPort();
+        if ((m_port = IExec->CreateMsgPort()) != NULL)
         {
-            m_appport = IExec->CreateMsgPort();
-            if ((m_port = IExec->CreateMsgPort()) != NULL)
+            m_tempbm = AllocARGB(256, 256);
+            if (m_tempbm != NULL && AddDoc(proj))
             {
-                m_tempbm = AllocARGB(256, 256);
-                if (m_tempbm != NULL && AddDoc(proj))
+                if (OpenMainWindow())
                 {
-                    m_win = WindowObject,
-                        WA_Left,        box.Left,
-                        WA_Top,         box.Top,
-                        WA_Width,       box.Width,
-                        WA_Height,      box.Height,
-                        WA_Title,       proj->GetName(),
-                        WA_ScreenTitle, scrname,
-                        WA_CloseGadget, TRUE,
-                        WA_DepthGadget, TRUE,
-                        WA_DragBar,     TRUE,
-                        WA_SizeGadget,  TRUE,
-                        WA_Activate,    TRUE,
-                        WA_ReportMouse, TRUE,
-                        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE,
-                        WA_CustomScreen, m_s,
-                        WINDOW_GadgetHelp,      TRUE,
-                        WINDOW_IDCMPHook,       &idcmphook,
-                        WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_EXTENDEDMOUSE,
-                        WINDOW_MenuStrip,       m_menustrip,
-                        WINDOW_AppPort,         m_appport,
-                        WINDOW_AppWindow,       m_appport != NULL,
-                        WINDOW_Layout, VGroupObject,
-                            LAYOUT_DeferLayout, TRUE,
-                            LAYOUT_AddChild, CreateToolbar(),
-                            CHILD_WeightedHeight, 0,
-                            LAYOUT_AddChild, HGroupObject,
-                                LAYOUT_AddChild, CreateToolbox(),
-                                CHILD_WeightedWidth, 0,
-                                LAYOUT_AddChild, VGroupObject,
-                                    LAYOUT_SpaceInner, FALSE,
-                                    LAYOUT_AddChild, m_tabsgad = (struct Gadget *)ClickTabObject,
-                                        GA_ID, GADID_TABS,
-                                        GA_RelVerify, TRUE,
-                                        CLICKTAB_Labels, &m_tablabels,
-                                        CLICKTAB_Current, m_curdoc,
-                                        CLICKTAB_LabelTruncate, TRUE,
-                                        CLICKTAB_AutoFit, TRUE,
-                                        CLICKTAB_CloseImage, m_closeimage,
-                                    EndObject,
-                                    CHILD_WeightedHeight, 0,
-                                    LAYOUT_AddChild, CreateView(),
-                                    LAYOUT_AddChild, CreateColors(m_gad),
-                                    CHILD_WeightedHeight, 0,
-                                    CHILD_MinHeight, 110,
-                                EndGroup,
-                            EndGroup,
-                        EndGroup,
-                    EndObject;
-                    if (m_win != NULL && (win = RA_OpenWindow(m_win)) != NULL)
-                    {
-                        IIntuition->SetGadgetAttrs(m_gad[GADID_COLORWHEEL], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_gad[GADID_GRADIENT], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_horizprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_vertprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_spacegad, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_previewgad[0], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->SetGadgetAttrs(m_previewgad[1], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-                        IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
-                        m_sigmask = sigmask | (1L << m_port->mp_SigBit);
-                        if (m_appport != NULL)
-                            m_sigmask |= 1L << m_appport->mp_SigBit;
-                        ShowDoc();
-                        UpdatePenPanel();
-                        return SUCCESS;
-                    }
-                    if (m_win != NULL)
-                        IIntuition->DisposeObject(m_win);
-                    m_win = NULL;
+                    ScreenNote();
+                    return SUCCESS;
                 }
-                m_stateradio = NULL;
-                m_previewgad[0] = m_previewgad[1] = NULL;
-                m_tabsgad = NULL;
-                {
-                    struct Node *node;
+            }
+            m_stateradio = NULL;
+            m_previewgad[0] = m_previewgad[1] = NULL;
+            m_tabsgad = NULL;
+            {
+                struct Node *node;
 
-                    while ((node = IExec->RemHead(&m_tablabels)) != NULL)
-                        IClickTab->FreeClickTabNode(node);
-                }
-                if (m_curdoc >= 0)
-                {
-                    StoreDoc();
-                    while (m_numdocs > 0)
-                        FreeDocAt(m_numdocs - 1);
-                    m_curdoc = -1;
-                }
-                else
-                {
-                    proj->FreeIcon();
-                    delete proj;
-                }
-                m_proj = NULL;
-                if (m_tempbm != NULL)
-                    IGraphics->FreeBitMap(m_tempbm);
-                m_tempbm = NULL;
-                IExec->DeleteMsgPort(m_port);
-                m_port = NULL;
+                while ((node = IExec->RemHead(&m_tablabels)) != NULL)
+                    IClickTab->FreeClickTabNode(node);
             }
-            if (m_appport != NULL)
+            if (m_curdoc >= 0)
             {
-                IExec->DeleteMsgPort(m_appport);
-                m_appport = NULL;
+                StoreDoc();
+                while (m_numdocs > 0)
+                    FreeDocAt(m_numdocs - 1);
+                m_curdoc = -1;
             }
-            for (int i = 0; i < COLORS; i++)
-                IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
+            else
+            {
+                proj->FreeIcon();
+                delete proj;
+            }
+            m_proj = NULL;
+            if (m_tempbm != NULL)
+                IGraphics->FreeBitMap(m_tempbm);
+            m_tempbm = NULL;
+            IExec->DeleteMsgPort(m_port);
+            m_port = NULL;
+        }
+        if (m_appport != NULL)
+        {
+            IExec->DeleteMsgPort(m_appport);
+            m_appport = NULL;
         }
         FreeImages();
         FreeStateLabels();
@@ -2599,20 +2528,116 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);
         m_layercols = NULL;
-        IGadTools->FreeMenus(m_menustrip);
-        m_menustrip = NULL;
-        IGadTools->FreeVisualInfo(m_vi);
-        m_vi = NULL;
-        IIntuition->CloseScreen(m_s);
-        m_s = NULL;
+        CloseScreenPart();
         return FAILURE;
+}
+
+/* Opens the main window on m_s, with the open icons; FALSE when it
+   can't (nothing of it is left then but the images, for FreeImages). */
+BOOL CGUI :: OpenMainWindow()
+{
+    struct Window *win;
+    struct IBox box;
+    uint32 sigmask;
+
+    box = *m_cfg->GetWinBox(m_ownscreen);
+    if (box.Width == 0 || box.Height == 0)
+    {
+        box.Left = 0;
+        box.Top = m_s->BarHeight + 1;
+        box.Width = m_s->Width;
+        box.Height = m_s->Height - box.Top;
+    }
+    /* A place kept from a bigger screen. */
+    if (box.Width > m_s->Width)
+        box.Width = m_s->Width;
+    if (box.Height > m_s->Height)
+        box.Height = m_s->Height;
+    if (box.Left < 0 || box.Left + box.Width > m_s->Width)
+        box.Left = m_s->Width - box.Width;
+    if (box.Top < 0 || box.Top + box.Height > m_s->Height)
+        box.Top = m_s->Height - box.Height;
+    /* The close button of the tabs: a black X. */
+    m_closeimage = MakeImage("PROGDIR:Images/tabclose", "PROGDIR:Images/tabclose_s");
+    m_win = WindowObject,
+        WA_Left,        box.Left,
+        WA_Top,         box.Top,
+        WA_Width,       box.Width,
+        WA_Height,      box.Height,
+        WA_Title,       m_proj->GetName(),
+        WA_ScreenTitle, scrname,
+        WA_CloseGadget, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_DragBar,     TRUE,
+        WA_SizeGadget,  TRUE,
+        WA_Activate,    TRUE,
+        WA_ReportMouse, TRUE,
+        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE,
+        ScreenTag(),    m_s,
+        WINDOW_GadgetHelp,      TRUE,
+        WINDOW_IDCMPHook,       &idcmphook,
+        WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_EXTENDEDMOUSE,
+        WINDOW_MenuStrip,       m_menustrip,
+        WINDOW_AppPort,         m_appport,
+        WINDOW_AppWindow,       m_appport != NULL,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_DeferLayout, TRUE,
+            LAYOUT_AddChild, CreateToolbar(),
+            CHILD_WeightedHeight, 0,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, CreateToolbox(),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, VGroupObject,
+                    LAYOUT_SpaceInner, FALSE,
+                    LAYOUT_AddChild, m_tabsgad = (struct Gadget *)ClickTabObject,
+                        GA_ID, GADID_TABS,
+                        GA_RelVerify, TRUE,
+                        CLICKTAB_Labels, &m_tablabels,
+                        CLICKTAB_Current, m_curdoc,
+                        CLICKTAB_LabelTruncate, TRUE,
+                        CLICKTAB_AutoFit, TRUE,
+                        CLICKTAB_CloseImage, m_closeimage,
+                    EndObject,
+                    CHILD_WeightedHeight, 0,
+                    LAYOUT_AddChild, CreateView(),
+                    LAYOUT_AddChild, CreateColors(m_gad),
+                    CHILD_WeightedHeight, 0,
+                    CHILD_MinHeight, 110,
+                EndGroup,
+            EndGroup,
+        EndGroup,
+    EndObject;
+    if (m_win != NULL && (win = RA_OpenWindow(m_win)) != NULL)
+    {
+        IIntuition->SetGadgetAttrs(m_gad[GADID_COLORWHEEL], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_gad[GADID_GRADIENT], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_horizprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_vertprop, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_spacegad, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_previewgad[0], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_previewgad[1], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
+        IIntuition->GetAttr(WINDOW_SigMask, m_win, &sigmask);
+        m_sigmask = sigmask | (1L << m_port->mp_SigBit);
+        if (m_appport != NULL)
+            m_sigmask |= 1L << m_appport->mp_SigBit;
+        m_gadsoff = 2;      /* a new menu strip: set its items */
+        ShowDoc();
+        UpdatePenPanel();
+        return TRUE;
+    }
+    if (m_win != NULL)
+        IIntuition->DisposeObject(m_win);
+    m_win = NULL;
+    m_stateradio = NULL;
+    m_previewgad[0] = m_previewgad[1] = NULL;
+    m_tabsgad = NULL;
+    return FALSE;
 }
 
 void CGUI :: Shutdown()
 {
     struct MyMessage *mymsg;
     struct Node *node;
-    int i;
 
         if (m_win != NULL)
             IIntuition->DisposeObject(m_win);
@@ -2638,16 +2663,7 @@ void CGUI :: Shutdown()
             m_curdoc = -1;
             m_proj = NULL;
         }
-        for (i = 0; i < COLORS; i++)
-            IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
-        if (m_menustrip != NULL)
-            IGadTools->FreeMenus(m_menustrip);
-        m_menustrip = NULL;
-        if (m_vi != NULL)
-            IGadTools->FreeVisualInfo(m_vi);
-        m_vi = NULL;
-        if (m_s != NULL)
-                IIntuition->CloseScreen(m_s);
+        CloseScreenPart();
         while ((mymsg = (struct MyMessage *)IExec->GetMsg(m_port)) != NULL)
             IExec->FreeMem(mymsg, sizeof(struct MyMessage));
         IExec->DeleteMsgPort(m_port);

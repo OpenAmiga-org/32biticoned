@@ -60,9 +60,10 @@ also works without AISS.
 
 ## Using it
 
-Start `iconed` from its icon. It opens its own screen with one window,
-and over it the start window: open one of the last projects, make a new
-one, or choose No project (Esc) to work on single icons as before.
+Start `iconed` from its icon. It opens one window on Workbench (or on
+a 32-bit screen of its own: Settings > Own Screen), and over it the
+start window: open one of the last projects, make a new one, or choose
+No project (Esc) to work on single icons as before.
 Started on a file (`iconed <file>`, or as the default tool of an icon),
 iconed opens it at once without the start window. A project is a drawer
 of icons with a project file (name.icedp) in it, which remembers the
@@ -207,6 +208,10 @@ domain.
 - Images are always held as 32-bit ARGB, whatever the screen's depth.
   A picture loaded into an icon keeps its full colours on a 16-bit
   screen; before, it was cut down to the screen's colours.
+- iconed opens on Workbench, so icons can be dragged onto its window.
+  Settings > Own Screen moves it to a 32-bit screen of its own and
+  back, keeping the open icons. On a Workbench of 256 colours or fewer
+  iconed always uses its own screen.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window.

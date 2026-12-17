@@ -1,8 +1,7 @@
 # iconed: projects and the project explorer (design)
 
 Status: agreed design (December 2026), for iconed 2.x on the
-`development` branch. Steps 1 to 3 of the order of work are built,
-and the 32-bit rule of step 4 (see The screen).
+`development` branch. Steps 1 to 4 of the order of work are built.
 
 ## Why
 
