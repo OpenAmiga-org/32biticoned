@@ -397,6 +397,8 @@ Each step is useful on its own.
   on what users ask for.
 - A dark theme.
 - A choice of background behind the icon previews.
+- Menus: replace the Sketchboard menu, remove the Images menu, and move
+  Icon type into the Icon menu.
 
 ## Images for new buttons
 
