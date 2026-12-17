@@ -156,6 +156,7 @@ From user feedback: iconed shows where the pointer is on the icon.
 - **Open project...**
 - The recent projects.
 - **Close project** (back to quick mode).
+- **Add to project...** (see Files from outside the project).
 - **Build**
 - **Rebuild all**
 - **Project settings...** (for now: turn the Export question back on,
@@ -244,9 +245,9 @@ vary per entry.) What it offers depends on the entry:
 
 | Entry | Items |
 |---|---|
-| Drawer | New icon..., New drawer..., Rename..., Delete..., Build |
-| Icon | Open, Export, Build, Rename..., Delete... |
-| Picture | Open, New icon from image..., Transparency..., Rename..., Delete... |
+| Drawer | New icon..., New drawer..., Rename..., Move..., Delete..., Build |
+| Icon | Open, Export, Build, Rename..., Move..., Delete... |
+| Picture | Open, New icon from image..., Transparency..., Rename..., Move..., Delete... |
 | Empty space (the root) | New icon..., New drawer..., Build |
 
 - **New icon...** asks for a name and the size, makes the `.iced`
@@ -258,6 +259,17 @@ vary per entry.) What it offers depends on the entry:
   (`Gfx.info`/`Gfx.iced`, `logo.png.info`/`logo.png.iced`), as
   Workbench does. Open tabs and the per-file settings in the project
   file follow the new name.
+- **Move...** moves the entry to another drawer of the project. It
+  shows the project's drawers as a tree to pick from (not a file
+  requester, so the entry cannot leave the project), with the root at
+  the top. It moves everything of the entry together, as Rename does,
+  and open tabs and the per-file settings in the project file follow.
+  If the drawer already has an entry of that name, it says so and
+  moves nothing. A drawer cannot be moved into itself or into one of
+  its own drawers.
+- Dragging an entry onto a drawer in the tree (or onto the empty space,
+  for the root) moves it the same way, if the listbrowser allows drag
+  and drop well enough; otherwise Move... is the way.
 - **Delete...** always asks. For an icon it deletes both `foo.info` and
   `foo.iced`; a drawer or picture goes with its own icon; for a drawer
   it says how many files are in it. An open tab of a deleted file
@@ -301,6 +313,23 @@ Open works on any file while a project is open. Such a tab is marked
 (its name in another style). It is not part of the project's session,
 Build ignores it, and Save writes it back where it came from, as in
 quick mode.
+
+**Add to project...** (Project menu; also for a dropped icon) adds the
+icon of such a tab to the project:
+
+- The user picks the drawer, from the same tree of the project's
+  drawers as Move... uses, with the drawer selected in the explorer
+  picked to start with.
+- It writes the tab's icon to that drawer: the `.iced` file (with its
+  layers), and the `.info` as well when the tab came from a `.info`, so
+  the source stays as it was. The original file is not touched.
+- If the drawer already has an entry of that name, it asks for another
+  name (or Cancel).
+- The tab then becomes a project file: the mark goes, Save writes the
+  copy in the project, and the explorer shows and selects the new
+  entry.
+- Disabled when no project is open or the current tab is a project
+  file already.
 
 ## The changed mark on tabs
 
@@ -380,7 +409,10 @@ Each step is useful on its own.
 6. The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
    file; Export with its question. The context menu with Open, New
-   icon, New folder, Rename, Delete and Export.
+   icon, New folder, Rename, Move, Delete and Export; moving entries
+   between drawers (Move... and, if possible, drag and drop). Add to
+   project for an icon opened from outside it, into a drawer the user
+   picks.
 7. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;
    everything 32-bit.
 8. The transparency window for palette pictures, with the Transparency
