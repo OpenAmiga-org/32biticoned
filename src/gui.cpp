@@ -2314,10 +2314,6 @@ Object *CGUI :: CreateToolbar()
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PASTE, "paste", "Paste", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
-                CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Effects...", FALSE, FALSE),
-                CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, EndObject,
         EndGroup;
 }
@@ -2477,6 +2473,8 @@ Object *CGUI :: CreateView()
                                         LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
                                         LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
                                         LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Renames the current layer"),
+                                        /* Effects work on the current layer: with the layer buttons. */
+                                        LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Opens the effects for the current layer...", FALSE, FALSE),
                                 EndGroup,
                                 CHILD_WeightedHeight, 0,
                                 LAYOUT_AddChild, m_layerlist = (struct Gadget *)ListBrowserObject,

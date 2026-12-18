@@ -75,7 +75,7 @@ iconed opens one window on Workbench, or on a screen of its own (see
 @{"Settings" LINK Settings}). The window has:
 
    @{b}Top@{ub}      The @{"main toolbar" LINK Toolbar}: files, layers,
-            zoom, image, alpha, grid, moving, copy, paste, effects.
+            zoom, image, alpha, grid, moving, copy, paste.
             Below it, one tab per open icon (see @{"Icons and tabs" LINK Tabs}).
 
    @{b}Left@{ub}     The @{"paint tools" LINK Tools}, then Undo, Redo
@@ -129,8 +129,8 @@ From left to right:
                        the new edge is transparent.
 
    @{b}Copy, Paste@{ub}         See @{"Select and copy" LINK Copy}.
-   @{b}Effects@{ub}             Opens the @{"Effects" LINK Effects}
-                       window.
+
+The Effects button is with the @{"layer buttons" LINK Layers}.
 
 Buttons that need an icon are disabled while no icon is open.
 
@@ -365,6 +365,8 @@ The buttons above the list:
                first; Undo on the lower layer takes the merge back,
                but the merged layer itself is gone.
    @{b}Rename@{ub}      Gives the current layer a new name.
+   @{b}Effects@{ub}     Opens the @{"Effects" LINK Effects} window for
+               the current layer.
 
 The buttons below the list:
 

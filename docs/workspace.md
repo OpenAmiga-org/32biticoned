@@ -561,7 +561,8 @@ Each step is useful on its own.
     - 12f. Menus: replace the Sketchboard menu, remove the Images menu,
       and move Icon type into the Icon menu.
     - 12g. Brushes: rotating the brush, and brush modes such as Replace.
-    - 12h. The Effects button moved to the layer buttons.
+    - 12h. (Done) The Effects button moved to the layer buttons (after
+      Rename), out of the main toolbar.
     - 12i. Global layers, for graphics shared between icons, such as a
       drawer.
 

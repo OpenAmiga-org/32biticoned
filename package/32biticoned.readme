@@ -74,7 +74,7 @@ a read-only image tab, to copy parts from), and use the right mouse
 button for New icon, New drawer, Rename, Move, Delete and Export; drag
 an entry onto a drawer to move it there. The main window has the main toolbar (new,
 open, save, save as, save with layers, save with layers as, zoom, image,
-alpha channel, grid, move, copy, paste, effects) at the top, the paint
+alpha channel, grid, move, copy, paste) at the top, the paint
 tools on the left, the zoomed image with a preview of both icon images
 in the middle and the colours below the image. The radio buttons above
 the previews choose the image you edit (normal or selected); hold the
@@ -138,9 +138,9 @@ then writes the .info beside it, Save with layers writes to the same
 .iced file, Save with layers as asks for a name. Files saved by 2.0 beta
 1 (.iconproject) open too, and are saved again as .iced.
 
-The effects button opens the Effects window for the image you edit. It
-shows the image zoomed and at its real size, with the effects applied
-while you drag:
+The Effects button, with the layer buttons, opens the Effects window
+for the image you edit. It shows the image zoomed and at its real
+size, with the effects applied while you drag:
 
 - Brightness: left darker, right brighter.
 - Glow: a yellow glow around the picture, wider to the right; off at
