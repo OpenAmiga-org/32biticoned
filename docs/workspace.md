@@ -613,8 +613,9 @@ Each step is useful on its own.
       shared layer, and nothing else marks it; Build skips that drawer.
       An existing .info can be added: it is turned into such an .iced
       (its normal and selected images become the one layer; the .info
-      is left alone). Still to decide: adding an .iced with several
-      layers, renaming outside iconed, and how an icon takes one in.
+      is left alone). An .iced with more than one layer is refused with
+      the error "A shared layer must have only one defined layer". Still
+      to decide: renaming outside iconed, and how an icon takes one in.
     - 12j. A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
