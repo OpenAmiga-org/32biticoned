@@ -563,8 +563,14 @@ Each step is useful on its own.
         a new shared layer (16, 17); Show in Workbench (22); Copy path
         to the text clipboard (23); Expand all on a drawer, numpad * and
         its menu (24).
-      - Later: Shift+F6 rename and F6 move keys (6, 7); a small icon per
-        entry (19), when the user has seen practical examples.
+      - Symbols before entries (19): icons keep their tiny image (as
+        step 11); a drawer, Shared too, gets a small Amiga-style drawer
+        (not a folder); a picture gets a small standard picture symbol
+        with its type's letters (PNG, IFF, JPG, ...), all alike but the
+        letters, and a type with no symbol of its own the same symbol
+        without letters. State stays in the name's colour and style:
+        no badges on images.
+      - Later: Shift+F6 rename and F6 move keys (6, 7).
       - Out: Duplicate (18); more sort orders (20); New icon/drawer into
         the selected drawer (21; it stays the right-clicked one).
     - 12d. (Done) A dark theme. AmigaOS 4 has no dark setting for one
