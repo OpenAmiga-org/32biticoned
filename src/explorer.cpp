@@ -334,7 +334,8 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
                 TRNA_UserData, e,
                 TRNA_Drawer, e->kind == EXP_DRAWER,
                 TRNA_Open, open,
-                TRNA_Loaded, open)) == NULL)
+                TRNA_Loaded, open,
+                TRNA_Image, EntryThumb(e))) == NULL)
             break;
         e->node = node;
         added++;
@@ -426,6 +427,9 @@ void CGUI :: FillExplorer(struct Window *win)
         IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
     TreeClear((Object *)m_expgad, win, NULL);
     FreeExplorerList();
+    /* The tree shows no image now: those replaced since can go (all of
+       them when no project is open). */
+    FreeThumbs(m_projfile[0] == '\0');
     if (m_projfile[0] != '\0')
         ScanInto(NULL, "", win);
     if (m_expsel[0] != '\0')
@@ -770,6 +774,7 @@ void CGUI :: FreeContextMenus()
         m_ctxmenu[i] = NULL;
     }
     /* After the window (and so the tree) is gone. */
+    FreeThumbs(TRUE);
     if (treeclass != NULL)
         FreeTreeGadgetClass();
     treeclass = NULL;
@@ -1899,12 +1904,16 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
     }
     if (!InProject(m_proj, rel, sizeof(rel)))
         return;
-    /* Nothing to show when the entry had the file just written. */
+    /* The entry had the file just written: only its image is new. */
     for (e = m_expentries; e != NULL; e = e->next)
         if (e->node != NULL && e->kind == EXP_ICON && strcasecmp(e->rel, rel) == 0)
         {
             if (iced ? e->hasiced : e->hasinfo)
+            {
+                if (m_expgad != NULL)
+                    TreeSetNode((Object *)m_expgad, MainWindow(), e->node, TRNA_Image, EntryThumb(e, TRUE));
                 return;
+            }
             break;
         }
     BuildExplorer(rel, EXP_ICON);

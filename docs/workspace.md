@@ -495,6 +495,18 @@ today). Image tabs are read-only, so they never get the mark.
     it again; Build on a part never deletes anything.
   - There is no toolbar button yet: the `build` image waits for the
     icon creation session.
+- As built (step 11, `src/thumbs.cpp`):
+  - Each icon entry shows its icon before the name: the source's image
+    (the `.iced` file's visible layers, else the `.info`), its visible
+    part (the pixels that are not transparent) scaled down to the
+    height of the screen's font, never enlarged, in a square. Drawers
+    and pictures get an empty square, so the names line up.
+  - The images are kept by source file and date: building the tree
+    again (after a command) loads only icons that changed; saving an
+    icon updates its entry's image. A private imageclass draws them
+    with their alpha (not on a palette screen). An icon that cannot be
+    read gets an empty square. Images no tree uses any more (renamed,
+    moved, deleted icons) are freed the next time the tree is built.
 
 ## Order of work
 
@@ -523,7 +535,7 @@ Each step is useful on its own.
    Transparency button and menu item to choose again.
 9. (Done) New icon from an image or a selection, with the size window.
 10. (Done) Build and Rebuild all.
-11. Images in the explorer, scaled to the font height.
+11. (Done) Images in the explorer, scaled to the font height.
 12. Later:
     - the explorer's state marks, and batch actions such as one effect
       on many icons;
