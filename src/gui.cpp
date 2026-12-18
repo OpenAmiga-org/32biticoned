@@ -22,6 +22,7 @@
 #include <proto/dos.h>
 #include <string.h>
 #include <proto/intuition.h>
+#include <proto/keymap.h>
 #include <proto/gadtools.h>
 #include <proto/graphics.h>
 #include <proto/utility.h>
@@ -1900,6 +1901,26 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
             }
         }
+        else if (m_mode == GADID_BRUSH && !m_stroking &&
+            !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND | IEQUALIFIER_LALT | IEQUALIFIER_RALT)))
+        {
+            /* The brush: X and Y flip it, Z turns it right, Shift+Z left;
+               by the character, so on any keyboard. */
+            char c[4];
+            struct InputEvent key = *ie;
+
+            key.ie_NextEvent = NULL;
+            if (IKeymap->MapRawKey(&key, c, sizeof(c), NULL) == 1)
+            {
+                if (c[0] == 'x' || c[0] == 'X')
+                    TurnBrush(BTURN_FLIPX);
+                else if (c[0] == 'y' || c[0] == 'Y')
+                    TurnBrush(BTURN_FLIPY);
+                else if (c[0] == 'z' || c[0] == 'Z')
+                    /* By Shift, not the letter's case: Caps Lock too. */
+                    TurnBrush((ie->ie_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? BTURN_LEFT : BTURN_RIGHT);
+            }
+        }
     }
 }
 
@@ -2173,6 +2194,26 @@ int CGUI :: Handle()
             case GADID_PASTE:
                 Paste();
                 break;
+            case GADID_BRUSHLEFT:
+                TurnBrush(BTURN_LEFT);
+                break;
+            case GADID_BRUSHRIGHT:
+                TurnBrush(BTURN_RIGHT);
+                break;
+            case GADID_BRUSHFLIPX:
+                TurnBrush(BTURN_FLIPX);
+                break;
+            case GADID_BRUSHFLIPY:
+                TurnBrush(BTURN_FLIPY);
+                break;
+            case GADID_BRUSHMODE:
+                {
+                    uint32 v = 0;
+                    IIntuition->GetAttr(CHOOSER_Selected, (Object *)m_gad[GADID_BRUSHMODE], &v);
+                    if (v < BRUSHM_NUM)
+                        m_brushmode = (int)v;
+                }
+                break;
             case GADID_PENSIZE:
                 {
                     uint32 v;
@@ -2391,6 +2432,9 @@ Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL pu
         return (Object *)m_gad[id];
 }
 
+/* The brush modes, in the order of BRUSHM_... */
+static const char *brushmodes[] = {"Normal", "Replace", "Colour", "Erase", "Behind", NULL};
+
 /* The main toolbar at the top: the icon file, then the view, then moving
    the image. */
 Object *CGUI :: CreateToolbar()
@@ -2441,6 +2485,36 @@ Object *CGUI :: CreateToolbar()
                 LAYOUT_AddChild, ImageButton(GADID_COPY, "copy", "Copy (the selection or the whole image)", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PASTE, "paste", "Paste", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 24, EndObject,
+                CHILD_WeightedWidth, 0,
+                /* The brush: shown with the Brush tool (UpdatePenPanel). */
+                LAYOUT_AddChild, m_brushpage = (struct Gadget *)PageObject,
+                        GA_ID, GADID_BRUSHPAGE,
+                        PAGE_Add, SpaceObject, EndObject,
+                        PAGE_Add, HGroupObject,
+                                LAYOUT_SpaceInner, FALSE,
+                                LAYOUT_AddChild, ImageButton(GADID_BRUSHLEFT, "rotateleft", "Turn the brush left (Shift+Z)", FALSE, FALSE),
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, ImageButton(GADID_BRUSHRIGHT, "rotateright", "Turn the brush right (Z)", FALSE, FALSE),
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, ImageButton(GADID_BRUSHFLIPX, "flipx", "Flip the brush left to right (X)", FALSE, FALSE),
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, ImageButton(GADID_BRUSHFLIPY, "flipy", "Flip the brush upside down (Y)", FALSE, FALSE),
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, m_gad[GADID_BRUSHMODE] = (struct Gadget *)ChooserObject,
+                                        GA_ID, GADID_BRUSHMODE,
+                                        GA_RelVerify, TRUE,
+                                        GA_HintInfo, "How the brush paints",
+                                        CHOOSER_LabelArray, brushmodes,
+                                        CHOOSER_Selected, m_brushmode,
+                                EndObject,
+                                CHILD_WeightedWidth, 0,
+                        EndGroup,
+                        PAGE_Current, m_mode == GADID_BRUSH ? 1 : 0,
+                EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, EndObject,
         EndGroup;

@@ -38,6 +38,7 @@
 #define GADID_LAYERDOWN  114
 #define GADID_LAYERLIST  115
 #define GADID_EXPLORER   116   /* the project explorer */
+#define GADID_BRUSHPAGE  117   /* the brush buttons in the toolbar */
 
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
@@ -64,7 +65,12 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
    ones too. */
 UWORD UIPen(int which);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_NUMGADS};
+
+/* How the brush paints (Brush tool, the mode in the toolbar). */
+enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
+/* Turning the copy (the brush): TurnBrush(). */
+enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 
 /* The menus (built by CGUI::BuildMenus in workspace.cpp). The Project
    menu's items vary with the recent projects: they carry a PCMD_ as
@@ -240,6 +246,8 @@ private:
         int     m_pensize;
         BOOL    m_antialias;
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage;
+        struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
+        int     m_brushmode;                    /* BRUSHM_... */
         struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Rename, Up, Down */
         struct List m_layerlabels;
         struct ColumnInfo *m_layercols;         /* shown, name */
@@ -423,6 +431,7 @@ public:
         void    UpdateClipGadgets();
         void    Copy();
         void    Paste();
+        void    TurnBrush(int how);
         void    ClearSelection();
         BOOL    GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1);
 private:
@@ -563,7 +572,8 @@ public:
                 m_prevctx = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;
-                m_pensizegad = m_antialiasgad = m_penpage = NULL;
+                m_pensizegad = m_antialiasgad = m_penpage = m_brushpage = NULL;
+                m_brushmode = BRUSHM_NORMAL;
                 m_layerlist = NULL;
                 memset(m_layergad, 0, sizeof(m_layergad));
                 IExec->NewList(&m_layerlabels);

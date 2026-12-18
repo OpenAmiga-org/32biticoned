@@ -260,6 +260,26 @@ inverts what is under it.
             pointer. It is shown under the pointer before you click,
             so you can place it exactly.
 
+While the Brush tool is selected, the toolbar has its buttons, at its
+right end:
+
+   Turn left, Turn right   Turn the brush a quarter turn (also
+                           Shift+Z and Z).
+   Flip left to right      Mirror the brush (also X).
+   Flip upside down        Mirror the brush (also Y).
+   Mode                    How the brush paints:
+     Normal    Over the image; its clear parts let it show through.
+     Replace   In place of the pixels under it, its clear parts too:
+               they cut holes.
+     Colour    Its shape, in the current colour.
+     Erase     Its shape erases, like the Eraser.
+     Behind    Under the image: it shows where the image is clear
+               or partly clear.
+
+Turning and flipping change the copy itself, so Paste puts it down
+turned too. They lose no pixels. In the @{"alpha channel" LINK Alpha} each
+mode works on the alpha only.
+
 The copy stays when you change tabs, so you can copy from one icon and
 paste into another. Copy and paste work on the current
 @{"layer" LINK Layers}.

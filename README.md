@@ -111,6 +111,7 @@ The OpenAmiga.org project page described the goal like this:
   - Live effects: each layer keeps its effects for each image and they are drawn over its pixels, which they never change; each effect has a switch; painting shows them at once; the main Undo takes effect changes back; the saved icon has them in its pixels, the .iced file keeps them as settings; the layer list marks layers with effects ("fx"); Images/Apply Effects writes them into the pixels; Merge and Copy Image take them along. Ctrl + mouse wheel zooms the image.
   - Transform window: size, rotation (exact quarter and half turns, or any angle), flips and moves of the layers about a centre marker that can be dragged, shown live, written into the pixels on Use after an "are you sure".
   - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
+  - The brush can be turned and flipped from the toolbar (also Z, Shift+Z, X and Y), and paints in one of five modes: Normal, Replace, Colour, Erase and Behind.
   - Filled ellipse tool.
   - Shadow effect in the current colour, with horizontal and vertical offset and softness, and a Colour button that opens a colour window; image buttons for Undo and Redo in the Effects window.
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.

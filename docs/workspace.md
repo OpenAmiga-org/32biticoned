@@ -573,6 +573,18 @@ Each step is useful on its own.
     - 12f. Menus: replace the Sketchboard menu, remove the Images menu,
       and move Icon type into the Icon menu.
     - 12g. Brushes: rotating the brush, and brush modes such as Replace.
+      Part 1 (done): with the Brush tool a group at the right of the
+      toolbar (a page, empty for the other tools) turns the copy a
+      quarter left or right and flips it (also Shift+Z, Z, X and Y, by
+      the character, so on any keyboard), exactly, keeping its centre;
+      Paste uses it turned too. A chooser picks the mode: Normal (over),
+      Replace (the brush's rectangle in place of the pixels, clear parts
+      cut holes; Stamp marks it in the stroke mask), Colour and Erase
+      (the brush's alpha as the pen's coverage, so the pen and eraser
+      formulas), Behind (under the pixels). Replace's prints paint over each other as
+      Normal; only where the stroke first comes is the image replaced. In alpha mode each works on
+      the alpha. The mode is not saved. Part 2 (to do): any angle and a
+      size, worked out from the original copy (FxTransform), and Reset.
     - 12h. (Done) The Effects button moved to the layer buttons (after
       Rename), out of the main toolbar.
     - 12i. Global layers, for graphics shared between icons, such as a
@@ -603,3 +615,6 @@ image, like the others in `package/32biticoned/Images/`:
 - `projectnew`: New project. Open project uses the existing
   `projectopen`.
 - `build`: Build.
+- `flipx`, `flipy`: flip the brush left to right and upside down
+  (2026-12-18), with `rotateleft`, `rotateright` and `rotatehalf` redrawn
+  as one set: each `_s` image shows the picture turned or flipped.

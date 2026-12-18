@@ -398,7 +398,40 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             uint32 b = m_sbase[y * SIZE + x], out;
             double ba = (b >> 24) / 255.0;
 
-            if (m_mode == GADID_BRUSH)
+            /* Colour and Erase use the brush's shape only: as a pen. */
+            if (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_REPLACE)
+            {
+                /* The brush in place of the pixels, its clear ones too. */
+                uint32 l = m_slayer[y * SIZE + x];
+                if (m_smask[y * SIZE + x] == 0)
+                    out = b;
+                else if (m_alphamode)
+                    out = (l & 0xFF000000) | (b & 0x00FFFFFF);
+                else
+                    out = (l >> 24) == 0 ? 0 : l;
+            }
+            else if (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_BEHIND)
+            {
+                /* The brush under the pixels: shows where they are clear. */
+                uint32 l = m_slayer[y * SIZE + x];
+                double la = (l >> 24) / 255.0, oa = ba + la * (1.0 - ba);
+                if (la == 0.0)
+                    out = b;
+                else if (m_alphamode)
+                    out = ((uint32)(oa * 255.0 + 0.5) << 24) | (b & 0x00FFFFFF);
+                else
+                {
+                    uint32 rgb = 0;
+                    int s;
+                    for (s = 0; s < 24; s += 8)
+                    {
+                        double v = (((b >> s) & 0xFF) * ba + ((l >> s) & 0xFF) * la * (1.0 - ba)) / oa;
+                        rgb |= (uint32)clampi((int32)(v + 0.5), 0, 255) << s;
+                    }
+                    out = ((uint32)(oa * 255.0 + 0.5) << 24) | rgb;
+                }
+            }
+            else if (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_NORMAL)
             {
                 uint32 l = m_slayer[y * SIZE + x];
                 double la = (l >> 24) / 255.0, oa = la + ba * (1.0 - la);
@@ -420,10 +453,11 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             }
             else
             {
-                double m = m_smask[y * SIZE + x] / 255.0, oa;
+                /* The pen's coverage; the brush's alpha in Colour and Erase. */
+                double m = (m_mode == GADID_BRUSH ? m_slayer[y * SIZE + x] >> 24 : m_smask[y * SIZE + x]) / 255.0, oa;
                 if (m == 0.0)
                     out = b;
-                else if (m_mode == GADID_ERASER)
+                else if (m_mode == GADID_ERASER || (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_ERASE))
                     out = ((uint32)(ba * (1.0 - m) * 255.0 + 0.5) << 24) | (b & 0x00FFFFFF);
                 else if (m_alphamode)
                 {
@@ -492,8 +526,12 @@ void CGUI :: CancelStroke()
 }
 
 /* Puts the copy buffer into the brush layer with its centre at x, y,
-   over the earlier prints. */
-static void Stamp(uint32 *layer, int32 iw, int32 ih, int32 x, int32 y, struct Box *box)
+   over the earlier prints. In Replace (replace TRUE) the mask marks
+   where the brush has been, its clear pixels too: there the stroke
+   takes the place of the image. Its own earlier prints are painted
+   over as usual, so the clear corners of a print cut no notches in
+   the stroke. */
+static void Stamp(uint32 *layer, unsigned char *mask, BOOL replace, int32 iw, int32 ih, int32 x, int32 y, struct Box *box)
 {
     int32 i, j, ox = x - g_clipw / 2, oy = y - g_cliph / 2;
 
@@ -509,7 +547,12 @@ static void Stamp(uint32 *layer, int32 iw, int32 ih, int32 x, int32 y, struct Bo
             if (tx < 0 || tx >= iw)
                 continue;
             c = g_clip[j * g_clipw + i];
-            if ((c >> 24) == 255 || (layer[ty * SIZE + tx] >> 24) == 0)
+            if (replace && mask[ty * SIZE + tx] == 0)
+            {
+                layer[ty * SIZE + tx] = c;
+                mask[ty * SIZE + tx] = 255;
+            }
+            else if ((c >> 24) == 255 || (layer[ty * SIZE + tx] >> 24) == 0)
                 layer[ty * SIZE + tx] = c;
             else if ((c >> 24) != 0)
             {
@@ -590,7 +633,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         if (m_mode == GADID_BRUSH && g_clip != NULL)
         {
             /* The first print; the next one a quarter brush away. */
-            Stamp(m_slayer, iw, ih, x, y, &b);
+            Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, x, y, &b);
             m_stampx = x;
             m_stampy = y;
         }
@@ -617,7 +660,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
                     break;
                 m_stampx += dx * step / n;
                 m_stampy += dy * step / n;
-                Stamp(m_slayer, iw, ih, m_stampx, m_stampy, &b);
+                Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, m_stampx, m_stampy, &b);
             }
         }
         break;
@@ -914,6 +957,49 @@ void CGUI :: Paste()
     ShowDoc();
 }
 
+/* Turns or flips the copy, so the brush and Paste: exact, no pixel
+   lost. It stays centred where it was copied from. */
+void CGUI :: TurnBrush(int how)
+{
+    struct Window *win;
+    uint32 *out;
+    int32 w = g_clipw, h = g_cliph, nw, nh, x, y;
+
+    if (g_clip == NULL || m_stroking)
+        return;
+    nw = (how == BTURN_LEFT || how == BTURN_RIGHT) ? h : w;
+    nh = (how == BTURN_LEFT || how == BTURN_RIGHT) ? w : h;
+    if ((out = (uint32 *)malloc(w * h * 4)) == NULL)
+        return;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            int32 tx, ty;
+            switch (how)
+            {
+            case BTURN_RIGHT: tx = h - 1 - y; ty = x; break;
+            case BTURN_LEFT:  tx = y; ty = w - 1 - x; break;
+            case BTURN_FLIPX: tx = w - 1 - x; ty = y; break;
+            default:          tx = x; ty = h - 1 - y; break;
+            }
+            out[ty * nw + tx] = g_clip[y * w + x];
+        }
+    free(g_clip);
+    g_clip = out;
+    g_clipx += (w - nw) / 2;
+    g_clipy += (h - nh) / 2;
+    g_clipw = nw;
+    g_cliph = nh;
+    /* The brush under the pointer, turned. */
+    if (m_win != NULL)
+    {
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+        BrushPreview(FALSE, 0, 0);
+        if (win != NULL && m_mode == GADID_BRUSH)
+            BrushPreview(TRUE, win->MouseX, win->MouseY);
+    }
+}
+
 /* Paste and the brush need something copied. */
 void CGUI :: UpdateClipGadgets()
 {
@@ -957,6 +1043,12 @@ void CGUI :: UpdatePenPanel()
         IIntuition->SetGadgetAttrs(m_pensizegad, win, NULL, GA_Disabled, m_mode == GADID_FILLED_ELLIPSE, TAG_DONE);
     IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
     ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
+    /* The brush buttons in the toolbar: with the Brush tool only. */
+    if (m_brushpage != NULL)
+    {
+        IIntuition->SetGadgetAttrs(m_brushpage, win, NULL, PAGE_Current, m_mode == GADID_BRUSH ? 1 : 0, TAG_DONE);
+        ILayout->RethinkLayout(m_brushpage, win, NULL, TRUE);
+    }
 }
 
 /* ---- the brush under the pointer ------------------------------------ */
@@ -1080,7 +1172,20 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
                 {
                     c = g_clip[(py - by) * g_clipw + (px - bx)];
                     a = c >> 24;
-                    if (m_alphamode)
+                    if (m_brushmode == BRUSHM_ERASE)
+                        c = ~d;             /* as the eraser shows */
+                    else if (m_brushmode == BRUSHM_COLOUR)
+                    {
+                        /* The shape in the colour it paints. */
+                        if (m_alphamode)
+                            c = (uint32)m_alpha * 0x00010101;
+                        else
+                        {
+                            c = m_color;
+                            a = a * (m_color >> 24) / 255;
+                        }
+                    }
+                    else if (m_alphamode)
                         c = 0xFFFFFFFF;     /* the alpha view is grey */
                 }
                 else
