@@ -554,7 +554,10 @@ Each step is useful on its own.
       pointer while dragging. (Enter does not open: only a double-click
       does.) Waits for the user.
     - 12d. A dark theme.
-    - 12e. A choice of background behind the icon previews.
+    - 12e. (Done) A choice of background behind the icon previews:
+      Settings > Preview Background, or a menu on a right-click over
+      either preview: Checkered (the default), Grey, Black or White,
+      kept in the config's flags.
     - 12f. Menus: replace the Sketchboard menu, remove the Images menu,
       and move Icon type into the Icon menu.
     - 12g. Brushes: rotating the brush, and brush modes such as Replace.

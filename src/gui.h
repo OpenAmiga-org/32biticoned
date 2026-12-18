@@ -71,6 +71,7 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define MENU_IMAGES 4
 #define MENU_SETTINGS 5
 #define ITEM_OWNSCREEN 0
+#define ITEM_PREVIEWBG 1        /* its subitems: PREVBG_... */
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
 #define ITEM_OPEN 3
@@ -324,6 +325,7 @@ private:
         void    ScreenNote();
         uint32  ScreenTag() { return m_ownscreen ? WA_CustomScreen : WA_PubScreen; }
         void    RefreshMenus();
+        void    SetPreviewBackground(int bg);
         BOOL    ProjectMenu(uint32 cmd);
         void    ProjectItem(uint32 cmd, BOOL on);
         void    UpdateProjectItems();
@@ -343,6 +345,8 @@ private:
         struct Gadget *m_expwork;       /* the rest of the window, beside the explorer */
         uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
         Object *m_ctxmenu[CTXM_NUM];
+        Object *m_prevmenu;     /* over the previews: the background */
+        int     m_prevctx;      /* its context (only its address counts) */
         Object *CreateExplorer();
         void    CreateContextMenus();
         void    FreeContextMenus();
@@ -527,6 +531,8 @@ public:
                 m_expfresh = FALSE;
                 m_expgen = m_ctxgen = 0;
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
+                m_prevmenu = NULL;
+                m_prevctx = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;
                 m_pensizegad = m_antialiasgad = m_penpage = NULL;
@@ -548,6 +554,11 @@ public:
                 IExec->NewList(&m_tablabels);
         }
         int Setup(CConfig *cfg, CProject *proj);
+        /* The background behind the previews: PREVBG_... */
+        int GetPreviewBg()
+        {
+            return m_cfg->GetPreviewBg();
+        }
         /* The preview image held down with the mouse (it shows the other
            image), or -1. Returns TRUE when it changed. */
         int GetPreviewFlip()

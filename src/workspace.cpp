@@ -833,6 +833,14 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Own Screen", 0, CHECKIT | MENUTOGGLE | (m_ownscreen ? CHECKED : 0) |
         (m_screenforced ? NM_ITEMDISABLED : 0), 0, 0);
+    ADDMENU(NM_ITEM, "Preview Background", 0, 0, 0, 0);
+    {
+        static const char *bgnames[PREVBG_NUM] = {"Checkered", "Grey", "Black", "White"};
+        int bg = m_cfg->GetPreviewBg();
+
+        for (i = 0; i < PREVBG_NUM; i++)
+            ADDMENU(NM_SUB, bgnames[i], 0, CHECKIT | (bg == i ? CHECKED : 0), ((1 << PREVBG_NUM) - 1) & ~(1 << i), 0);
+    }
     ADDMENU(NM_END, 0, 0, 0, 0, 0);
 
     if ((strip = IGadTools->CreateMenus(nm, TAG_DONE)) != NULL &&
@@ -1486,8 +1494,10 @@ BOOL CGUI :: SwitchScreen()
     m_bpvalid = FALSE;
     StoreExplorerWidth();
     m_cfg->StoreWindow(this);
-    /* No context-menu hook may reach the tree while it goes. */
+    /* No context-menu hook may reach the tree or the previews while
+       they go. */
     m_expgad = NULL;
+    m_previewgad[0] = m_previewgad[1] = NULL;
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
     m_win = NULL;

@@ -13,6 +13,10 @@ class CGUI;
 extern const UBYTE defaultpalette[];
 
 #define CFGF_OWNSCREEN 1   /* iconed opens on a screen of its own */
+/* Bits 1-3: the background behind the icon previews (PREVBG_...). */
+#define CFGF_PREVBG_SHIFT 1
+#define CFGF_PREVBG_MASK  (7 << CFGF_PREVBG_SHIFT)
+enum {PREVBG_CHECKERED, PREVBG_GREY, PREVBG_BLACK, PREVBG_WHITE, PREVBG_NUM};
 
 /* Version 4 (iconed 2.0 beta 2): adds the screen choice and the window
    on Workbench (winbox is the window on iconed's own screen). */
@@ -90,6 +94,16 @@ public:
         void SetOwnScreen(BOOL own)
         {
                 flags = own ? (flags | CFGF_OWNSCREEN) : (flags & ~CFGF_OWNSCREEN);
+        }
+        int GetPreviewBg()
+        {
+                int bg = (flags & CFGF_PREVBG_MASK) >> CFGF_PREVBG_SHIFT;
+
+                return bg < PREVBG_NUM ? bg : PREVBG_CHECKERED;
+        }
+        void SetPreviewBg(int bg)
+        {
+                flags = (flags & ~CFGF_PREVBG_MASK) | (((uint32)bg << CFGF_PREVBG_SHIFT) & CFGF_PREVBG_MASK);
         }
         void StoreWindow(CGUI *gui);
         int GetNumRecent()

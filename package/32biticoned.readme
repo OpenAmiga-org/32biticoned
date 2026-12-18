@@ -247,6 +247,9 @@ domain.
   Settings > Own Screen moves it to a 32-bit screen of its own and
   back, keeping the open icons. On a Workbench of 256 colours or fewer
   iconed always uses its own screen.
+- Settings > Preview Background, or a right-click on either preview,
+  chooses what is shown behind the icon in the previews: checkered,
+  grey, black or white.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window.

@@ -702,6 +702,12 @@ Load Image that of both images.
 
    Own Screen                    Moves iconed to a screen of its own
                                  and back (see @{"Settings" LINK Settings}).
+   Preview Background            What is shown behind the icon in
+                                 the two previews: Checkered (the
+                                 default), Grey, Black or White.
+                                 iconed keeps the choice. A
+                                 right-click on either preview
+                                 offers the same choice.
 
 @ENDNODE
 

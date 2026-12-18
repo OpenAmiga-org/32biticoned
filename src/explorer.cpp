@@ -788,6 +788,31 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     return strip;
 }
 
+/* The menu over the two previews: the background behind them (ids
+   PREVBG_... + 1), the current one checked. */
+static Object *PreviewMenu(int bg)
+{
+    static const char *labels[PREVBG_NUM] = {"Checkered", "Grey", "Black", "White"};
+    Object *strip, *title, *item;
+    int i;
+
+    if ((strip = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ROOT, TAG_DONE)) == NULL)
+        return NULL;
+    if ((title = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_MENU,
+            MA_Label, "Preview background", TAG_DONE)) == NULL)
+    {
+        IIntuition->DisposeObject(strip);
+        return NULL;
+    }
+    IIntuition->SetAttrs(strip, MA_AddChild, title, TAG_DONE);
+    for (i = 0; i < PREVBG_NUM; i++)
+        if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+                MA_Label, labels[i], MA_ID, i + 1,
+                MA_MX, ~(1 << i), MA_Selected, i == bg, TAG_DONE)) != NULL)
+            IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    return strip;
+}
+
 /* The menus that pop up over the tree (made once; the hook only picks
    one), and the tree gadget's class. Items that need a later step come
    with it. */
@@ -804,6 +829,30 @@ void CGUI :: CreateContextMenus()
     m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 6, TRUE);
     m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 6, FALSE);
     m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 3, FALSE);
+    m_prevmenu = PreviewMenu(m_cfg->GetPreviewBg());
+}
+
+/* Shows the background bg behind the previews, keeps it in the config
+   and moves the checkmarks in both menus that choose it. */
+void CGUI :: SetPreviewBackground(int bg)
+{
+    int i;
+
+    if (bg < 0 || bg >= PREVBG_NUM)
+        return;
+    if (m_prevmenu != NULL)
+        for (i = 0; i < PREVBG_NUM; i++)
+        {
+            Object *item = (Object *)IIntuition->IDoMethod(m_prevmenu, MM_FINDID, 0, i + 1);
+
+            if (item != NULL)
+                IIntuition->SetAttrs(item, MA_Selected, i == bg, TAG_DONE);
+        }
+    if (bg == m_cfg->GetPreviewBg())
+        return;
+    m_cfg->SetPreviewBg(bg);
+    RefreshMenus();
+    RedrawPreview();
 }
 
 void CGUI :: FreeContextMenus()
@@ -816,6 +865,9 @@ void CGUI :: FreeContextMenus()
             IIntuition->DisposeObject(m_ctxmenu[i]);
         m_ctxmenu[i] = NULL;
     }
+    if (m_prevmenu != NULL)
+        IIntuition->DisposeObject(m_prevmenu);
+    m_prevmenu = NULL;
     /* After the window (and so the tree) is gone. */
     FreeThumbs(TRUE);
     if (treeclass != NULL)
@@ -837,6 +889,19 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
 
     msg->Menu = NULL;
     msg->Context = NULL;
+    /* Over a preview: the background behind them. */
+    for (int i = 0; i < 2; i++)
+    {
+        struct Gadget *g = m_previewgad[i];
+
+        if (g != NULL && m_prevmenu != NULL && win->MouseX >= g->LeftEdge && win->MouseY >= g->TopEdge &&
+            win->MouseX < g->LeftEdge + g->Width && win->MouseY < g->TopEdge + g->Height)
+        {
+            msg->Menu = m_prevmenu;
+            msg->Context = &m_prevctx;
+            return;
+        }
+    }
     if (m_expgad == NULL || !m_hasexplorer || m_projfile[0] == '\0')
         return;
     /* The tree says what is under the pointer, safely on this task. */
@@ -2000,8 +2065,10 @@ BOOL CGUI :: ReopenWindow()
     m_bpvalid = FALSE;
     StoreExplorerWidth();
     m_cfg->StoreWindow(this);
-    /* No context-menu hook may reach the tree while it goes. */
+    /* No context-menu hook may reach the tree or the previews while
+       they go. */
     m_expgad = NULL;
+    m_previewgad[0] = m_previewgad[1] = NULL;
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
     m_win = NULL;

@@ -697,11 +697,28 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     rp.BitMap = bm2;
     IGraphics->SetAPen(&rp, 0);
     IGraphics->RectFill(&rp, 0, 0, width - 1, height - 1);
-    IGraphics->SetAPen(&rp, 255);
-    IGraphics->SetBPen(&rp, 254);
-    IGraphics->SetDrMd(&rp, JAM2);
-    SetAfPt(&rp, areapt, 3);
-    IGraphics->RectFill(&rp, ox, oy, ox + iw - 1, oy + ih - 1);
+    /* The background behind the image: Settings/Preview Background. */
+    switch (gui->GetPreviewBg())
+    {
+    case PREVBG_GREY:
+    case PREVBG_BLACK:
+    case PREVBG_WHITE:
+        {
+            static const uint32 bgcolors[PREVBG_NUM] = {0, 0xFFAAAAAA, 0xFF000000, 0xFFFFFFFF};
+
+            IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, bgcolors[gui->GetPreviewBg()], TAG_DONE);
+            IGraphics->RectFill(&rp, ox, oy, ox + iw - 1, oy + ih - 1);
+        }
+        break;
+    default:
+        IGraphics->SetAPen(&rp, 255);
+        IGraphics->SetBPen(&rp, 254);
+        IGraphics->SetDrMd(&rp, JAM2);
+        SetAfPt(&rp, areapt, 3);
+        IGraphics->RectFill(&rp, ox, oy, ox + iw - 1, oy + ih - 1);
+        SetAfPt(&rp, NULL, 0);
+        break;
+    }
     IGraphics->BltBitMapTags(
         BLITA_SrcX, 0,
         BLITA_SrcY, 0,
@@ -2081,7 +2098,12 @@ int CGUI :: Handle()
                     IIntuition->GetAttr(WINDOW_MenuAddress, m_win, (uint32 *)&strip);
                     IIntuition->GetAttr(WINDOW_MenuContext, m_win, (uint32 *)&context);
                     if (strip != NULL && (id = IIntuition->IDoMethod(strip, MM_NEXTSELECT, 0, NO_MENU_ID)) != NO_MENU_ID)
-                        ExplorerCommand(id, context);
+                    {
+                        if (context == &m_prevctx)
+                            SetPreviewBackground(id - 1);
+                        else
+                            ExplorerCommand(id, context);
+                    }
                     break;
                 }
             }
@@ -2106,6 +2128,20 @@ int CGUI :: Handle()
                 {
                     if (((item->Flags & CHECKED) != 0) != m_ownscreen)
                         m_switchscreen = TRUE;
+                }
+                else if (itemnum == ITEM_PREVIEWBG)
+                {
+                    struct MenuItem *sub;
+                    int i;
+
+                    /* item is the subitem picked: its parent holds them all. */
+                    item = IIntuition->ItemAddress(win->MenuStrip, FULLMENUNUM(MENU_SETTINGS, ITEM_PREVIEWBG, NOSUB));
+                    for (sub = item != NULL ? item->SubItem : NULL, i = 0; sub != NULL && i < PREVBG_NUM; sub = sub->NextItem, i++)
+                        if (sub->Flags & CHECKED)
+                        {
+                            SetPreviewBackground(i);
+                            break;
+                        }
                 }
                 break;
             }
@@ -2977,8 +3013,10 @@ BOOL CGUI :: OpenMainWindow()
         UpdatePenPanel();
         return TRUE;
     }
-    /* No context-menu hook may reach the tree while it goes. */
+    /* No context-menu hook may reach the tree or the previews while
+       they go. */
     m_expgad = NULL;
+    m_previewgad[0] = m_previewgad[1] = NULL;
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
     m_win = NULL;
@@ -2995,8 +3033,10 @@ void CGUI :: Shutdown()
     struct MyMessage *mymsg;
     struct Node *node;
 
-        /* No context-menu hook may reach the tree while it goes. */
+        /* No context-menu hook may reach the tree or the previews while
+           they go. */
         m_expgad = NULL;
+        m_previewgad[0] = m_previewgad[1] = NULL;
         if (m_win != NULL)
             IIntuition->DisposeObject(m_win);
         m_win = NULL;
