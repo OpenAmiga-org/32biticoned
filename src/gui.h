@@ -268,6 +268,7 @@ public:
         void    RemoveLayer();
         void    MergeLayer();
         void    ApplyEffects();
+        void    CopyImage();
         void    RenameLayer();
         void    MoveLayer(int dir);
         void    UpdateLayerList();

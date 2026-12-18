@@ -1840,6 +1840,24 @@ void CGUI :: SetSketchboard()
     }
 }
 
+/* Images/Copy Image: the image you edit to the other one, with the
+   current layer's effects. */
+void CGUI :: CopyImage()
+{
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    m_proj->CopyImage(m_state);
+    /* The effects go with the pixels. */
+    m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1,
+        m_proj->GetLayerFx(m_proj->GetCurLayer(), m_state));
+    MarkChanged();
+    CopyBuffer(m_state ^ 1);
+    UpdateLayerList();
+    RedrawPreview();
+}
+
 /* Ctrl+Z (undo) and Ctrl+Y (redo), from the edit window, the toolbox and
    the project window. */
 void CGUI :: HandleKey(struct InputEvent *ie)
@@ -2297,18 +2315,7 @@ int CGUI :: Handle()
             else if (menunum == MENU_IMAGES)
             {
                 if (itemnum == ITEM_COPY_IMAGE)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                        RestoreTemp();
-                    m_proj->CopyImage(m_state);
-                    /* The effects go with the pixels. */
-                    m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1,
-                        m_proj->GetLayerFx(m_proj->GetCurLayer(), m_state));
-                    MarkChanged();
-                    CopyBuffer(m_state ^ 1);
-                    UpdateLayerList();
-                        RedrawPreview();
-                    }
+                    CopyImage();
                 else if (itemnum == ITEM_APPLY_EFFECTS)
                     ApplyEffects();
                 else if (itemnum == ITEM_LOAD_IMAGE)
@@ -2522,7 +2529,6 @@ Object *CGUI :: CreateView()
                         LAYOUT_AddChild, m_stateradio = (struct Gadget *)RadioButtonObject,
                                 GA_ID, GADID_STATERADIO,
                                 GA_RelVerify, TRUE,
-                                GA_HintInfo, "The image you edit",
                                 RADIOBUTTON_Labels, &m_statelabels,
                                 RADIOBUTTON_Selected, m_state,
                         EndObject,
