@@ -87,6 +87,7 @@ enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REB
 #define ITEM_SET_SKETCHBOARD 0
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
+#define ITEM_APPLY_EFFECTS 4
 
 enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS};
 
@@ -266,6 +267,7 @@ public:
         void    AddLayer();
         void    RemoveLayer();
         void    MergeLayer();
+        void    ApplyEffects();
         void    RenameLayer();
         void    MoveLayer(int dir);
         void    UpdateLayerList();

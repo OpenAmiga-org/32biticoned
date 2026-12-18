@@ -181,7 +181,8 @@ image in its place for a moment.
 
 To start the selected image from the normal one, use Images/Copy Image
 (see @{"The menus" LINK Menus}), then for example the
-@{"Effects" LINK Effects} window's Glow Default button.
+@{"Effects" LINK Effects} window's Glow Default button. Copy Image
+copies the current layer's effects along with its pixels.
 
 @ENDNODE
 
@@ -346,7 +347,8 @@ of each other.
 
 A new or loaded icon has one layer, "Layer 0". The @{b}Layers@{ub}
 panel on the right lists them with the top layer first. Each row has a
-checkbox and the name of the layer.
+checkbox and the name of the layer, then "fx" when the layer has
+@{"effects" LINK Effects} on either image.
 
    - @{b}Click a name@{ub} to make that layer the current one. Drawing,
      Clear, Copy and Paste, the @{"effects" LINK Effects} and Undo and
@@ -365,7 +367,11 @@ The buttons above the list:
    @{b}Merge@{ub}       Puts the current layer onto the one below and
                removes it. Both layers must be shown. It asks
                first; Undo on the lower layer takes the merge back,
-               but the merged layer itself is gone.
+               but the merged layer itself is gone. The upper
+               layer goes on as it looks: its effects are written
+               into the merged pixels. The lower layer keeps its
+               own effects, which then work on the merged pixels.
+               When either layer has effects, the request says so.
    @{b}Rename@{ub}      Gives the current layer a new name.
    @{b}Effects@{ub}     Opens the @{"Effects" LINK Effects} window for
                the current layer.
@@ -658,6 +664,13 @@ and click the Glow Default button, then Use. When the glow is cut off
 at the edges of the icon, make room for it first: open
 @{"Transform" LINK Transform} and click the Size Default button.
 
+@{b}Effects into the pixels:@{ub} Images/Apply Effects writes the
+current layer's effects on the image you edit into its pixels, and
+switches them off; the old way, for when you want to paint on top of
+the glow, for example. It is two undo steps: the first Undo gives
+the layer back its own pixels without effects, the second its
+effects. Merge does the same for the upper layer.
+
 Size, rotation and flips are in the @{"Transform" LINK Transform}
 window.
 
@@ -794,12 +807,17 @@ Load Image that of both images.
 @{b}Images@{ub}
 
    Copy Image          Amiga+C   Copies the image you edit to the other
-                                 image (normal to selected, or back).
+                                 image (normal to selected, or back),
+                                 with the current layer's effects.
    Load Image...       Amiga+J   Loads a picture (any format that
                                  datatypes can read, with its alpha
                                  channel) into the image you edit.
                                  The icon takes the size of the
                                  picture (at most 256 x 256).
+   Apply Effects                 Writes the current layer's
+                                 @{"effects" LINK Effects} on the image
+                                 you edit into its pixels and
+                                 switches them off (two undo steps).
 
 @{b}Settings@{ub}
 

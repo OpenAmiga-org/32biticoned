@@ -2301,10 +2301,16 @@ int CGUI :: Handle()
                     if (m_mode == GADID_FILLED_POLYGON)
                         RestoreTemp();
                     m_proj->CopyImage(m_state);
+                    /* The effects go with the pixels. */
+                    m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1,
+                        m_proj->GetLayerFx(m_proj->GetCurLayer(), m_state));
                     MarkChanged();
                     CopyBuffer(m_state ^ 1);
+                    UpdateLayerList();
                         RedrawPreview();
                     }
+                else if (itemnum == ITEM_APPLY_EFFECTS)
+                    ApplyEffects();
                 else if (itemnum == ITEM_LOAD_IMAGE)
                 {
                     if (m_mode == GADID_FILLED_POLYGON)
@@ -2471,11 +2477,13 @@ Object *CGUI :: CreateToolbox()
    both images at their real size. */
 Object *CGUI :: CreateView()
 {
-        /* The layer list: a checkbox (shown or hidden), then the name. */
+        /* The layer list: a checkbox (shown or hidden), the name, and
+           "fx" for a layer with effects. */
         if (m_layercols == NULL)
-                m_layercols = IListBrowser->AllocLBColumnInfo(2,
+                m_layercols = IListBrowser->AllocLBColumnInfo(3,
                         LBCIA_Column, 0, LBCIA_Weight, 0, LBCIA_Width, 24,
-                        LBCIA_Column, 1, LBCIA_Weight, 100,
+                        LBCIA_Column, 1, LBCIA_Weight, 85,
+                        LBCIA_Column, 2, LBCIA_Weight, 15,
                 TAG_DONE);
         return HGroupObject,
                 LAYOUT_AddChild, HGroupObject,

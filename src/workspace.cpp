@@ -830,6 +830,8 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "Copy Image", "C", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Load Image...", "J", 0, 0, 0);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Apply Effects", 0, 0, 0, 0);
     ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Own Screen", 0, CHECKIT | MENUTOGGLE | (m_ownscreen ? CHECKED : 0) |
         (m_screenforced ? NM_ITEMDISABLED : 0), 0, 0);

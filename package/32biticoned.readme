@@ -120,17 +120,19 @@ to make it the current one: drawing, the effects, copy and paste, Clear
 and Undo/Redo work on the current layer only (each layer has its own
 undo), while the view and the previews show all layers together, the
 bottom one first. The checkbox in front of a layer shows or hides it; a
-hidden layer is left out of the view, the previews and the saved icon.
-Add puts a new, empty layer above the current one; Remove deletes the
-current layer (it asks first, and it cannot be undone); Merge puts the
-current layer onto the one below (both must be shown; it asks first;
-Undo on that layer takes the merge back, but the merged layer itself is
-gone); Rename gives the layer a new name; Move up and Move down change
-its place in the stack. Both images of the icon (normal and selected)
-share the layers. Saving the icon saves the layers merged into one
-image, so with more than one layer the tab stays marked as changed until
-you save it with its layers. To keep the layers, use Save with layers
-(or Project / Save with Layers): it writes an .iced file (an icon
+hidden layer is left out of the view, the previews and the saved icon. A
+layer with effects has "fx" after its name. Add puts a new, empty layer
+above the current one; Remove deletes the current layer (it asks first,
+and it cannot be undone); Merge puts the current layer onto the one
+below (both must be shown; it asks first; Undo on that layer takes the
+merge back, but the merged layer itself is gone; the upper layer's
+effects are written into the merged pixels, and the lower layer keeps
+its own); Rename gives the layer a new name; Move up and Move down
+change its place in the stack. Both images of the icon (normal and
+selected) share the layers. Saving the icon saves the layers merged into
+one image, so with more than one layer the tab stays marked as changed
+until you save it with its layers. To keep the layers, use Save with
+layers (or Project / Save with Layers): it writes an .iced file (an icon
 "frozen" with its layers) with the layers and everything else of the
 icon (tool types, default tool, type, position), and which layers are
 hidden. Open opens an .iced file like an icon, in a new tab; Save icon
@@ -176,7 +178,10 @@ too. The Undo and Redo buttons (the same images as in the toolbox) step
 through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
 Undo for each layer, in turn with its painting) and Cancel leaves the
-effects as they were.
+effects as they were. Images/Apply Effects writes the current layer's
+effects into its pixels and switches them off (two undo steps), for
+when you want the old way; Images/Copy Image copies the effects along
+with the pixels.
 
 The Transform button, next to Effects, opens the Transform window: the
 size (50% to 150%, with a Default button that makes room for the
@@ -220,7 +225,9 @@ domain.
   are drawn over its pixels, which they never change; each effect has
   a switch; painting shows them at once; the main Undo takes effect
   changes back; the saved icon has them in its pixels, the .iced file
-  keeps them as settings.
+  keeps them as settings; the layer list marks layers with effects
+  ("fx"); Images/Apply Effects writes them into the pixels; Merge and
+  Copy Image take them along.
   Ctrl + mouse wheel zooms the image.
 - Transform window: size, rotation (exact quarter and half turns, or
   any angle), flips and moves of the layers about a centre marker that

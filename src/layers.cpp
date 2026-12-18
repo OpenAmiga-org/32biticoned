@@ -199,7 +199,7 @@ void CGUI :: MergeLayer()
     struct Window *win;
     uint32 *upper, *lower;
     int cur, s, oldstate, oldalpha, x, y, w, h;
-    BOOL ok = TRUE;
+    BOOL ok = TRUE, upperfx, lowerfx;
     struct EasyStruct es =
     {
         sizeof(struct EasyStruct), 0, "32BitIconEd",
@@ -207,14 +207,31 @@ void CGUI :: MergeLayer()
         "Undo on \"%s\" takes the merge back, but the layer\n"
         "\"%s\" itself cannot be brought back.", "Merge|Cancel"
     };
+    struct EasyStruct esfx =
+    {
+        sizeof(struct EasyStruct), 0, "32BitIconEd",
+        "Merge the layer \"%s\" into \"%s\"?\n"
+        "Undo on \"%s\" takes the merge back, but the layer\n"
+        "\"%s\" itself cannot be brought back.\n\n"
+        "%s", "Merge|Cancel"
+    };
+    const char *fxtext;
 
     /* Both layers must be shown: merging changes what is seen. */
     if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0 ||
         m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    if (IIntuition->EasyRequest(win, &es, 0, m_proj->GetLayer(cur)->name, m_proj->GetLayer(cur - 1)->name,
-        m_proj->GetLayer(cur - 1)->name, m_proj->GetLayer(cur)->name) == 0)
+    upperfx = m_proj->LayerHasFx(cur);
+    lowerfx = m_proj->LayerHasFx(cur - 1);
+    fxtext = upperfx && lowerfx ?
+        "The effects of the upper layer are written into its pixels;\n"
+        "those of the lower layer then work on the merged pixels." :
+        upperfx ? "The effects of the upper layer are written into its pixels." :
+        "The effects of the lower layer then work on the merged pixels.";
+    if (IIntuition->EasyRequest(win, upperfx || lowerfx ? &esfx : &es, 0,
+        m_proj->GetLayer(cur)->name, m_proj->GetLayer(cur - 1)->name,
+        m_proj->GetLayer(cur - 1)->name, m_proj->GetLayer(cur)->name, fxtext) == 0)
         return;
     upper = (uint32 *)malloc(SIZE * SIZE * 4);
     lower = (uint32 *)malloc(SIZE * SIZE * 4);
@@ -224,6 +241,15 @@ void CGUI :: MergeLayer()
         free(lower);
         return;
     }
+    /* The upper layer's look must be there before anything changes. */
+    for (s = 0; s < 2; s++)
+        if (LayerFxActive(m_proj->GetLayerFx(cur, s)) && !m_proj->LayerFxPixels(cur, s, upper))
+        {
+            free(upper);
+            free(lower);
+            IIntuition->DisplayBeep(NULL);
+            return;
+        }
     SelectLayer(cur - 1);
     if (m_alphamode)
         CopyAlphaToARGB();
@@ -239,6 +265,8 @@ void CGUI :: MergeLayer()
         ri.Memory = upper;
         rp.BitMap = m_proj->LayerBitMap(cur, s);
         IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, SIZE, SIZE);
+        /* The upper layer goes on as it looks: with its effects. */
+        m_proj->LayerFxPixels(cur, s, upper);
         ReadCurrent(lower);
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++)
@@ -262,6 +290,50 @@ void CGUI :: MergeLayer()
     }
     MarkChanged();
     LayersChanged();
+}
+
+/* Writes the current layer's effects on the current image into its
+   pixels and turns them off: two undo steps, the effects first. */
+void CGUI :: ApplyEffects()
+{
+    struct LayerFx none, old;
+    uint32 *buf;
+    int cur;
+
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0)
+        return;
+    cur = m_proj->GetCurLayer();
+    if (!LayerFxActive(m_proj->GetLayerFx(cur, m_state)))
+    {
+        IIntuition->DisplayBeep(NULL);
+        return;
+    }
+    CancelStroke();
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    if ((buf = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+        return;
+    /* The alpha painted in alpha mode is in the pixels the effects use. */
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    if (!ReadCurrent(buf) || !m_proj->LayerFxPixels(cur, m_state, buf))
+    {
+        free(buf);
+        return;
+    }
+    memset(&none, 0, sizeof(none));
+    old = *m_proj->GetLayerFx(cur, m_state);
+    if (StoreEffects(&old, &none))
+    {
+        /* Without memory for the pixels' undo step the effects come back. */
+        if (!ApplyImage(buf))
+        {
+            Undo();
+            m_proj->SetLayerFx(cur, m_state, &old);
+        }
+    }
+    free(buf);
+    ShowDoc();
 }
 
 void CGUI :: RenameLayer()
@@ -335,7 +407,7 @@ void CGUI :: UpdateLayerList()
             if ((node = IListBrowser->AllocListBrowserNode(1, LBNCA_CopyText, TRUE, LBNCA_Text, m_proj->GetLayer(i)->name, TAG_DONE)) != NULL)
                 IExec->AddTail(&m_layerlabels, node);
         }
-        else if ((node = IListBrowser->AllocListBrowserNode(2,
+        else if ((node = IListBrowser->AllocListBrowserNode(3,
             LBNA_CheckBox, TRUE,
             LBNA_Checked, !m_proj->GetLayer(i)->hidden,
             LBNA_Column, 0,
@@ -343,6 +415,8 @@ void CGUI :: UpdateLayerList()
             LBNA_Column, 1,
                 LBNCA_CopyText, TRUE,
                 LBNCA_Text, m_proj->GetLayer(i)->name,
+            LBNA_Column, 2,
+                LBNCA_Text, m_proj->LayerHasFx(i) ? "fx" : "",
             TAG_DONE)) != NULL)
             IExec->AddTail(&m_layerlabels, node);
     IIntuition->SetGadgetAttrs(m_layerlist, win, NULL,

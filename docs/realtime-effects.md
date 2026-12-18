@@ -1,6 +1,6 @@
 # Realtime effects (plan)
 
-Status: agreed with the user (2026-12-18). Steps 1, 1a and 2 to 5 are built.
+Status: agreed with the user (2026-12-18). Steps 1 to 7 are done.
 
 ## The goal
 
@@ -410,8 +410,38 @@ The user agreed to each of these.
      `fxold` of the oldest effects step in the list (the effects that
      go with `m_undobm`), then replays; with none in the list, the
      effects are left alone.
-6. **The rules in 7:** Apply Effects, Merge, Copy Image.
-7. **Docs and the guest test:**
+6. **The rules in 7:** Apply Effects, Merge, Copy Image. Done
+   (2026-12-18):
+   - **Apply Effects** is in the Images menu (`CGUI::ApplyEffects`,
+     layers.cpp). It reads the layer as it looks
+     (`CProject::LayerFxPixels`, from `FxLook`), stores the effects
+     off (`StoreEffects`), then the pixels (`ApplyImage`). So the first
+     Undo gives the plain pixels without effects, not the effects
+     drawn twice. Without effects on that image it beeps.
+   - **Merge** puts the upper layer on as it looks
+     (`LayerFxPixels`); its request has a line on the effects when
+     either layer has some.
+   - **Copy Image** also copies the current layer's effects to the
+     other image; the other image's undo starts afresh, as before.
+   - **The layer list** (section 8) has a third column with "fx"
+     when the layer has effects on either image. The list fits its
+     columns to their contents (`LISTBROWSER_AutoFit`), so the mark
+     comes right after the longest name. Undo and Redo update
+     it when that changes.
+7. **Docs and the guest test:** done (2026-12-18). The guide, the
+   readme and README.md describe live effects, Apply Effects, the
+   Merge and Copy Image rules and the "fx" mark. Tested on the guest
+   over steps 1 to 7: painting with effects (fast strokes too), the
+   Effects window (stored settings, switches, Reset, Use), main Undo
+   and Redo of effects, Copy Image, Apply Effects with both undo
+   steps, the Merge request and result, a project saved without
+   effects being version 2, and a saved .info that has the effects
+   in its pixels (opened again: one plain layer, glow kept). The
+   Transform window and its warning were tested in step 1a. Not
+   tested on the guest: Export and Build output with effects (they
+   use the same `GetViewBitMap` as Save Icon), and real AmigaOne
+   hardware.
+   The original list:
    - update the guide, the readme and this file;
    - test on the guest: paint with a glow on, change the shadow later,
      check undo of both, the Transform window and its warning (go on

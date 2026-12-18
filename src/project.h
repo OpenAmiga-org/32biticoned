@@ -205,6 +205,11 @@ public:
            changed. */
         const struct LayerFx *GetLayerFx(int i, int state) { return &m_layer[i]->fx[state]; }
         void SetLayerFx(int i, int state, const struct LayerFx *f);
+        /* Layer i has effects on either image. */
+        BOOL LayerHasFx(int i);
+        /* Layer i's image as it looks with its effects (stride 256);
+           FALSE when it has none or there is no memory. */
+        BOOL LayerFxPixels(int i, int state, uint32 *out);
         void FxDirty(int i);
         /* Only what pixels x0, y0 - x1, y1 of layer i's image can change. */
         void FxDirtyRect(int i, int state, int x0, int y0, int x1, int y1);

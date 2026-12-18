@@ -1,6 +1,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <new>
 #include "project.h"
 #include <proto/icon.h>
@@ -879,6 +880,23 @@ void CProject :: SetLayerFx(int i, int state, const struct LayerFx *f)
 {
     m_layer[i]->fx[state] = *f;
     m_layer[i]->fxdirty[state] = TRUE;
+}
+
+BOOL CProject :: LayerHasFx(int i)
+{
+    return LayerFxActive(&m_layer[i]->fx[0]) || LayerFxActive(&m_layer[i]->fx[1]);
+}
+
+BOOL CProject :: LayerFxPixels(int i, int state, uint32 *out)
+{
+    uint32 *fx;
+    int y;
+
+    if ((fx = FxLook(i, state)) == NULL)
+        return FALSE;
+    for (y = 0; y < (int)m_height; y++)
+        memcpy(out + y * LSIZE, fx + y * LSIZE, m_width * 4);
+    return TRUE;
 }
 
 void CProject :: FxDirtyRect(int i, int state, int x0, int y0, int x1, int y1)

@@ -77,6 +77,8 @@ void CGUI :: Redo()
     int radius[2];
     int i, j;
 
+    BOOL fxmark = FALSE, hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
+
     CancelStroke();
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
@@ -206,12 +208,15 @@ void CGUI :: Redo()
             break;
         case OP_EFFECTS:
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
+            fxmark = TRUE;
             break;
         }
     }
     m_currentop[m_state] = op;
     CopyAlphaToARGB();
     m_begin = FALSE;
+    if (fxmark && m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx)
+        UpdateLayerList();
 }
 
 void CGUI :: Undo()
@@ -221,9 +226,12 @@ void CGUI :: Undo()
     int radius[2];
     int i, j;
 
+    BOOL hadfx;     /* the layer list's "fx" may change */
+
     CancelStroke();
     if (m_currentop[m_state] == NULL || m_undobm[m_state] == NULL)
         return;
+    hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
     MarkChanged();
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
@@ -243,6 +251,8 @@ void CGUI :: Undo()
     if (checkpoint->node.ln_Succ == NULL)
     {
         m_currentop[m_state] = NULL;
+        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx)
+            UpdateLayerList();
         return;
     }
     for (op = (struct Operation *)m_undobuffer[m_state].lh_TailPred; op != m_currentop[m_state]; op = (struct Operation *)op->node.ln_Pred)
@@ -357,6 +367,8 @@ void CGUI :: Undo()
     }
     CopyAlphaToARGB();
     m_begin = FALSE;
+    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx)
+        UpdateLayerList();
 }
 
 /* The effects the undo list starts from (what its pixels in m_undobm
