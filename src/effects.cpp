@@ -599,3 +599,104 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
         ok = shadow(dst, w, h, stride, p->shadowx, p->shadowy, p->shadowsoft, p->shadowcolor);
     return ok;
 }
+
+int LayerFxActive(const struct LayerFx *f)
+{
+    return ((f->on & LFX_BRIGHT) && f->p.brightness != 0) ||
+        ((f->on & LFX_GLOW) && f->p.glow > 0) ||
+        ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
+}
+
+int LayerFxStored(const struct LayerFx *f)
+{
+    return f->on != 0 || f->p.brightness != 0 || f->p.glow != 0 || f->p.shadowx != 0 ||
+        f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0;
+}
+
+void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
+{
+    FxReset(p);
+    if (f->on & LFX_BRIGHT)
+        p->brightness = f->p.brightness;
+    if (f->on & LFX_GLOW)
+        p->glow = f->p.glow;
+    if (f->on & LFX_SHADOW)
+    {
+        p->shadowx = f->p.shadowx;
+        p->shadowy = f->p.shadowy;
+        p->shadowsoft = f->p.shadowsoft;
+    }
+    p->shadowcolor = f->p.shadowcolor;
+}
+
+int LayerFxReach(const struct LayerFx *f)
+{
+    struct FxParams p;
+    int r = 0, sx, sy, blur = 0;
+
+    LayerFxParams(f, &p);
+    if (p.glow > 0)
+        r = p.glow;
+    if (p.shadowx != 0 || p.shadowy != 0 || p.shadowsoft > 0)
+    {
+        sx = p.shadowx < 0 ? -p.shadowx : p.shadowx;
+        sy = p.shadowy < 0 ? -p.shadowy : p.shadowy;
+        if (p.shadowsoft > 0)
+        {
+            /* The blur's radius, as shadow() works it out. */
+            double v = p.shadowsoft / 10.0;
+
+            blur = (int)ceil(3.0 * sqrt(v * (v + 1.0)));
+            if (blur > FX_BLUR_R)
+                blur = FX_BLUR_R;
+        }
+        /* The shadow is made from the picture with its glow, so the two
+           reaches add up. */
+        r += (sx > sy ? sx : sy) + blur;
+    }
+    return r;
+}
+
+void LayerFxPack(const struct LayerFx *f, uint8_t *out)
+{
+    uint32_t v[LFX_WORDS];
+    int i;
+
+    v[0] = f->on;
+    v[1] = (uint32_t)f->p.brightness;
+    v[2] = (uint32_t)f->p.glow;
+    v[3] = (uint32_t)f->p.shadowx;
+    v[4] = (uint32_t)f->p.shadowy;
+    v[5] = (uint32_t)f->p.shadowsoft;
+    v[6] = f->p.shadowcolor;
+    for (i = 0; i < LFX_WORDS; i++)
+    {
+        out[4 * i] = (uint8_t)(v[i] >> 24);
+        out[4 * i + 1] = (uint8_t)(v[i] >> 16);
+        out[4 * i + 2] = (uint8_t)(v[i] >> 8);
+        out[4 * i + 3] = (uint8_t)v[i];
+    }
+}
+
+static int inrange(int32_t v, int lo, int hi)
+{
+    return v < lo ? lo : (v > hi ? hi : (int)v);
+}
+
+void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
+{
+    uint32_t v[LFX_WORDS];
+    int i;
+
+    for (i = 0; i < LFX_WORDS; i++)
+        v[i] = i < n ? (uint32_t)in[4 * i] << 24 | (uint32_t)in[4 * i + 1] << 16 |
+            (uint32_t)in[4 * i + 2] << 8 | in[4 * i + 3] : 0;
+    FxReset(&f->p);
+    f->on = v[0] & (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW);
+    f->p.brightness = inrange((int32_t)v[1], FX_BRIGHT_MIN, FX_BRIGHT_MAX);
+    f->p.glow = inrange((int32_t)v[2], 0, FX_GLOW_MAX);
+    f->p.shadowx = inrange((int32_t)v[3], -FX_SHADOW_MAX, FX_SHADOW_MAX);
+    f->p.shadowy = inrange((int32_t)v[4], -FX_SHADOW_MAX, FX_SHADOW_MAX);
+    f->p.shadowsoft = inrange((int32_t)v[5], 0, FX_SOFT_MAX);
+    f->p.shadowcolor = v[6] & 0xFFFFFF;
+}

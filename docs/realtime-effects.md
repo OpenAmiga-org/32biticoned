@@ -1,6 +1,6 @@
 # Realtime effects (plan)
 
-Status: agreed with the user (2026-12-18). Nothing is built yet.
+Status: agreed with the user (2026-12-18). Steps 1, 1a, 2 and 3 are built.
 
 ## The goal
 
@@ -346,11 +346,37 @@ The user agreed to each of these.
 2. **Data and file:** `LayerFx` in `IconLayer`, `.iced` version 3
    read and write, and the old versions still load. A round trip test
    in a small test program, as treetest does for the tree.
+   Done 2026-12-18 with step 3:
+   - `LayerFx`, its switches and its packing (`LayerFxPack`/`Unpack`,
+     7 words, values clamped on reading) are in effects.cpp; the test
+     program is src/fxtest.cpp (runs on any machine).
+   - Each layer stores the number of words first, so a later build can
+     add words and this one reads past them (up to 64).
+   - Version 3 is written only when a layer has stored effects; a
+     project without them is still version 2 and opens in older
+     builds.
 3. **Drawing:** the effect cache in `IconLayer` and its dirty
    rectangle, `Compose` using it, and the one-layer shortcut in
    `GetViewBitMap`. Effects are set only from code at this point.
    Check that Export and Build render them, with one layer and with
    several.
+   Done 2026-12-18:
+   - `FxLook` makes the cache (all of the layer, no rectangle yet) when
+     it is drawn and out of date, or when the icon size changed.
+   - `CGUI::MarkChanged` and `CopyAlphaToARGB` mark the current
+     layer's cache out of date: every change of pixels is to the
+     current layer.
+   - Until step 4: while painting on a layer with effects, each redraw
+     of the stroke works out the whole layer again, and the part shown
+     again grows by how far the effects reach (`LayerFxReach`). In
+     alpha mode the preview redraws do the same. Fine at 64 x 64; step
+     4 makes it work on rectangles and throttles it.
+   - Tested on the guest with project files made on the host: one
+     layer (the shortcut is skipped), two layers, effects stored but
+     off; painting, undo and a line with a glow; Save Icon has the
+     effects in its pixels; saving keeps the settings and the clean
+     pixels. Export and Build use the same `SaveIcon` and were not
+     run on their own.
 4. **Painting:** dirty rectangles from the paint code, `FxApplyRect`,
    and throttling (step 1 says both are needed above 64 x 64).
 5. **Effects window:** opens with the stored settings, on/off

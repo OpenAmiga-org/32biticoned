@@ -54,6 +54,11 @@ treetest.o : treetest.cpp treegadget.h
 	$(CXX) treetest.cpp -c $(CXXFLAGS)
 
 # The effects timing (docs/realtime-effects.md, 3a); not part of the release.
+# Tests of the live effect settings; runs on any machine:
+#   g++ fxtest.cpp effects.cpp -lm -o fxtest && ./fxtest
+fxtest : fxtest.cpp effects.cpp effects.h
+	$(CXX) fxtest.cpp effects.cpp -lm -o fxtest
+
 fxtime : fxtime.o effects.o
 	$(CXX) fxtime.o effects.o -lm -o fxtime
 

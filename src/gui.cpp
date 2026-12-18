@@ -365,6 +365,23 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
 
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (m_alphamode == 0 && m_proj->GetNumLayers() > 0)
+    {
+        /* A layer with effects: its look is worked out again, and the
+           part shown again grows by how far the effects reach. */
+        const struct LayerFx *f = m_proj->GetLayerFx(m_proj->GetCurLayer(), m_state);
+
+        if (LayerFxActive(f))
+        {
+            int r = LayerFxReach(f);
+
+            m_proj->FxDirty(m_proj->GetCurLayer());
+            x1 = x1 - r < 0 ? 0 : x1 - r;
+            y1 = y1 - r < 0 ? 0 : y1 - r;
+            x2 = x2 + r > (int32)m_proj->GetWidth() - 1 ? (int32)m_proj->GetWidth() - 1 : x2 + r;
+            y2 = y2 + r > (int32)m_proj->GetHeight() - 1 ? (int32)m_proj->GetHeight() - 1 : y2 + r;
+        }
+    }
     width = x2 - x1 + 1;
     height = y2 - y1 + 1;
     if (m_alphamode == 0)
@@ -979,6 +996,11 @@ void CGUI :: EndPolygon()
 
 void CGUI :: MarkChanged()
 {
+    /* The current layer's pixels may have changed (every change of
+       pixels is to the current layer): its effects are worked out again
+       when next drawn, which costs only when it has effects. */
+    if (m_proj != NULL && m_proj->GetNumLayers() > 0)
+        m_proj->FxDirty(m_proj->GetCurLayer());
     if (!m_changed)
     {
         m_changed = TRUE;

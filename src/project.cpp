@@ -44,6 +44,7 @@ void CProject :: FreeIcon()
                     IGraphics->FreeBitMap(m_layer[i]->alphabm[s]);
             }
         }
+        FreeFx(m_layer[i]);
         delete m_layer[i];
     }
     m_numlayers = 0;
@@ -792,6 +793,7 @@ void CProject :: FreeLayer(struct IconLayer *l)
         if (l->alphabm[s] != NULL)
             IGraphics->FreeBitMap(l->alphabm[s]);
     }
+    FreeFx(l);
     delete l;
 }
 
@@ -864,8 +866,68 @@ struct BitMap *CProject :: LayerBitMap(int i, int state)
     return i == m_curlayer ? m_bm[state] : m_layer[i]->bm[state];
 }
 
+void CProject :: FreeFx(struct IconLayer *l)
+{
+    for (int s = 0; s < 2; s++)
+    {
+        free(l->fxbuf[s]);
+        l->fxbuf[s] = NULL;
+    }
+}
+
+void CProject :: SetLayerFx(int i, int state, const struct LayerFx *f)
+{
+    m_layer[i]->fx[state] = *f;
+    m_layer[i]->fxdirty[state] = TRUE;
+}
+
+void CProject :: FxDirty(int i)
+{
+    for (int j = 0; j < m_numlayers; j++)
+        if (i < 0 || i == j)
+            m_layer[j]->fxdirty[0] = m_layer[j]->fxdirty[1] = TRUE;
+}
+
+/* Layer i's look with its effects for this image: its fxbuf, worked out
+   again when it is out of date; NULL when it has no effects (or memory
+   runs out: then it is drawn without them). Uses m_tmpbuf. */
+uint32 *CProject :: FxLook(int i, int state)
+{
+    struct IconLayer *l = m_layer[i];
+    struct RenderInfo ri = {m_tmpbuf, LSIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    struct FxParams p;
+
+    if (!LayerFxActive(&l->fx[state]) || !Buffers())
+    {
+        /* Effects off: the memory goes back. */
+        free(l->fxbuf[state]);
+        l->fxbuf[state] = NULL;
+        return NULL;
+    }
+    if (l->fxbuf[state] == NULL)
+    {
+        if ((l->fxbuf[state] = (uint32 *)calloc(LSIZE * LSIZE, 4)) == NULL)
+            return NULL;
+        l->fxdirty[state] = TRUE;
+    }
+    /* A new icon size (a picture loaded into it) changes every layer. */
+    if (l->fxdirty[state] || l->fxw[state] != m_width || l->fxh[state] != m_height)
+    {
+        IGraphics->InitRastPort(&rp);
+        rp.BitMap = LayerBitMap(i, state);
+        IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, m_width, m_height);
+        LayerFxParams(&l->fx[state], &p);
+        FxApply((const uint32_t *)m_tmpbuf, (uint32_t *)l->fxbuf[state], m_width, m_height, LSIZE, &p);
+        l->fxdirty[state] = FALSE;
+        l->fxw[state] = m_width;
+        l->fxh[state] = m_height;
+    }
+    return l->fxbuf[state];
+}
+
 /* Puts layers lo .. hi-1 together (bottom first) into out (256 pixels
-   per row), for the rectangle x0, y0 - x1, y1. */
+   per row), for the rectangle x0, y0 - x1, y1, each with its effects. */
 void CProject :: Compose(int state, int lo, int hi, int x0, int y0, int x1, int y1, uint32 *out)
 {
     struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
@@ -888,24 +950,31 @@ void CProject :: Compose(int state, int lo, int hi, int x0, int y0, int x1, int 
     ri.Memory = m_tmpbuf;
     for (i = lo; i < hi; i++)
     {
+        const uint32 *src;
+
         if (m_layer[i]->hidden)
             continue;
-        rp.BitMap = LayerBitMap(i, state);
-        IP96->p96ReadPixelArray(&ri, x0, y0, &rp, x0, y0, w, h);
+        if ((src = FxLook(i, state)) == NULL)
+        {
+            rp.BitMap = LayerBitMap(i, state);
+            IP96->p96ReadPixelArray(&ri, x0, y0, &rp, x0, y0, w, h);
+            src = m_tmpbuf;
+        }
         for (y = y0; y <= y1; y++)
             for (x = x0; x <= x1; x++)
-                out[y * LSIZE + x] = OverPixel(out[y * LSIZE + x], m_tmpbuf[y * LSIZE + x]);
+                out[y * LSIZE + x] = OverPixel(out[y * LSIZE + x], src[y * LSIZE + x]);
     }
 }
 
-/* The image as it looks, all layers together; with one layer it is the
-   layer itself. Only the rectangle given is brought up to date. */
+/* The image as it looks, all layers together with their effects; with
+   one visible layer and no effects it is the layer itself. Only the
+   rectangle given is brought up to date. */
 struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int y1)
 {
     struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
     struct RastPort rp;
 
-    if (m_numlayers == 0 || (m_numlayers == 1 && !m_layer[0]->hidden))
+    if (m_numlayers == 0 || (m_numlayers == 1 && !m_layer[0]->hidden && !LayerFxActive(&m_layer[0]->fx[state])))
         return m_bm[state];
     if (m_viewbm[state] == NULL && (m_viewbm[state] = AllocARGB(LSIZE, LSIZE)) == NULL)
         return m_bm[state];
@@ -928,15 +997,20 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
 /* ---- project files ------------------------------------------------------
 
    A project keeps an icon with all its layers:
-     "IEDP", version (2), width, height, number of layers, current layer,
+     "IEDP", version (2 or 3), width, height, number of layers, current layer,
      layer counter, length of the icon file, icon name (256 bytes),
      the icon file (.info, everything but the images: tool types, default
      tool, type, position, ...; its images are the layers together),
-     then per layer: name (32 bytes), flags (version 2: 1 = hidden), normal image, selected image
-     (width x height ARGB each). All numbers are 32 bit big endian. */
+     then per layer: name (32 bytes), flags (version 2: 1 = hidden),
+     (version 3:) the number of effect words n, n words of the normal
+     image's live effects and n of the selected image's (LayerFxPack),
+     normal image, selected image (width x height ARGB each). All numbers
+     are 32 bit big endian. Version 3 is written only when a layer has
+     effects, so that projects without them still open in older
+     builds. */
 
 #define PROJ_MAGIC 0x49454450   /* "IEDP" */
-#define PROJ_VERSION 2
+#define PROJ_VERSION 3
 #define LAYER_HIDDEN 1
 
 /* A temporary icon file, named after this task so that two iconeds don't
@@ -1004,7 +1078,10 @@ int CProject :: SaveProject(char *name)
     }
     memset(&hd, 0, sizeof(hd));
     hd.magic = PROJ_MAGIC;
-    hd.version = PROJ_VERSION;
+    hd.version = 2;
+    for (i = 0; i < m_numlayers; i++)
+        if (LayerFxStored(&m_layer[i]->fx[0]) || LayerFxStored(&m_layer[i]->fx[1]))
+            hd.version = 3;
     hd.width = m_width;
     hd.height = m_height;
     hd.numlayers = m_numlayers;
@@ -1028,6 +1105,15 @@ int CProject :: SaveProject(char *name)
         uint32 flags = m_layer[i]->hidden ? LAYER_HIDDEN : 0;
 
         ok = WriteAll(fh, m_layer[i]->name, LAYERNAMELEN) && WriteAll(fh, &flags, 4);
+        if (ok && hd.version >= 3)
+        {
+            uint32 n = LFX_WORDS;
+            uint8 fxw[2][LFX_WORDS * 4];
+
+            LayerFxPack(&m_layer[i]->fx[0], fxw[0]);
+            LayerFxPack(&m_layer[i]->fx[1], fxw[1]);
+            ok = WriteAll(fh, &n, 4) && WriteAll(fh, fxw, sizeof(fxw));
+        }
         for (s = 0; ok && s < 2; s++)
         {
             rp.BitMap = LayerBitMap(i, s);
@@ -1163,6 +1249,20 @@ int CProject :: ReadProject(char *name)
 
             ok = ReadAll(fh, &flags, 4);
             l->hidden = (flags & LAYER_HIDDEN) != 0;
+        }
+        if (ok && hd.version >= 3)
+        {
+            uint32 n;
+            uint8 fxw[64 * 4];
+
+            /* Words this build does not know are read and left out. */
+            ok = ReadAll(fh, &n, 4) && n <= 64;
+            for (s = 0; ok && s < 2; s++)
+            {
+                if ((ok = ReadAll(fh, fxw, n * 4)))
+                    LayerFxUnpack(&l->fx[s], fxw, (int)n);
+                l->fxdirty[s] = TRUE;
+            }
         }
         for (s = 0; ok && s < 2; s++)
         {

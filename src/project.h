@@ -9,6 +9,7 @@
 #include <proto/graphics.h>
 #include <intuition/classusr.h>
 #include <datatypes/pictureclass.h>
+#include "effects.h"
 
 /* A bitmap that holds icon data: always 32-bit ARGB, whatever the
    screen's depth, so nothing is lost on a 16-bit screen. Only bitmaps
@@ -49,6 +50,12 @@ struct IconLayer
         struct BitMap *undobm[2];               /* not the current layer */
         struct List undo[2];
         struct Node *currentop[2];
+        /* Live effects per image, and the layer with them (256 x 256
+           ARGB), made when they are first drawn; NULL when it has none. */
+        struct LayerFx fx[2];
+        uint32 *fxbuf[2];
+        BOOL fxdirty[2];                        /* fxbuf must be made again */
+        uint32 fxw[2], fxh[2];                  /* the icon size fxbuf was made at */
 };
 
 void ClearBitMap(struct BitMap *bm);
@@ -189,6 +196,14 @@ public:
         void SetCurLayer(int i);
         void SwapLayers(int a, int b);
         struct BitMap *LayerBitMap(int i, int state);
+        /* Live effects: set marks that layer's look to be worked out
+           again; FxDirty does so for layer i (-1: all) after its pixels
+           changed. */
+        const struct LayerFx *GetLayerFx(int i, int state) { return &m_layer[i]->fx[state]; }
+        void SetLayerFx(int i, int state, const struct LayerFx *f);
+        void FxDirty(int i);
+        static void FreeFx(struct IconLayer *l);
+        uint32 *FxLook(int i, int state);
         void Compose(int state, int lo, int hi, int x0, int y0, int x1, int y1, uint32 *out);
         struct BitMap *GetViewBitMap(int state, int x0, int y0, int x1, int y1);
         struct BitMap *GetViewBitMap(int state)

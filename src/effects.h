@@ -70,6 +70,40 @@ int FxXformChanges(const struct FxXform *t);
    are lost; areas nothing reaches become transparent. */
 void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t);
 
+/* A layer's live effects for one image (normal or selected): drawn over
+   the layer's own pixels, which they never change. Each effect has its
+   own switch, so its values are kept while it is off. All zero (as a
+   cleared layer has) means no effects. */
+#define LFX_BRIGHT      1
+#define LFX_GLOW        2
+#define LFX_SHADOW      4
+
+struct LayerFx
+{
+    struct FxParams p;      /* the values; p.size is not used (always 100) */
+    uint32_t on;            /* LFX_... */
+};
+
+/* TRUE when it draws anything. */
+int LayerFxActive(const struct LayerFx *f);
+/* TRUE when it is not all zero, so a project file must keep it. */
+int LayerFxStored(const struct LayerFx *f);
+/* The values FxApply needs: the effects that are off left out, size
+   100. */
+void LayerFxParams(const struct LayerFx *f, struct FxParams *p);
+
+/* How far its effects reach from a pixel, in pixels: what a change to
+   the layer's pixels can change around it. */
+int LayerFxReach(const struct LayerFx *f);
+
+/* In project files: LFX_WORDS 32 bit big endian numbers (the switches,
+   brightness, glow, shadow x, y, softness, colour). Unpack takes `n`
+   words, as many as the file has: missing ones are 0 and extra ones are
+   left out; values out of range are brought into it. */
+#define LFX_WORDS       7
+void LayerFxPack(const struct LayerFx *f, uint8_t *out);
+void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
+
 /* Scales src (sw x sh, sstride pixels per row) to dst (dw x dh, dstride
    pixels per row): the average of the pixels each one covers when it
    gets smaller, bilinear when it gets larger in both directions. Alpha

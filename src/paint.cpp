@@ -67,6 +67,7 @@ void CGUI :: CopyAlphaToARGB()
     IP96->p96WritePixelArray(&ri[1], 0, 0, &rp, 0, 0, 256, 256);
     free(ri[0].Memory);
     free(ri[1].Memory);
+    m_proj->FxDirty(m_proj->GetCurLayer());
 }
 
 void CGUI :: Redo()
