@@ -221,9 +221,12 @@ Images menus stay.
 - Version 1 shows names only; the tree's open/close marks tell drawers
   from files. Later: each icon's image, scaled down to the height of the
   font, so that the tree stays easy to read.
-- Later, perhaps: a mark per icon entry, as in an IDE: only `.info`
-  (imported, no layers), not exported yet, exported, changed since the
-  export.
+- A mark per icon entry, as in an IDE (step 12a), by the label's style:
+  only `.info` (imported, no layers): italic; not exported yet (only
+  `.iced`): green; changed since the export (the `.iced` file newer
+  than the `.info`): blue; exported (the `.info` as new as the `.iced`
+  file): plain. The file dates decide, so a save and an export in the
+  same second count as exported.
 - Double-click:
   - an icon entry opens its source in an icon tab (the `.iced` file if
     there is one, with its layers; otherwise the `.info`), or goes to
@@ -537,7 +540,7 @@ Each step is useful on its own.
 10. (Done) Build and Rebuild all.
 11. (Done) Images in the explorer, scaled to the font height.
 12. Later, each a step of its own:
-    - 12a. The explorer's state marks: a mark per icon entry for only
+    - 12a. (Done) The explorer's state marks: a mark per icon entry for only
       `.info` (imported, no layers), not exported yet, exported, and
       changed since the export.
     - 12b. Batch actions in the explorer, such as one effect on many

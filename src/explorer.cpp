@@ -293,6 +293,45 @@ void CGUI :: AddOpenDrawer(const char *rel)
     snprintf(m_expopen[m_expnopen++], EXP_RELLEN, "%s", rel);
 }
 
+/* An icon entry's state, shown by its label as an IDE marks its files:
+   only foo.info (imported, without layers): italic; only foo.iced (not
+   exported yet): green; foo.iced newer than foo.info (changed since the
+   export): blue; both, the icon as new as the layers (exported): plain. */
+#define MARK_NEW        0x00005800      /* green, dark enough on grey */
+#define MARK_CHANGED    0x000040B0      /* blue */
+
+void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
+{
+    char info[1024], iced[1024];
+    struct ExamineData *ei, *ec;
+
+    *color = TNCOLOR_NONE;
+    *style = 0;
+    if (e->kind != EXP_ICON)
+        return;
+    if (!e->hasiced)
+    {
+        *style = FSF_ITALIC;
+        return;
+    }
+    if (!e->hasinfo)
+    {
+        *color = MARK_NEW;
+        return;
+    }
+    if (!ProjPath(e->rel, ".info", info, sizeof(info)) || !ProjPath(e->rel, LAYERS_SUFFIX, iced, sizeof(iced)))
+        return;
+    ei = IDOS->ExamineObjectTags(EX_StringNameInput, info, TAG_DONE);
+    ec = IDOS->ExamineObjectTags(EX_StringNameInput, iced, TAG_DONE);
+    /* CompareDates > 0: the second is the later one. */
+    if (ei != NULL && ec != NULL && IDOS->CompareDates(&ei->Date, &ec->Date) > 0)
+        *color = MARK_CHANGED;
+    if (ei != NULL)
+        IDOS->FreeDosObject(DOS_EXAMINEDATA, ei);
+    if (ec != NULL)
+        IDOS->FreeDosObject(DOS_EXAMINEDATA, ec);
+}
+
 /* Puts the entries of the drawer rel under parent (NULL: the root). A
    drawer kept open is filled at once; the others when they are opened
    (TREEV_EXPAND). Returns how many. */
@@ -303,6 +342,7 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
     struct TreeNode *node;
     char path[1024], label[NAMELEN + 8];
     int n, i, j, added = 0;
+    uint32 color, style;
     BOOL open;
 
     if (m_expgad == NULL || !ProjPath(rel, "", path, sizeof(path)))
@@ -329,13 +369,16 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
                     break;
                 }
         open = e->kind == EXP_DRAWER && ListedOpen(m_expopen, m_expnopen, e->rel);
+        EntryMark(e, &color, &style);
         if ((node = TreeInsert((Object *)m_expgad, win, parent, TREE_LAST,
                 TRNA_Label, label,
                 TRNA_UserData, e,
                 TRNA_Drawer, e->kind == EXP_DRAWER,
                 TRNA_Open, open,
                 TRNA_Loaded, open,
-                TRNA_Image, EntryThumb(e))) == NULL)
+                TRNA_Image, EntryThumb(e),
+                TRNA_Color, color,
+                TRNA_Style, style)) == NULL)
             break;
         e->node = node;
         added++;
@@ -1910,8 +1953,14 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
         {
             if (iced ? e->hasiced : e->hasinfo)
             {
+                uint32 color, style;
+
+                EntryMark(e, &color, &style);
                 if (m_expgad != NULL)
-                    TreeSetNode((Object *)m_expgad, MainWindow(), e->node, TRNA_Image, EntryThumb(e, TRUE));
+                    TreeSetNode((Object *)m_expgad, MainWindow(), e->node,
+                        TRNA_Image, EntryThumb(e, TRUE),
+                        TRNA_Color, color,
+                        TRNA_Style, style);
                 return;
             }
             break;

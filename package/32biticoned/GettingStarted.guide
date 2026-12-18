@@ -480,7 +480,10 @@ in the Project menu, newest first.
 
 While a project is open, the explorer at the left of the window shows
 its drawers (not "build"), its icons and its pictures. Each icon shows
-its image, scaled down to the height of the text. An icon is one
+its image, scaled down to the height of the text, and its name tells
+its state: italic for an icon with only name.info (no layers kept yet),
+green for one with only name.iced (not exported yet), blue for one
+changed since its export, plain for one exported as it is. An icon is one
 entry for its name, whether there is name.info, name.iced or both. A
 picture keeps its full name (logo.png); its icon is then shown as
 logo.png.info. Drag the bar beside the explorer to make it wider or

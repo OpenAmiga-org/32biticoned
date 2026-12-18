@@ -119,7 +119,7 @@ The OpenAmiga.org project page described the goal like this:
   - The Transparency window: for a picture with a palette, click colours in the palette or the picture to make them transparent. In a project the choice is kept in the project file. Pictures that define their own transparent colour (GIF, IFF) use it, and the Transparency button chooses again.
   - New Icon from Picture: an icon from a picture or a part of it, scaled to fit, scaled to fill, or cut out 1:1, at a size up to 256 x 256.
   - Build and Rebuild All: the project's icons into its "build" drawer, only those that changed (Rebuild All: all of them), with a progress window. The explorer builds one icon or a drawer.
-  - The explorer shows each icon's image beside its name, scaled down to the height of the text.
+  - The explorer shows each icon's image beside its name, scaled down to the height of the text, and marks each icon's state by its name: italic (only .info), green (not exported yet), blue (changed since the export), plain (exported).
   - Images are always held as 32-bit ARGB, whatever the screen's depth. A picture loaded into an icon keeps its full colours on a 16-bit screen; before, it was cut down to the screen's colours.
   - The view's bottom left corner shows the pixel under the pointer, and the start, end and size of a shape or selection while it is drawn.
   - iconed opens on Workbench, so icons can be dragged onto its window. Settings > Own Screen moves it to a 32-bit screen of its own and back, keeping the open icons. On a Workbench of 256 colours or fewer iconed always uses its own screen.

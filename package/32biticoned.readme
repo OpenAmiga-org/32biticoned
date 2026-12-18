@@ -234,7 +234,9 @@ domain.
   only those that changed (Rebuild All: all of them), with a progress
   window. The explorer builds one icon or a drawer.
 - The explorer shows each icon's image beside its name, scaled down to
-  the height of the text.
+  the height of the text, and marks each icon's state by its name:
+  italic (only .info), green (not exported yet), blue (changed since
+  the export), plain (exported).
 - Images are always held as 32-bit ARGB, whatever the screen's depth.
   A picture loaded into an icon keeps its full colours on a 16-bit
   screen; before, it was cut down to the screen's colours.
