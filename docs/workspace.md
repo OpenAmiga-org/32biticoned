@@ -626,6 +626,13 @@ Each step is useful on its own.
     - 12m. Rotate the whole icon: all its layers (and both images)
       turned together, not one layer as in the Transform window. Details
       to be decided.
+    - 12n. IFF file formats: the icon with its layers (.iced) and the
+      project file (.icedp) become IFF files (FORM chunks, even padding,
+      registered-style ids), instead of today's own formats (.iced: an
+      "IEDP" header, the embedded .info, then raw layers; .icedp: "ICDP"
+      and bare chunks). No need to read the current .iced and .icedp:
+      they were only in development builds. 2.0 beta 1's .iconproject
+      was released, so it stays readable. Details to be decided.
 
 ## Later, depending on feedback
 
