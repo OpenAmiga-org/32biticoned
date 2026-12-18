@@ -132,14 +132,19 @@ BOOL CGUI :: StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 
 }
 
 /* Replaces the current image (effects), as one undo step. */
-void CGUI :: ApplyImage(const uint32 *argb)
+/* FALSE when it could not keep the undo step (out of memory): the image
+   is then left alone. */
+BOOL CGUI :: ApplyImage(const uint32 *argb)
 {
+    BOOL ok;
+
     if (m_proj == NULL)
-        return;
+        return FALSE;
     CancelStroke();
-    if (StoreRegion(argb, SIZE, 0, 0, SIZE, SIZE))
+    if ((ok = StoreRegion(argb, SIZE, 0, 0, SIZE, SIZE)))
         WriteRegion(argb, SIZE, 0, 0, SIZE, SIZE);
     ShowDoc();
+    return ok;
 }
 
 void CGUI :: PostRedraw()

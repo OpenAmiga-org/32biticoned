@@ -140,7 +140,11 @@ then writes the .info beside it, Save with layers writes to the same
 
 The Effects button, with the layer buttons, opens the Effects window
 for the image you edit. It shows the image zoomed and at its real
-size, with the effects applied while you drag:
+size, with the effects applied while you drag. Its Layer chooser picks
+the layer the sliders work on: each layer keeps its own settings and
+Undo while the window is open, so every layer can have different
+effects (all layers share the shadow colour). Hidden layers are left
+out: they are not shown, offered or changed.
 
 - Brightness: left darker, right brighter.
 - Glow: a yellow glow around the picture, wider to the right; off at
@@ -165,9 +169,9 @@ size, with the effects applied while you drag:
 The effects are applied in that order (size, brightness, glow, shadow),
 so the brightness does not change the glow, and the glow casts a shadow
 too. The Undo and Redo buttons (the same images as in the toolbox) step
-through your changes in the window, Reset removes all effects, Use puts
-the result into the image (one step of the main Undo) and Cancel leaves
-the image as it was.
+through your changes to the chosen layer, Reset removes its effects,
+Use puts the effects into every layer that has some (one step of the
+main Undo for each layer) and Cancel leaves the image as it was.
 
 iconed keeps the window position and the palette in
 `ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
@@ -194,7 +198,8 @@ domain.
   icon are disabled until New or Open.
 - Effects window: brightness, glow and size of the image, shown live,
   with undo/redo; its Default buttons give the look of the AmigaOS 4
-  selected images. Ctrl + mouse wheel zooms the image.
+  selected images; a Layer chooser gives each layer its own effects.
+  Ctrl + mouse wheel zooms the image.
 - Select, Copy, Paste (between icons too), Brush (paints with the
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.

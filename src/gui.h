@@ -429,7 +429,7 @@ private:
         void    UpdateGadgets();
         void    Zoom(int delta);
         void    Effects();
-        void    ApplyImage(const uint32 *argb);
+        BOOL    ApplyImage(const uint32 *argb);
         int     m_gadsoff;      /* UpdateGadgets: 0 icon, 1 none, 3 image tab, 4 one with a palette; 2 forces */
         int     m_iconmode;     /* the icon tool while an image tab has Select (0: none) */
         void    UpdateTabs();

@@ -573,10 +573,17 @@ and name.info when it came from one); the tab then is the copy.
 
 @{b}The Effects window@{ub}
 
-The Effects button opens the Effects window for the image you edit (on
-the current layer). It shows the result zoomed and at its real size
-while you move the sliders; the other visible layers are shown around
-it.
+The Effects button opens the Effects window for the image you edit. It
+shows the result zoomed and at its real size while you move the
+sliders, with all the visible layers.
+
+   @{b}Layer@{ub}        The layer the sliders work on; it starts at
+                the current layer. Each layer keeps its own
+                settings and its own Undo and Redo while the
+                window is open, so every layer can have different
+                effects: choose a layer, set its effects, choose
+                the next. Only the visible layers are offered:
+                hidden layers are not shown and not changed.
 
    @{b}Brightness@{ub}   Left darker, right brighter.
    @{b}Glow@{ub}         A yellow glow around the picture, wider to
@@ -598,7 +605,8 @@ it.
                 colour wheel and sliders as in the main window. The
                 colour you choose there is the shadow's colour and
                 also the current colour of the main window. Close
-                the window to go back to the effects.
+                the window to go back to the effects. All layers
+                share the shadow colour.
 
 Each effect has a @{b}Default@{ub} button:
 
@@ -617,11 +625,12 @@ shadow too.
 
 The buttons at the bottom:
 
-   @{b}Undo, Redo@{ub}   Step through your changes in this window
-                (keys u and o).
-   @{b}Reset@{ub}        Removes all effects.
-   @{b}Use@{ub}          Puts the result into the image; the main Undo
-                takes it back in one step.
+   @{b}Undo, Redo@{ub}   Step through your changes to the chosen layer
+                in this window (keys u and o).
+   @{b}Reset@{ub}        Removes all effects from the chosen layer.
+   @{b}Use@{ub}          Puts the effects into every layer that has
+                some; the main Undo takes each layer's back in one
+                step (choose the layer in the Layers panel first).
    @{b}Cancel@{ub}       Closes the window and leaves the image as it
                 was.
 
