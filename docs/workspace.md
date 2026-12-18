@@ -577,6 +577,17 @@ Each step is useful on its own.
       Rename), out of the main toolbar.
     - 12i. Global layers, for graphics shared between icons, such as a
       drawer.
+    - 12j. A Settings window, as the home for iconed's settings: Own
+      Screen, Preview Background and Dark Mode move there from the
+      Settings menu (kept in the config, as now). The right-click menu
+      on the previews stays.
+    - 12k. Colours in the Settings window (needs 12j): the transparency
+      checkerboard (its two greys, 0x99/0xCC, and the square size), the
+      grid colour (now the screen's dark edge pen), the explorer's two
+      mark colours (for light and dark backgrounds), and the 16 Dark
+      Mode colours (an editor, or a few dark presets). Not planned: the
+      selection frame (black and white shows on any icon) and the
+      coordinate box.
 
 ## Later, depending on feedback
 
