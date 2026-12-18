@@ -398,6 +398,22 @@ private:
         void    LoadDrawer(struct TreeNode *node, struct Window *win);
         void    DropEntry(const struct TreeEvent *ev);
         int     CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list);
+        void    ExplorerOpenSelected();
+        struct ExpEntry *KeyEntry();
+        void    DrawerMoved(const char *oldrel, const char *newrel);
+        void    OpenDrawersMoved();
+        char  (*m_expren)[2][EXP_RELLEN]; /* drawers renamed or moved: old, new */
+        int     m_expnren;
+        void    ExplorerDeleteSelected();
+public:
+        void    ContextSelect();
+private:
+        BOOL    m_expfocus;             /* the explorer was clicked last (not the view) */
+        struct TreeNode * volatile m_ctxselnode; /* a right-click's entry, to select */
+        uint32  m_ctxselgen;
+        char    m_typebuf[32];          /* letters typed in the explorer */
+        int     m_typelen;
+        uint32  m_typesecs, m_typemicros;
         void    SelectMoved(char (*rels)[EXP_RELLEN], int n);
         BOOL    IsImageTab() { return m_proj != NULL && m_proj->IsImage(); }
         BOOL    OpenPicture(const char *path, BOOL quiet);
@@ -586,6 +602,13 @@ public:
                 m_hasexplorer = FALSE;
                 m_expopen = NULL;
                 m_expnopen = m_expmaxopen = 0;
+                m_expfocus = FALSE;
+                m_expren = NULL;
+                m_expnren = 0;
+                m_ctxselnode = NULL;
+                m_ctxselgen = 0;
+                m_typelen = 0;
+                m_typesecs = m_typemicros = 0;
                 m_expsel[0] = '\0';
                 m_expselkind = -1;
                 m_exptop = 0;

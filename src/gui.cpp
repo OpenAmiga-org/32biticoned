@@ -2010,6 +2010,8 @@ int CGUI :: Handle()
             redrawpreview = 1;
         IExec->FreeMem(mymsg, sizeof(struct MyMessage));
     }
+    if (m_ctxselnode != NULL)
+        ContextSelect();
     if (refresh)
     {
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -2053,6 +2055,8 @@ int CGUI :: Handle()
             }
             break;
         case WMHI_GADGETUP:
+            /* Keys go to the explorer only while it was clicked last. */
+            m_expfocus = (result & WMHI_GADGETMASK) == GADID_EXPLORER;
             if (SetPreviewFlip(-1))
                 RedrawPreview();
             if (m_proj == NULL && NeedsIcon(result & WMHI_GADGETMASK))

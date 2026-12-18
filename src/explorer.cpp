@@ -29,6 +29,7 @@
 #include "project.h"
 #include "workspace.h"
 #include "treegadget.h"
+#include <proto/keymap.h>
 
 extern char defname[];
 
@@ -540,6 +541,42 @@ void CGUI :: FillExplorer(struct Window *win)
         TreeMakeVisible((Object *)m_expgad, win, sel);
 }
 
+/* A drawer was renamed or moved: when the tree is built again, it stays
+   open if it was, and so do the drawers in it. */
+void CGUI :: DrawerMoved(const char *oldrel, const char *newrel)
+{
+    char (*more)[2][EXP_RELLEN];
+
+    if ((more = (char (*)[2][EXP_RELLEN])realloc(m_expren, (m_expnren + 1) * sizeof(*more))) == NULL)
+        return;
+    m_expren = more;
+    snprintf(m_expren[m_expnren][0], EXP_RELLEN, "%s", oldrel);
+    snprintf(m_expren[m_expnren][1], EXP_RELLEN, "%s", newrel);
+    m_expnren++;
+}
+
+/* The open drawers kept, under their new names (DrawerMoved). */
+void CGUI :: OpenDrawersMoved()
+{
+    char rest[EXP_RELLEN];
+    int i, j, l;
+
+    for (j = 0; j < m_expnren; j++)
+    {
+        l = strlen(m_expren[j][0]);
+        for (i = 0; i < m_expnopen; i++)
+            if (strncasecmp(m_expopen[i], m_expren[j][0], l) == 0 &&
+                (m_expopen[i][l] == '\0' || m_expopen[i][l] == '/'))
+            {
+                snprintf(rest, sizeof(rest), "%s", m_expopen[i] + l);
+                snprintf(m_expopen[i], EXP_RELLEN, "%s%s", m_expren[j][1], rest);
+            }
+    }
+    free(m_expren);
+    m_expren = NULL;
+    m_expnren = 0;
+}
+
 /* Builds the tree again from the disk: after the files changed. The
    drawers that were open stay open, and so do those that lead to selrel,
    which is selected (selkind: its kind; any kind when -1). selrel NULL
@@ -550,6 +587,7 @@ void CGUI :: BuildExplorer(const char *selrel, int selkind)
     char dir[EXP_RELLEN];
 
     KeepExplorerState();
+    OpenDrawersMoved();
     if (selrel != NULL && selrel[0] != '\0')
     {
         snprintf(m_expsel, sizeof(m_expsel), "%s", selrel);
@@ -734,14 +772,29 @@ void CGUI :: SelectMoved(char (*rels)[EXP_RELLEN], int n)
         }
 }
 
-/* The cursor keys and Space move and change the explorer's selection
-   (Shift+cursor extends it). The edit view does not use them. Return is
-   left out: only a double-click opens an entry. TRUE if the tree took
-   the key. */
+/* The next entry shown after n (inside open drawers), NULL after the
+   last. */
+static struct TreeNode *NextShown(struct TreeNode *n)
+{
+    if ((n->tn_Flags & TNF_OPEN) && n->tn_First != NULL)
+        return n->tn_First;
+    for (; n != NULL; n = n->tn_Parent)
+        if (n->tn_Next != NULL)
+            return n->tn_Next;
+    return NULL;
+}
+
+/* Keys for the explorer. The cursor keys, Space, Home, End, Page Up and
+   Page Down always move and change its selection (Shift extends it);
+   the edit view does not use them. When the explorer has the focus (it
+   was clicked last, not the view): Return or Enter opens the selected
+   entries, Del deletes them (asking first), and typing jumps to the
+   first entry shown whose name starts with the letters typed (a pause
+   of a second starts again). TRUE if the explorer took the key. */
 BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
 {
     struct Window *win = MainWindow();
-    struct TreeNode *node = NULL;
+    struct TreeNode *node = NULL, *root = NULL;
     struct ExpEntry *e;
     uint32 ev;
 
@@ -753,9 +806,72 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
     {
     case 0x4C: case 0x4D: case 0x4E: case 0x4F:     /* cursor keys */
     case 0x40:                                      /* Space */
+    case 0x48: case 0x49:                           /* Page Up, Page Down */
+    case 0x70: case 0x71:                           /* Home, End */
+        m_typelen = 0;
         break;
+    case 0x44: case 0x43:                           /* Return, Enter */
+        if (!m_expfocus)
+            return FALSE;
+        m_typelen = 0;
+        ExplorerOpenSelected();
+        return TRUE;
+    case 0x46:                                      /* Del */
+        if (!m_expfocus)
+            return FALSE;
+        m_typelen = 0;
+        ExplorerDeleteSelected();
+        return TRUE;
+    case 0x45:                                      /* Esc: ends typing */
+        if (!m_expfocus || m_typelen == 0)
+            return FALSE;
+        m_typelen = 0;
+        return TRUE;
     default:
-        return FALSE;
+        {
+            char c[4];
+            struct InputEvent key = *ie;
+            uint32 secs = 0, micros = 0;
+            int oldlen;
+
+            if (!m_expfocus || (ie->ie_Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) != 0)
+                return FALSE;
+            /* A held key: once only. */
+            if ((ie->ie_Qualifier & IEQUALIFIER_REPEAT) != 0)
+                return m_typelen > 0;
+            key.ie_NextEvent = NULL;
+            if (IKeymap->MapRawKey(&key, c, sizeof(c), NULL) != 1 || (uint8)c[0] <= ' ' ||
+                ((uint8)c[0] >= 0x7F && (uint8)c[0] < 0xA0))
+                return FALSE;
+            /* More than a second since the last letter: a new name. */
+            IIntuition->CurrentTime(&secs, &micros);
+            if (m_typelen > 0 && (secs < m_typesecs || secs > m_typesecs + 1 ||
+                (secs - m_typesecs) * 1000000 + micros - m_typemicros > 1000000))
+                m_typelen = 0;
+            m_typesecs = secs;
+            m_typemicros = micros;
+            oldlen = m_typelen;
+            if (m_typelen < (int)sizeof(m_typebuf) - 1)
+                m_typebuf[m_typelen++] = c[0];
+            m_typebuf[m_typelen] = '\0';
+            IIntuition->GetAttr(TREEA_Root, (Object *)m_expgad, (uint32 *)&root);
+            for (node = root != NULL ? root->tn_First : NULL; node != NULL; node = NextShown(node))
+                if (node->tn_Label != NULL && strncasecmp(node->tn_Label, m_typebuf, m_typelen) == 0)
+                    break;
+            if (node != NULL)
+            {
+                TreeSelect((Object *)m_expgad, win, node, TREESEL_ONLY);
+                TreeMakeVisible((Object *)m_expgad, win, node);
+            }
+            /* A first letter no name starts with: the key is the view's
+               (the brush keys X, Y, Z). */
+            else if (oldlen == 0)
+            {
+                m_typelen = 0;
+                return FALSE;
+            }
+            return TRUE;
+        }
     }
     ev = TreeKey((Object *)m_expgad, win, ie->ie_Code, ie->ie_Qualifier);
     if (ev == TREEV_EXPAND)
@@ -770,6 +886,91 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
         }
     }
     return ev != TREEV_NONE;
+}
+
+/* The entry Return and Del work on: the current one if it is selected,
+   else the first selected. */
+struct ExpEntry *CGUI :: KeyEntry()
+{
+    struct ExpEntry *e = SelectedEntry();
+    struct TreeNode *n;
+
+    if (e != NULL && e->node != NULL && (e->node->tn_Flags & TNF_SELECTED) != 0)
+        return e;
+    if (m_expgad == NULL || (n = TreeNextSelected((Object *)m_expgad, NULL)) == NULL)
+        return NULL;
+    return Entry(n);
+}
+
+/* Return or Enter: one entry selected opens as with a double-click (a
+   drawer opens or closes); more: each icon and picture among them opens
+   in its tab, those inside a selected drawer too. */
+void CGUI :: ExplorerOpenSelected()
+{
+    struct ExpEntry *e = KeyEntry(), *list, copy;
+    struct TreeNode *n;
+    int i, count = 0;
+
+    if (e == NULL || m_expgad == NULL)
+        return;
+    for (n = NULL; (n = TreeNextSelected((Object *)m_expgad, n)) != NULL; )
+        count++;
+    if (count <= 1)
+    {
+        copy = *e;
+        OpenEntry(&copy);
+        return;
+    }
+    /* Copies first: opening a tab may build the tree again. */
+    if ((list = (struct ExpEntry *)malloc(count * sizeof(*list))) == NULL)
+        return;
+    count = 0;
+    for (n = NULL; (n = TreeNextSelected((Object *)m_expgad, n)) != NULL; )
+        if ((e = Entry(n)) != NULL && e->kind != EXP_DRAWER)
+            list[count++] = *e;
+    for (i = 0; i < count; i++)
+        OpenEntry(&list[i]);
+    free(list);
+}
+
+/* Del: the selected entries, as Delete... in their menu (not the shared
+   drawer, which has no Delete). */
+void CGUI :: ExplorerDeleteSelected()
+{
+    struct ExpEntry *e = KeyEntry(), *list;
+    int i, j, n;
+
+    if (e == NULL || (n = CollectEntries(e, &list)) <= 0)
+        return;
+    for (i = j = 0; i < n; i++)
+        if (!(list[i].kind == EXP_DRAWER && IsSharedDrawer(list[i].rel)))
+            list[j++] = list[i];
+    if (j > 0)
+        ExpDelete(list, j);
+    free(list);
+}
+
+/* A right-click over an entry (ContextQuery, on Intuition's task) asked
+   for it to be selected: done here, on iconed's task. An entry already
+   in the selection keeps the selection, so the menu works on all of
+   it. */
+void CGUI :: ContextSelect()
+{
+    struct TreeNode *node = m_ctxselnode;
+    struct ExpEntry *e;
+
+    m_ctxselnode = NULL;
+    if (node == NULL || m_expgad == NULL || m_ctxselgen != m_expgen)
+        return;
+    for (e = m_expentries; e != NULL; e = e->next)
+        if (e->node == node)
+            break;
+    if (e == NULL)
+        return;
+    m_expfocus = TRUE;
+    m_typelen = 0;
+    if ((node->tn_Flags & TNF_SELECTED) == 0)
+        TreeSelect((Object *)m_expgad, MainWindow(), node, TREESEL_ONLY);
 }
 
 /* The tree's events, after its WMHI_GADGETUP. */
@@ -943,6 +1144,9 @@ void CGUI :: FreeContextMenus()
     treeclass = NULL;
     free(m_expopen);
     m_expopen = NULL;
+    free(m_expren);
+    m_expren = NULL;
+    m_expnren = 0;
     m_expnopen = m_expmaxopen = 0;
 }
 
@@ -987,6 +1191,11 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
         return;
     }
     msg->Context = e;
+    /* Selected now, on iconed's task (this one may not change the tree). */
+    m_ctxselgen = m_expgen;
+    m_ctxselnode = node;
+    if (m_port != NULL && m_port->mp_SigTask != NULL)
+        IExec->Signal((struct Task *)m_port->mp_SigTask, 1L << m_port->mp_SigBit);
     if (e->kind == EXP_DRAWER && IsSharedDrawer(e->rel))
         msg->Menu = m_ctxmenu[CTXM_SHARED];
     else if (e->kind == EXP_ICON && InShared(e->rel))
@@ -2018,6 +2227,8 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
         if (p->GetProjName()[0] != '\0' && ProjPath(tabrel[i], LAYERS_SUFFIX, path, sizeof(path)))
             p->SetProjName(path);
     }
+    if (e->kind == EXP_DRAWER)
+        DrawerMoved(e->rel, newrel);
     if (e->kind != EXP_ICON)
         MovePicSettings(e->rel, newrel, e->kind == EXP_DRAWER);
     /* A shared layer renamed in the shared drawer: the icons that use it

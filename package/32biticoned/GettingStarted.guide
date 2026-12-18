@@ -710,13 +710,24 @@ remembers the choice for each picture.
 
 Ctrl+click selects more than one entry, Shift+click a range. The
 cursor keys move through the explorer (Shift+up/down selects as it
-goes, Alt+up/down moves a page, left/right close and open drawers) and
-Space adds or takes out an entry. Dragging
-a selected entry moves them all, and Move... and Delete... in the menu
-of a selected entry work on all of them.
+goes, Alt+up/down moves a page, left/right close and open drawers, left
+on an entry goes to its drawer), Page Up and Page Down move a page,
+Home and End go to the first and last entry, and Space adds or takes
+out an entry. Dragging a selected entry moves them all, and Move... and
+Delete... in the menu of a selected entry work on all of them.
 
-The right mouse button over the explorer gives a menu for the entry
-under the pointer:
+After a click in the explorer (until the next click in the image), more
+keys go to it: Return or Enter opens the selected entries (a drawer
+opens or closes), Del deletes them (asking first), and typing a name
+jumps to the first entry shown that starts with it (after a pause of a
+second, typing starts a new name; Esc ends it).
+
+A renamed or moved drawer stays open if it was, and so do the drawers
+in it.
+
+The right mouse button over the explorer selects the entry under the
+pointer (an entry in the selection keeps the selection) and gives its
+menu:
 
    New icon...      Asks for a name, a type and a size and opens the
                     new icon (iconed keeps the type). Over a drawer

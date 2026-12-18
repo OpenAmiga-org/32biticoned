@@ -574,6 +574,9 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     uint32 color;
     BOOL began;
 
+    /* A click in the view: keys are for it again, not the explorer. */
+    if (selected)
+        m_expfocus = FALSE;
     /* A picture is read-only, and so is a shared layer here: only Select
        works on them. */
     if ((m_proj->IsImage() || SharedCurrentLayer()) && m_mode != GADID_SELECT)

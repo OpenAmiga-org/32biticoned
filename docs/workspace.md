@@ -547,6 +547,9 @@ Each step is useful on its own.
       icons.
     - 12c. The explorer working like IntelliJ IDEA's project tree.
       Decided item by item with the user (2026-12-18):
+      Part 1 (done): 1, 2 (it was already so), 5, 8, 9 (already so),
+      10, 11, 12. Keys other than the cursor keys go to the explorer
+      while it was clicked last (not the view).
       - In: a right-click selects at once (1); a right-click on a
         multi-selection keeps it, and the menu acts on all of it (2);
         a mark on the drawer under the pointer while dragging (3);
