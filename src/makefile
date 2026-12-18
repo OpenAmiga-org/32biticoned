@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o tools.o layers.o workspace.o explorer.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o tools.o layers.o workspace.o explorer.o treegadget.o
 
 iconed : $(objects)
 	$(CXX) $(objects) -lauto -lraauto -athread=single -o iconed
@@ -37,5 +37,15 @@ layers.o : layers.cpp gui.h project.h
 workspace.o : workspace.cpp gui.h config.h project.h workspace.h
 	$(CXX) workspace.cpp -c $(CXXFLAGS)
 
-explorer.o : explorer.cpp gui.h config.h project.h workspace.h
+explorer.o : explorer.cpp gui.h config.h project.h workspace.h treegadget.h
 	$(CXX) explorer.cpp -c $(CXXFLAGS)
+
+treegadget.o : treegadget.cpp treegadget.h
+	$(CXX) treegadget.cpp -c $(CXXFLAGS)
+
+# A test of the tree gadget on its own; not part of the release.
+treetest : treetest.o treegadget.o
+	$(CXX) treetest.o treegadget.o -lauto -lraauto -athread=single -o treetest
+
+treetest.o : treetest.cpp treegadget.h
+	$(CXX) treetest.cpp -c $(CXXFLAGS)
