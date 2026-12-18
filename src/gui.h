@@ -114,15 +114,17 @@ class CProject;
 void FreeLayersUndo(CProject *proj);
 
 /* An entry of the project explorer (explorer.cpp): the user data of
-   its list node. */
+   its tree node. */
 #define EXP_RELLEN 512
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
+struct TreeNode;
 struct ExpEntry
 {
     char rel[EXP_RELLEN];   /* from the project's drawer: "Gfx/foo"; "" is the root */
     uint8 kind;             /* EXP_... */
     uint8 hasinfo, hasiced; /* an icon: foo.info, foo.iced there */
-    uint8 scanned;          /* a drawer: its entries are in the list */
+    struct ExpEntry *next;  /* all entries, to free them */
+    struct TreeNode *node;  /* its node in the tree gadget */
 };
 
 /* The explorer's context menus. */
@@ -281,11 +283,16 @@ private:
         void    ProjectItem(uint32 cmd, BOOL on);
         void    UpdateProjectItems();
         /* explorer.cpp */
-        struct Gadget *m_expgad;
-        struct List m_explabels;
+        struct Gadget *m_expgad;        /* the tree gadget (treegadget.h) */
+        struct ExpEntry *m_expentries;  /* the entries of its nodes */
         struct ExpEntry m_exproot;      /* the root, for its context menu */
         BOOL    m_hasexplorer;          /* the window was built with the explorer */
-        BOOL    m_expbusy;              /* m_explabels is being changed */
+        /* What the tree shows, kept while the window is built again: */
+        char  (*m_expopen)[EXP_RELLEN]; /* the open drawers */
+        int     m_expnopen, m_expmaxopen;
+        char    m_expsel[EXP_RELLEN];   /* the selected entry ("": none) */
+        int     m_expselkind;           /* its kind, -1: any */
+        int32   m_exptop;               /* the first row shown */
         int32   m_expshare;             /* the explorer's share of the width, per mille (the project's) */
         BOOL    m_expfresh;             /* a project's m_expshare, not yet in the window */
         struct Gadget *m_expwork;       /* the rest of the window, beside the explorer */
@@ -295,10 +302,15 @@ private:
         void    CreateContextMenus();
         void    FreeContextMenus();
         void    FreeExplorerList();
-        void    ExpDetach();
-        void    ExpAttach(struct Node *sel, int32 top);
-        int     ScanInto(struct Node *parent, const char *rel, int gen);
-        void    ScanOpenDrawers();
+        void    KeepExplorerState();
+public:
+        void    ForgetExplorerState();
+        void    AddOpenDrawer(const char *rel);
+private:
+        void    FillExplorer(struct Window *win);
+        int     ScanInto(struct TreeNode *parent, const char *rel, struct Window *win);
+        void    LoadDrawer(struct TreeNode *node, struct Window *win);
+        void    DropEntry(struct TreeNode *node, struct TreeNode *target);
         void    ExplorerEvent();
         void    ExplorerCommand(uint32 id, APTR context);
         struct ExpEntry *SelectedEntry();
@@ -441,10 +453,15 @@ public:
                 m_vi = NULL;
                 m_appport = NULL;
                 m_expgad = NULL;
-                IExec->NewList(&m_explabels);
+                m_expentries = NULL;
                 memset(&m_exproot, 0, sizeof(m_exproot));
                 m_exproot.kind = EXP_DRAWER;
-                m_hasexplorer = m_expbusy = FALSE;
+                m_hasexplorer = FALSE;
+                m_expopen = NULL;
+                m_expnopen = m_expmaxopen = 0;
+                m_expsel[0] = '\0';
+                m_expselkind = -1;
+                m_exptop = 0;
                 m_expshare = 150;
                 m_expwork = NULL;
                 m_expfresh = FALSE;

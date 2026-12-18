@@ -2708,6 +2708,8 @@ BOOL CGUI :: OpenMainWindow()
         ScreenTag(),    m_s,
         WINDOW_GadgetHelp,      TRUE,
         WINDOW_IDCMPHook,       &idcmphook,
+        /* The wheel over the explorer scrolls it (its GM_HANDLESCROLL). */
+        WINDOW_BuiltInScroll,   TRUE,
         WINDOW_IDCMPHookBits,   IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_EXTENDEDMOUSE,
         WINDOW_MenuStrip,       m_menustrip,
         WINDOW_AppPort,         m_appport,
@@ -2739,6 +2741,8 @@ BOOL CGUI :: OpenMainWindow()
         UpdatePenPanel();
         return TRUE;
     }
+    /* No context-menu hook may reach the tree while it goes. */
+    m_expgad = NULL;
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
     m_win = NULL;
@@ -2755,6 +2759,8 @@ void CGUI :: Shutdown()
     struct MyMessage *mymsg;
     struct Node *node;
 
+        /* No context-menu hook may reach the tree while it goes. */
+        m_expgad = NULL;
         if (m_win != NULL)
             IIntuition->DisposeObject(m_win);
         m_win = NULL;

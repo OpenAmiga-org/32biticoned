@@ -28,6 +28,7 @@
 #include "config.h"
 #include "project.h"
 #include "workspace.h"
+#include "treegadget.h"
 
 extern char defname[];
 
@@ -36,29 +37,13 @@ enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CT
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
-static struct ExpEntry *Entry(struct Node *node)
+static struct ExpEntry *Entry(struct TreeNode *node)
 {
-    struct ExpEntry *e = NULL;
-
-    IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &e, TAG_DONE);
-    return e;
+    return node != NULL ? (struct ExpEntry *)node->tn_UserData : NULL;
 }
 
-static int32 Generation(struct Node *node)
-{
-    uint32 gen = 0;
-
-    IListBrowser->GetListBrowserNodeAttrs(node, LBNA_Generation, &gen, TAG_DONE);
-    return (int32)gen;
-}
-
-static uint32 NodeFlags(struct Node *node)
-{
-    uint32 flags = 0;
-
-    IListBrowser->GetListBrowserNodeAttrs(node, LBNA_Flags, &flags, TAG_DONE);
-    return flags;
-}
+/* The tree gadget class (treegadget.cpp), made with the context menus. */
+static Class *treeclass;
 
 /* dir/name, or name in the root. */
 static void RelJoin(const char *dir, const char *name, char *out, size_t size)
@@ -276,100 +261,7 @@ static int ScanDir(const char *path, BOOL root, struct ScanItem **out)
     return n;
 }
 
-/* Puts the entries of the drawer rel into the list: after parent (its
-   node), or at the end for the root. Returns how many. */
-int CGUI :: ScanInto(struct Node *parent, const char *rel, int gen)
-{
-    struct ScanItem *items;
-    struct ExpEntry *e;
-    struct Node *node, *pred = parent;
-    char path[1024], label[NAMELEN + 8];
-    int n, i, j, added = 0;
-
-    if (!ProjPath(rel, "", path, sizeof(path)))
-        return 0;
-    n = ScanDir(path, rel[0] == '\0', &items);
-    for (i = 0; i < n; i++)
-    {
-        if ((e = (struct ExpEntry *)malloc(sizeof(*e))) == NULL)
-            break;
-        RelJoin(rel, items[i].name, e->rel, sizeof(e->rel));
-        e->kind = items[i].kind;
-        e->hasinfo = items[i].hasinfo;
-        e->hasiced = items[i].hasiced;
-        e->scanned = 0;
-        /* logo.png and its icon: the icon as logo.png.info. */
-        snprintf(label, sizeof(label), "%s", items[i].name);
-        if (e->kind == EXP_ICON)
-            for (j = 0; j < n; j++)
-                if (items[j].kind == EXP_PICTURE && strcasecmp(items[j].name, items[i].name) == 0)
-                {
-                    snprintf(label, sizeof(label), "%s.info", items[i].name);
-                    break;
-                }
-        if ((node = IListBrowser->AllocListBrowserNode(1,
-                LBNA_Generation, gen,
-                LBNA_Flags, e->kind == EXP_DRAWER ? LBFLG_HASCHILDREN : 0,
-                LBNA_UserData, e,
-                LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, label,
-                TAG_DONE)) == NULL)
-        {
-            free(e);
-            break;
-        }
-        if (pred != NULL)
-            IExec->Insert(&m_explabels, node, pred);
-        else
-            IExec->AddTail(&m_explabels, node);
-        pred = node;
-        added++;
-    }
-    free(items);
-    return added;
-}
-
-void CGUI :: FreeExplorerList()
-{
-    struct Node *node;
-
-    for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-        free(Entry(node));
-    IListBrowser->FreeListBrowserList(&m_explabels);
-    IExec->NewList(&m_explabels);
-    /* New entries may get the addresses of the old ones. */
-    m_expgen++;
-}
-
-/* The list is taken off the gadget while it changes. */
-void CGUI :: ExpDetach()
-{
-    struct Window *win = MainWindow();
-
-    m_expbusy = TRUE;
-    if (m_expgad != NULL && win != NULL)
-        IIntuition->SetGadgetAttrs(m_expgad, win, NULL, LISTBROWSER_Labels, ~0, TAG_DONE);
-}
-
-void CGUI :: ExpAttach(struct Node *sel, int32 top)
-{
-    struct Window *win = MainWindow();
-
-    if (m_expgad != NULL && win != NULL)
-    {
-        IIntuition->SetGadgetAttrs(m_expgad, win, NULL,
-            LISTBROWSER_Labels, &m_explabels,
-            /* No entry to select: none, not the old row number. */
-            sel != NULL ? LISTBROWSER_SelectedNode : LISTBROWSER_Selected, sel != NULL ? (uint32)sel : (uint32)-1,
-            top >= 0 ? LISTBROWSER_Top : TAG_IGNORE, top,
-            TAG_DONE);
-        if (sel != NULL)
-            IIntuition->SetGadgetAttrs(m_expgad, win, NULL, LISTBROWSER_MakeNodeVisible, sel, TAG_DONE);
-        IIntuition->RefreshGList(m_expgad, win, NULL, 1);
-    }
-    m_expbusy = FALSE;
-}
-
-/* Visible: every drawer above it is open. */
+/* Whether rel is one of the drawers kept open. */
 static BOOL ListedOpen(char (*open)[EXP_RELLEN], int n, const char *rel)
 {
     int i;
@@ -380,127 +272,229 @@ static BOOL ListedOpen(char (*open)[EXP_RELLEN], int n, const char *rel)
     return FALSE;
 }
 
-/* Builds the tree again from the disk: after a project is opened, or the
-   files changed. The drawers that were open stay open, and so do those
-   that lead to selrel, which is selected (selkind: its kind; any kind
-   when -1). */
-void CGUI :: BuildExplorer(const char *selrel, int selkind)
+void CGUI :: AddOpenDrawer(const char *rel)
 {
-    char (*open)[EXP_RELLEN] = NULL;
-    struct Node *node, *sel = NULL;
-    struct ExpEntry *e;
-    int nopen = 0, maxopen = 0;
-    int32 cut = 0, gen, top = -1;
-    const char *s;
+    if (ListedOpen(m_expopen, m_expnopen, rel))
+        return;
+    if (m_expnopen == m_expmaxopen)
+    {
+        char (*more)[EXP_RELLEN] = (char (*)[EXP_RELLEN])realloc(m_expopen, (m_expmaxopen + 32) * EXP_RELLEN);
 
-    if (m_expgad != NULL)
-        IIntuition->GetAttr(LISTBROWSER_Top, (Object *)m_expgad, (uint32 *)&top);
-    /* The open drawers, and the drawers above selrel. */
-    maxopen = 64;
-    open = (char (*)[EXP_RELLEN])malloc(maxopen * EXP_RELLEN);
-    for (node = m_explabels.lh_Head; open != NULL && node->ln_Succ != NULL; node = node->ln_Succ)
-    {
-        gen = Generation(node);
-        if (cut != 0 && gen > cut)
-            continue;
-        cut = 0;
-        if ((NodeFlags(node) & LBFLG_HASCHILDREN) != 0)
-        {
-            if ((NodeFlags(node) & LBFLG_SHOWCHILDREN) == 0)
-                cut = gen;
-            else if ((e = Entry(node)) != NULL && nopen < maxopen)
-                strcpy(open[nopen++], e->rel);
-        }
+        if (more == NULL)
+            return;
+        m_expopen = more;
+        m_expmaxopen += 32;
     }
-    for (s = selrel != NULL ? strchr(selrel, '/') : NULL; open != NULL && s != NULL && nopen < maxopen; s = strchr(s + 1, '/'))
-        snprintf(open[nopen++], EXP_RELLEN, "%.*s", (int)(s - selrel), selrel);
-    ExpDetach();
-    FreeExplorerList();
-    if (m_projfile[0] != '\0')
-    {
-        ScanInto(NULL, "", 1);
-        /* The children follow their drawer, so this loop goes on into
-           them. */
-        for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-        {
-            e = Entry(node);
-            if (e->kind == EXP_DRAWER && open != NULL && ListedOpen(open, nopen, e->rel))
-            {
-                IListBrowser->SetListBrowserNodeAttrs(node, LBNA_Flags, LBFLG_HASCHILDREN | LBFLG_SHOWCHILDREN, TAG_DONE);
-                ScanInto(node, e->rel, Generation(node) + 1);
-                e->scanned = 1;
-            }
-            if (selrel != NULL && selrel[0] != '\0' && sel == NULL && strcasecmp(e->rel, selrel) == 0 &&
-                (selkind < 0 || selkind == e->kind))
-                sel = node;
-        }
-    }
-    free(open);
-    ExpAttach(sel, sel != NULL ? -1 : top);
+    snprintf(m_expopen[m_expnopen++], EXP_RELLEN, "%s", rel);
 }
 
-/* A drawer opened in the tree for the first time: its entries. */
-void CGUI :: ScanOpenDrawers()
+/* Puts the entries of the drawer rel under parent (NULL: the root). A
+   drawer kept open is filled at once; the others when they are opened
+   (TREEV_EXPAND). Returns how many. */
+int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *win)
 {
-    struct Node *node, *sel = NULL;
+    struct ScanItem *items;
     struct ExpEntry *e;
-    int32 cut = 0, gen, top = 0;
-    BOOL any = FALSE;
+    struct TreeNode *node;
+    char path[1024], label[NAMELEN + 8];
+    int n, i, j, added = 0;
+    BOOL open;
 
-    for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-        if ((NodeFlags(node) & LBFLG_SHOWCHILDREN) != 0 && (e = Entry(node)) != NULL &&
-            e->kind == EXP_DRAWER && !e->scanned)
-            any = TRUE;
-    if (!any)
-        return;
-    IIntuition->GetAttr(LISTBROWSER_Top, (Object *)m_expgad, (uint32 *)&top);
-    IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)m_expgad, (uint32 *)&sel);
-    ExpDetach();
-    for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
+    if (m_expgad == NULL || !ProjPath(rel, "", path, sizeof(path)))
+        return 0;
+    n = ScanDir(path, rel[0] == '\0', &items);
+    for (i = 0; i < n; i++)
     {
-        gen = Generation(node);
-        if (cut != 0 && gen > cut)
-            continue;
-        cut = 0;
-        if ((NodeFlags(node) & LBFLG_HASCHILDREN) == 0)
-            continue;
-        if ((NodeFlags(node) & LBFLG_SHOWCHILDREN) == 0)
+        if ((e = (struct ExpEntry *)malloc(sizeof(*e))) == NULL)
+            break;
+        RelJoin(rel, items[i].name, e->rel, sizeof(e->rel));
+        e->kind = items[i].kind;
+        e->hasinfo = items[i].hasinfo;
+        e->hasiced = items[i].hasiced;
+        e->node = NULL;
+        e->next = m_expentries;
+        m_expentries = e;
+        /* logo.png and its icon: the icon as logo.png.info. */
+        snprintf(label, sizeof(label), "%s", items[i].name);
+        if (e->kind == EXP_ICON)
+            for (j = 0; j < n; j++)
+                if (items[j].kind == EXP_PICTURE && strcasecmp(items[j].name, items[i].name) == 0)
+                {
+                    snprintf(label, sizeof(label), "%s.info", items[i].name);
+                    break;
+                }
+        open = e->kind == EXP_DRAWER && ListedOpen(m_expopen, m_expnopen, e->rel);
+        if ((node = TreeInsert((Object *)m_expgad, win, parent, TREE_LAST,
+                TRNA_Label, label,
+                TRNA_UserData, e,
+                TRNA_Drawer, e->kind == EXP_DRAWER,
+                TRNA_Open, open,
+                TRNA_Loaded, open)) == NULL)
+            break;
+        e->node = node;
+        added++;
+        if (open)
+            ScanInto(node, e->rel, win);
+    }
+    free(items);
+    return added;
+}
+
+/* The entries go with the tree's nodes (TreeClear first). */
+void CGUI :: FreeExplorerList()
+{
+    struct ExpEntry *e;
+
+    while ((e = m_expentries) != NULL)
+    {
+        m_expentries = e->next;
+        free(e);
+    }
+    /* New entries may get the addresses of the old ones. */
+    m_expgen++;
+}
+
+static void KeepOpen(CGUI *gui, struct TreeNode *node);
+
+/* What the tree shows (open drawers, selection, scroll), so that it can
+   be built again the same: from the disk, or in a new window. */
+void CGUI :: KeepExplorerState()
+{
+    struct TreeNode *root = NULL, *sel = NULL;
+    struct ExpEntry *e;
+    uint32 top = 0;
+
+    if (m_expgad == NULL)
+        return;
+    IIntuition->GetAttr(TREEA_Root, (Object *)m_expgad, (uint32 *)&root);
+    IIntuition->GetAttr(TREEA_Selected, (Object *)m_expgad, (uint32 *)&sel);
+    IIntuition->GetAttr(TREEA_Top, (Object *)m_expgad, &top);
+    m_expnopen = 0;
+    if (root != NULL)
+        KeepOpen(this, root->tn_First);
+    if ((e = Entry(sel)) != NULL)
+    {
+        snprintf(m_expsel, sizeof(m_expsel), "%s", e->rel);
+        m_expselkind = e->kind;
+    }
+    else
+        m_expsel[0] = '\0';
+    m_exptop = (int32)top;
+}
+
+static void KeepOpen(CGUI *gui, struct TreeNode *node)
+{
+    struct ExpEntry *e;
+
+    for (; node != NULL; node = node->tn_Next)
+        if ((node->tn_Flags & (TNF_OPEN | TNF_LOADED)) == (TNF_OPEN | TNF_LOADED) &&
+            (e = Entry(node)) != NULL)
         {
-            cut = gen;
-            continue;
+            gui->AddOpenDrawer(e->rel);
+            KeepOpen(gui, node->tn_First);
         }
-        e = Entry(node);
-        if (!e->scanned)
+}
+
+/* Another project, or none: nothing open, nothing selected. */
+void CGUI :: ForgetExplorerState()
+{
+    m_expnopen = 0;
+    m_expsel[0] = '\0';
+    m_expselkind = -1;
+    m_exptop = 0;
+    FillExplorer(MainWindow());
+}
+
+/* Fills the tree from the disk as the kept state says (win: NULL while
+   the gadget is not in a window yet). */
+void CGUI :: FillExplorer(struct Window *win)
+{
+    struct ExpEntry *e;
+    struct TreeNode *sel = NULL;
+
+    if (m_expgad == NULL)
+    {
+        FreeExplorerList();
+        return;
+    }
+    if (win != NULL)
+        IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
+    TreeClear((Object *)m_expgad, win, NULL);
+    FreeExplorerList();
+    if (m_projfile[0] != '\0')
+        ScanInto(NULL, "", win);
+    if (m_expsel[0] != '\0')
+        for (e = m_expentries; e != NULL && sel == NULL; e = e->next)
+            if (e->node != NULL && strcasecmp(e->rel, m_expsel) == 0 &&
+                (m_expselkind < 0 || m_expselkind == e->kind))
+                sel = e->node;
+    if (win != NULL)
+        IIntuition->SetGadgetAttrs(m_expgad, win, NULL,
+            TREEA_Selected, sel, TREEA_Top, m_exptop, TREEA_Quiet, FALSE, TAG_DONE);
+    else
+        IIntuition->SetAttrs((Object *)m_expgad, TREEA_Selected, sel, TREEA_Top, m_exptop, TAG_DONE);
+    if (sel != NULL)
+        TreeMakeVisible((Object *)m_expgad, win, sel);
+}
+
+/* Builds the tree again from the disk: after the files changed. The
+   drawers that were open stay open, and so do those that lead to selrel,
+   which is selected (selkind: its kind; any kind when -1). selrel NULL
+   keeps the selection; "" clears it. */
+void CGUI :: BuildExplorer(const char *selrel, int selkind)
+{
+    const char *s;
+    char dir[EXP_RELLEN];
+
+    KeepExplorerState();
+    if (selrel != NULL && selrel[0] != '\0')
+    {
+        snprintf(m_expsel, sizeof(m_expsel), "%s", selrel);
+        m_expselkind = selkind;
+        for (s = strchr(selrel, '/'); s != NULL; s = strchr(s + 1, '/'))
         {
-            ScanInto(node, e->rel, gen + 1);
-            e->scanned = 1;
+            snprintf(dir, sizeof(dir), "%.*s", (int)(s - selrel), selrel);
+            AddOpenDrawer(dir);
         }
     }
-    ExpAttach(sel, top);
+    else if (selrel != NULL)
+        m_expsel[0] = '\0';
+    /* selrel NULL: what was selected stays selected, if it is still there. */
+    FillExplorer(MainWindow());
+}
+
+/* A drawer's entries, the first time it is opened. */
+void CGUI :: LoadDrawer(struct TreeNode *node, struct Window *win)
+{
+    struct ExpEntry *e = Entry(node);
+
+    if (e == NULL || e->kind != EXP_DRAWER)
+        return;
+    ScanInto(node, e->rel, win);
+    TreeSetNode((Object *)m_expgad, win, node, TRNA_Loaded, TRUE);
 }
 
 /* The explorer gadget, at the left of the window. */
 Object *CGUI :: CreateExplorer()
 {
-    m_expgad = (struct Gadget *)ListBrowserObject,
+    if (treeclass == NULL)
+        return NULL;
+    m_expgad = (struct Gadget *)IIntuition->NewObject(treeclass, NULL,
         GA_ID, GADID_EXPLORER,
         GA_RelVerify, TRUE,
-        LISTBROWSER_Labels, &m_explabels,
-        LISTBROWSER_Hierarchical, TRUE,
-        LISTBROWSER_ShowSelected, TRUE,
-        LISTBROWSER_AutoVirtualWidth, TRUE,
-    EndObject;
+    TAG_DONE);
+    FillExplorer(NULL);
     return (Object *)m_expgad;
 }
 
 struct ExpEntry *CGUI :: SelectedEntry()
 {
-    struct Node *node = NULL;
+    struct TreeNode *node = NULL;
 
     if (m_expgad == NULL)
         return NULL;
-    IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)m_expgad, (uint32 *)&node);
-    return node != NULL ? Entry(node) : NULL;
+    IIntuition->GetAttr(TREEA_Selected, (Object *)m_expgad, (uint32 *)&node);
+    return Entry(node);
 }
 
 /* Double-click: an icon opens in a tab (or its tab comes to the front);
@@ -522,43 +516,70 @@ void CGUI :: OpenEntry(struct ExpEntry *e)
             OpenPath(path, FALSE);
         UpdateTabs();
     }
-    else if (e->kind == EXP_DRAWER)
+    else if (e->kind == EXP_DRAWER && e->node != NULL && m_expgad != NULL)
     {
-        struct Node *node = NULL;
         struct Window *win = MainWindow();
+        struct TreeNode *node = e->node;
 
-        IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)m_expgad, (uint32 *)&node);
-        if (node == NULL || win == NULL)
-            return;
-        /* The messages have a 16-bit depth: built, not passed as
-           arguments. */
-        if ((NodeFlags(node) & LBFLG_SHOWCHILDREN) != 0)
-        {
-            struct lbHideChildren m = {LBM_HIDECHILDREN, NULL, node, 1};
-
-            IIntuition->DoGadgetMethodA(m_expgad, win, NULL, (Msg)&m);
-        }
+        if ((node->tn_Flags & TNF_OPEN) != 0)
+            TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, FALSE);
         else
         {
-            struct lbShowChildren m = {LBM_SHOWCHILDREN, NULL, node, 1};
-
-            IIntuition->DoGadgetMethodA(m_expgad, win, NULL, (Msg)&m);
-            ScanOpenDrawers();
+            if ((node->tn_Flags & TNF_LOADED) == 0)
+                LoadDrawer(node, win);
+            TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE);
         }
     }
     /* Pictures open in image tabs (step 7). */
 }
 
+/* An entry dragged onto a drawer (target NULL: the project's drawer):
+   its files move there, as with Move. */
+void CGUI :: DropEntry(struct TreeNode *node, struct TreeNode *target)
+{
+    struct ExpEntry *e = Entry(node), *t = Entry(target), copy;
+    char dir[EXP_RELLEN];
+
+    if (e == NULL || (target != NULL && (t == NULL || t->kind != EXP_DRAWER)))
+        return;
+    snprintf(dir, sizeof(dir), "%s", t != NULL ? t->rel : "");
+    /* MoveEntry builds the tree again: work on a copy. */
+    copy = *e;
+    MoveEntry(&copy, dir, RelName(copy.rel));
+}
+
+/* The tree's events, after its WMHI_GADGETUP. */
 void CGUI :: ExplorerEvent()
 {
-    uint32 event = LBRE_NORMAL;
-    struct ExpEntry *e;
+    struct Window *win = MainWindow();
+    struct TreeEvent ev;
+    struct ExpEntry *e, copy;
 
-    IIntuition->GetAttr(LISTBROWSER_RelEvent, (Object *)m_expgad, &event);
-    if (event == LBRE_SHOWCHILDREN)
-        ScanOpenDrawers();
-    else if (event == LBRE_DOUBLECLICK && (e = SelectedEntry()) != NULL)
-        OpenEntry(e);
+    while (m_expgad != NULL && TreeGetEvent((Object *)m_expgad, win, &ev))
+    {
+        switch (ev.te_Event)
+        {
+        case TREEV_EXPAND:
+            /* The drawer is open already: one redraw, not one per entry. */
+            if ((e = Entry(ev.te_Node)) != NULL)
+            {
+                IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
+                ScanInto(ev.te_Node, e->rel, win);
+                IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, FALSE, TAG_DONE);
+            }
+            break;
+        case TREEV_ACTIVATE:
+            if ((e = Entry(ev.te_Node)) != NULL)
+            {
+                copy = *e;
+                OpenEntry(&copy);
+            }
+            break;
+        case TREEV_DROP:
+            DropEntry(ev.te_Node, ev.te_Target);
+            break;
+        }
+    }
 }
 
 /* ---- The context menu ------------------------------------------------- */
@@ -594,9 +615,11 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
 }
 
 /* The menus that pop up over the tree (made once; the hook only picks
-   one). Items that need a later step come with it. */
+   one), and the tree gadget's class. Items that need a later step come
+   with it. */
 void CGUI :: CreateContextMenus()
 {
+    treeclass = InitTreeGadgetClass();
     static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 picture[] = {CTX_RENAME, CTX_MOVE, CTX_DELETE};
@@ -619,6 +642,13 @@ void CGUI :: FreeContextMenus()
             IIntuition->DisposeObject(m_ctxmenu[i]);
         m_ctxmenu[i] = NULL;
     }
+    /* After the window (and so the tree) is gone. */
+    if (treeclass != NULL)
+        FreeTreeGadgetClass();
+    treeclass = NULL;
+    free(m_expopen);
+    m_expopen = NULL;
+    m_expnopen = m_expmaxopen = 0;
 }
 
 /* Called by Intuition (not on iconed's task) when the menus are about to
@@ -626,43 +656,22 @@ void CGUI :: FreeContextMenus()
    root's below the last entry); elsewhere the window's menus. */
 void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
 {
-    struct Gadget *g = m_expgad;
-    struct Node *node, *hit = NULL;
+    struct TreeNode *node;
     struct ExpEntry *e;
-    int32 mx = win->MouseX, my = win->MouseY, row, rowh, gen, cut = 0, index = 0;
-    uint32 top = 0;
+    uint32 where = TREEHIT_OUTSIDE;
 
     msg->Menu = NULL;
     msg->Context = NULL;
-    if (g == NULL || !m_hasexplorer || m_expbusy || m_projfile[0] == '\0' ||
-        mx < g->LeftEdge || mx >= g->LeftEdge + g->Width ||
-        my < g->TopEdge || my >= g->TopEdge + g->Height)
+    if (m_expgad == NULL || !m_hasexplorer || m_projfile[0] == '\0')
+        return;
+    /* The tree says what is under the pointer, safely on this task. */
+    node = TreeNodeAt((Object *)m_expgad, win->MouseX, win->MouseY, &where);
+    if (where != TREEHIT_NODE && where != TREEHIT_ROOT)
         return;
     /* Only for a menu given: a right-click elsewhere leaves a pick
        still queued as it was. */
     m_ctxgen = m_expgen;
-    /* The row: the font's height per entry, under a frame of 2. */
-    rowh = win->RPort->Font != NULL ? win->RPort->Font->tf_YSize : 8;
-    if (rowh < 1)
-        rowh = 8;
-    row = (my - g->TopEdge - 2) / rowh;
-    IIntuition->GetAttr(LISTBROWSER_Top, (Object *)g, &top);
-    row += top;
-    for (node = m_explabels.lh_Head; row >= 0 && node->ln_Succ != NULL; node = node->ln_Succ)
-    {
-        gen = Generation(node);
-        if (cut != 0 && gen > cut)
-            continue;
-        cut = 0;
-        if ((NodeFlags(node) & (LBFLG_HASCHILDREN | LBFLG_SHOWCHILDREN)) == LBFLG_HASCHILDREN)
-            cut = gen;
-        if (index++ == row)
-        {
-            hit = node;
-            break;
-        }
-    }
-    if (hit == NULL || (e = Entry(hit)) == NULL)
+    if (where == TREEHIT_ROOT || (e = Entry(node)) == NULL)
     {
         msg->Menu = m_ctxmenu[CTXM_ROOT];
         msg->Context = &m_exproot;
@@ -681,8 +690,7 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
    for (checked: the tree may have been built again since). */
 void CGUI :: ExplorerCommand(uint32 id, APTR context)
 {
-    struct Node *node;
-    struct ExpEntry *e = NULL, copy;
+    struct ExpEntry *e = NULL, *x, copy;
 
     /* A menu from before the tree was built again. */
     if (m_projfile[0] == '\0' || m_ctxgen != m_expgen)
@@ -690,10 +698,10 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
     if (context == &m_exproot)
         e = &m_exproot;
     else
-        for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-            if (Entry(node) == context)
+        for (x = m_expentries; x != NULL; x = x->next)
+            if (x == context && x->node != NULL)
             {
-                e = (struct ExpEntry *)context;
+                e = x;
                 break;
             }
     if (e == NULL)
@@ -1580,7 +1588,6 @@ void CGUI :: ProjectSettings()
 void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
 {
     char rel[EXP_RELLEN];
-    struct Node *node;
     struct ExpEntry *e;
 
     if (m_projfile[0] == '\0' || m_proj == NULL)
@@ -1598,8 +1605,8 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
     if (!InProject(m_proj, rel, sizeof(rel)))
         return;
     /* Nothing to show when the entry had the file just written. */
-    for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-        if ((e = Entry(node)) != NULL && e->kind == EXP_ICON && strcasecmp(e->rel, rel) == 0)
+    for (e = m_expentries; e != NULL; e = e->next)
+        if (e->node != NULL && e->kind == EXP_ICON && strcasecmp(e->rel, rel) == 0)
         {
             if (iced ? e->hasiced : e->hasinfo)
                 return;
@@ -1612,6 +1619,8 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
 
 void CGUI :: StoreExplorerWidth()
 {
+    /* What the tree shows goes too: the window may be built again. */
+    KeepExplorerState();
     /* Not while the width of a project just opened waits for the
        window. */
     if (m_expfresh)
@@ -1638,6 +1647,8 @@ BOOL CGUI :: ReopenWindow()
     m_bpvalid = FALSE;
     StoreExplorerWidth();
     m_cfg->StoreWindow(this);
+    /* No context-menu hook may reach the tree while it goes. */
+    m_expgad = NULL;
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
     m_win = NULL;

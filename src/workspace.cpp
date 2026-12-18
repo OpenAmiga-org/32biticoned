@@ -328,7 +328,7 @@ BOOL CGUI :: CloseAll()
     FreeAllDocs();
     m_projfile[0] = m_projroot[0] = '\0';
     m_projflags = 0;
-    BuildExplorer(NULL, -1);
+    ForgetExplorerState();
     return TRUE;
 }
 
@@ -375,7 +375,7 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     m_projflags = pf.flags;
     m_expshare = pf.expwidth >= 50 && pf.expwidth <= 600 ? (int32)pf.expwidth : 150;
     m_expfresh = TRUE;      /* the window is built again with it */
-    BuildExplorer(NULL, -1);
+    /* CloseAll has emptied the tree; the new window fills it. */
     m_cfg->AddRecent(full);
     m_cfg->SaveConfig(this);
     for (i = 0; i < pf.numtabs; i++)
@@ -1264,6 +1264,8 @@ BOOL CGUI :: SwitchScreen()
     m_bpvalid = FALSE;
     StoreExplorerWidth();
     m_cfg->StoreWindow(this);
+    /* No context-menu hook may reach the tree while it goes. */
+    m_expgad = NULL;
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
     m_win = NULL;

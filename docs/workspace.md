@@ -198,11 +198,10 @@ Images menus stay.
   narrower (a ReAction layout weight bar, `LAYOUT_WeightBar`). The
   explorer's share of the width is kept in the project file with the
   rest of the window layout.
-- The explorer has the listbrowser's own vertical and horizontal
-  scrollers (`LISTBROWSER_AutoVirtualWidth` for the width of the tree).
-  For now both are always shown: turning them on and off at run time
-  left the window's layout cut off. Showing them only when the tree
-  does not fit waits for the tree gadget class.
+- The explorer is iconed's own tree gadget class (`src/treegadget.h`,
+  private: made with `MakeClass()`, so it has no public name). Its
+  vertical and horizontal scrollers show only when the tree does not
+  fit, and the mouse wheel scrolls it (`WINDOW_BuiltInScroll`).
 - Drawers give the structure. `build/` is left out.
 - What it lists:
   - Icons: `.info` and `.iced` files. `foo.info`, `foo.iced` or both
@@ -235,7 +234,7 @@ Images menus stay.
 
 The right mouse button over the tree opens a popup menu for the entry
 under the pointer. This uses OS4's context menus: a `WA_ContextMenuHook`
-hook looks up the listbrowser node under the pointer and returns a
+hook looks up the tree node under the pointer and returns a
 menuclass menu tree for it, passing the node back in
 `ContextMenuMsg.Context`; the choice arrives as `IDCMP_MENUPICK` with
 `IMTAG_MenuType` = `IMT_CONTEXT_WINDOW` and `IMTAG_MenuContext` = that
@@ -266,9 +265,10 @@ vary per entry.) What it offers depends on the entry:
   If the drawer already has an entry of that name, it says so and
   moves nothing. A drawer cannot be moved into itself or into one of
   its own drawers.
-- Dragging an entry onto a drawer is not possible: the listbrowser
-  gadget has no drag and drop between its entries, so Move... is the
-  way.
+- Dragging an entry onto a drawer entry moves it there, as Move...
+  does; dropping it below the last entry moves it to the project's own
+  drawer. The tree refuses a drop onto the drawer the entry is already
+  in, onto itself or into its own drawers.
 - **Delete...** always asks. For an icon it deletes both `foo.info` and
   `foo.iced`; a drawer or picture goes with its own icon; for a drawer
   it says how many files are in it. An open tab of a deleted file
