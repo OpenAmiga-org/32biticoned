@@ -623,8 +623,11 @@ Each step is useful on its own.
       deleted outside iconed), the layer's name turns red and nothing
       is drawn from it; the icon keeps no copy. Build skips such an
       icon and lists it as failed ("missing shared layer <name>");
-      Export asks first ("<name> is missing. Export anyway?"). Still to
-      decide: how to point the layer at the file again.
+      Export asks first ("<name> is missing. Export anyway?"). There is
+      no special way to point a red layer at the file again: delete it
+      and add the shared layer anew. An icon keeps only a shared layer's
+      place in the stack and whether it is shown; no offset per icon
+      (pixels, both images, effects and name live in the shared file).
     - 12j. A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
