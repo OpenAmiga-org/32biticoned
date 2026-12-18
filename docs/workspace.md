@@ -621,9 +621,10 @@ Each step is useful on its own.
       shared layer by its file; renaming or moving it in the explorer
       updates the icons that use it. When the file is gone (renamed or
       deleted outside iconed), the layer's name turns red and nothing
-      is drawn from it; the icon keeps no copy. Still to decide: Build
-      and Export of an icon with a missing shared layer, and how to
-      point it at the file again.
+      is drawn from it; the icon keeps no copy. Build skips such an
+      icon and lists it as failed ("missing shared layer <name>");
+      Export asks first ("<name> is missing. Export anyway?"). Still to
+      decide: how to point the layer at the file again.
     - 12j. A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
