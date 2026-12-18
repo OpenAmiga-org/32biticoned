@@ -555,7 +555,10 @@ Each step is useful on its own.
       since are left out), 15, 24.
       Part 3a (done): 4 (CFGF_SELOPEN), 19 (src/symbols.cpp from
       art/explorer by tools/make_symbols.py; picture type by name
-      ending), 22, 23. Part 3b: 16, 17, 25.
+      ending), 22, 23. Part 3b (done): 16, 17, 25: the Edit menu's
+      Cut (new, Amiga+X), Copy and Paste act on the entries while the
+      explorer has the focus; the Ctrl keys stay as extras (also for
+      entries); Copy Merged got Amiga+M. Cut entries are not marked.
       - In: a right-click selects at once (1); a right-click on a
         multi-selection keeps it, and the menu acts on all of it (2);
         a mark on the drawer under the pointer while dragging (3);

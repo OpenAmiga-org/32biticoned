@@ -515,6 +515,34 @@ void CGUI :: MovePicSettings(const char *oldrel, const char *newrel, BOOL drawer
     }
 }
 
+/* A picture or drawer was copied: the copy gets its settings (for a
+   drawer, those of the pictures in it). */
+void CGUI :: CopyPicSettings(const char *oldrel, const char *newrel, BOOL drawer)
+{
+    size_t ol = strlen(oldrel);
+    char rel[EXP_RELLEN * 2];
+    struct PicSetting old, *ps;
+    int n;
+
+    DeletePicSettings(newrel, drawer);
+    n = m_numpicset;
+    for (int i = 0; i < n; i++)
+    {
+        if (strcasecmp(m_picset[i].rel, oldrel) == 0)
+            snprintf(rel, sizeof(rel), "%s", newrel);
+        else if (drawer && strncasecmp(m_picset[i].rel, oldrel, ol) == 0 && m_picset[i].rel[ol] == '/')
+            snprintf(rel, sizeof(rel), "%s%s", newrel, m_picset[i].rel + ol);
+        else
+            continue;
+        old = m_picset[i];      /* PicEntry may move the list */
+        if (strlen(rel) < EXP_RELLEN && (ps = PicEntry(rel, TRUE)) != NULL)
+        {
+            *ps = old;
+            strcpy(ps->rel, rel);
+        }
+    }
+}
+
 /* A picture or drawer was deleted: its settings go too. */
 void CGUI :: DeletePicSettings(const char *rel, BOOL drawer)
 {
@@ -885,13 +913,15 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);
 
     /* Undo, Redo, Copy and Paste of the current tab (ITEM_... in gui.h);
-       their keys are Ctrl's too. */
+       their keys are Ctrl's too. While the explorer has the focus, Cut,
+       Copy and Paste work on its entries instead. */
     ADDMENU(NM_TITLE, "Edit", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Undo", "Z", 0, 0, 0);
     ADDMENU(NM_ITEM, "Redo", "Y", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Cut", "X", NM_ITEMDISABLED, 0, 0);
     ADDMENU(NM_ITEM, "Copy", "C", 0, 0, 0);
-    ADDMENU(NM_ITEM, "Copy Merged", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Copy Merged", "M", 0, 0, 0);
     ADDMENU(NM_ITEM, "Paste", "V", 0, 0, 0);
 
     /* The screen, the preview background and the colours: the Settings

@@ -38,7 +38,8 @@
 extern char defname[];
 
 /* Context menu items. */
-enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
+enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH,
+    CTX_CUT, CTX_COPY, CTX_PASTE};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -693,6 +694,8 @@ void CGUI :: FillExplorer(struct Window *win)
     free(m_expselx);
     m_expselx = NULL;
     m_expnselx = 0;
+    /* Paste in the menus: entries of this project to paste. */
+    ExpClipChanged();
 }
 
 /* A drawer was renamed or moved: when the tree is built again, it stays
@@ -953,8 +956,18 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
     uint32 ev;
 
     if (m_expgad == NULL || !m_hasexplorer || m_projfile[0] == '\0' || win == NULL ||
-        (ie->ie_Code & IECODE_UP_PREFIX) != 0 ||
-        (ie->ie_Qualifier & (IEQUALIFIER_CONTROL | IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) != 0)
+        (ie->ie_Code & IECODE_UP_PREFIX) != 0)
+        return FALSE;
+    /* Ctrl+X, C and V as Amiga+X, C and V (the Edit menu does those). */
+    if (m_expfocus && (ie->ie_Qualifier & IEQUALIFIER_CONTROL) != 0 &&
+        (ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND | IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT |
+        IEQUALIFIER_LALT | IEQUALIFIER_RALT)) == 0 && (ie->ie_Code == 0x32 || ie->ie_Code == 0x33 || ie->ie_Code == 0x34))
+    {
+        if ((ie->ie_Qualifier & IEQUALIFIER_REPEAT) == 0)
+            ExplorerEdit(ie->ie_Code == 0x32 ? 0 : ie->ie_Code == 0x33 ? 1 : 2);
+        return TRUE;
+    }
+    if ((ie->ie_Qualifier & (IEQUALIFIER_CONTROL | IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) != 0)
         return FALSE;
     switch (ie->ie_Code)
     {
@@ -1302,7 +1315,7 @@ void CGUI :: ContextSelect()
             break;
     if (e == NULL)
         return;
-    m_expfocus = TRUE;
+    SetExpFocus(TRUE);
     m_typelen = 0;
     if ((node->tn_Flags & TNF_SELECTED) == 0)
         TreeSelect((Object *)m_expgad, MainWindow(), node, TREESEL_ONLY);
@@ -1356,7 +1369,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
         "Transparency...", "New icon from image...", "Build", "New shared layer...", "Add .info...", "Collapse all", "Expand all",
-        "Show in Workbench", "Copy path"
+        "Show in Workbench", "Copy path", "Cut", "Copy", "Paste"
     };
     Object *strip, *title, *item;
     int i;
@@ -1371,7 +1384,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     }
     IIntuition->SetAttrs(strip, MA_AddChild, title, TAG_DONE);
     for (i = 0; i < n; i++)
-        if ((item = MenuItem(labels[ids[i]], ids[i], ids[i] == CTX_EXPORT && noexport)) != NULL)
+        if ((item = MenuItem(labels[ids[i]], ids[i], (ids[i] == CTX_EXPORT && noexport) || ids[i] == CTX_PASTE)) != NULL)
             IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
     return strip;
 }
@@ -1415,14 +1428,16 @@ static Object *PreviewMenu(int bg, int state)
 void CGUI :: CreateContextMenus()
 {
     treeclass = InitTreeGadgetClass();
-    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_BUILD, CTX_EXPANDALL,
+    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
+        CTX_DELETE, CTX_BUILD, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
+        CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
+        CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_PASTE, CTX_BUILD, CTX_COLLAPSEALL};
+    static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 sharedicon[] = {CTX_OPEN, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE, CTX_DELETE,
         CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE,
-        CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_BUILD, CTX_COLLAPSEALL};
-    static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 sharedicon[] = {CTX_OPEN, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
 
 #define NUMIDS(a) ((int)(sizeof(a) / sizeof((a)[0])))
     m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, NUMIDS(drawer), FALSE);
@@ -1491,6 +1506,11 @@ void CGUI :: FreeContextMenus()
     m_expselx = NULL;
     m_expnselx = 0;
     m_expnopen = m_expmaxopen = 0;
+    free(m_expclip);
+    free(m_expclipkind);
+    m_expclip = NULL;
+    m_expclipkind = NULL;
+    m_expclipn = 0;
 }
 
 /* Called by Intuition (not on iconed's task) when the menus are about to
@@ -1630,6 +1650,14 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         break;
     case CTX_COPYPATH:
         CopyEntryPath(&copy);
+        break;
+    case CTX_CUT:
+    case CTX_COPY:
+        if (e != &m_exproot)
+            ExpClipboard(e, id == CTX_CUT);
+        break;
+    case CTX_PASTE:
+        ExpPaste(&copy);
         break;
     case CTX_EXPANDALL:
         if (copy.node != NULL)
@@ -3161,3 +3189,380 @@ static ULONG ctxfunc(struct Hook *hook, struct Window *win, struct ContextMenuMs
 }
 
 struct Hook ctxhook = {{NULL, NULL}, (HOOKFUNC)ctxfunc, NULL, NULL};
+
+/* ---- Copy, cut and paste of entries --------------------------------- */
+
+BOOL CGUI :: ExplorerHasFocus()
+{
+    return m_expfocus && m_expgad != NULL && m_hasexplorer && m_projfile[0] != '\0';
+}
+
+/* Keys go to the explorer or the view; Cut, Copy and Paste in the Edit
+   menu follow. */
+void CGUI :: SetExpFocus(BOOL on)
+{
+    if (on == m_expfocus)
+        return;
+    m_expfocus = on;
+    UpdateEditMenu();
+}
+
+/* Entries to paste, of the open project. */
+BOOL CGUI :: ExpClipValid()
+{
+    return m_expclipn > 0 && m_projfile[0] != '\0' && strcmp(m_expclipproj, m_projfile) == 0;
+}
+
+/* Paste in the Edit menu and in the explorer's menus. */
+void CGUI :: ExpClipChanged()
+{
+    BOOL off = !ExpClipValid();
+
+    for (int i = 0; i < CTXM_NUM; i++)
+    {
+        Object *item = m_ctxmenu[i] == NULL ? NULL :
+            (Object *)IIntuition->IDoMethod(m_ctxmenu[i], MM_FINDID, 0, CTX_PASTE);
+
+        if (item != NULL)
+            IIntuition->SetAttrs(item, MA_Disabled, off, TAG_DONE);
+    }
+    UpdateEditMenu();
+}
+
+/* Amiga+X, C, V (what: 0, 1, 2) while the explorer has the focus: on the
+   selected entries, pasting into the selected drawer (or the drawer of
+   the selected entry; none selected: the project's drawer). FALSE: the
+   explorer does not have the focus. */
+BOOL CGUI :: ExplorerEdit(int what)
+{
+    struct ExpEntry *e;
+
+    if (!ExplorerHasFocus())
+        return FALSE;
+    m_typelen = 0;
+    e = KeyEntry();
+    if (what == 2)
+        ExpPaste(e);
+    else if (e != NULL)
+        ExpClipboard(e, what == 0);
+    return TRUE;
+}
+
+/* Copy or Cut: the entries (the selection with e in it, else e alone)
+   are kept to paste; the shared drawer itself stays out. Nothing on disk
+   changes until Paste. */
+void CGUI :: ExpClipboard(struct ExpEntry *e, BOOL cut)
+{
+    struct ExpEntry *list;
+    char (*rels)[EXP_RELLEN];
+    uint8 *kinds;
+    int i, j, n;
+
+    if ((n = CollectEntries(e, &list)) <= 0)
+        return;
+    rels = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN);
+    kinds = (uint8 *)malloc(n);
+    if (rels == NULL || kinds == NULL)
+    {
+        free(rels);
+        free(kinds);
+        free(list);
+        return;
+    }
+    for (i = j = 0; i < n; i++)
+        if (!(list[i].kind == EXP_DRAWER && IsSharedDrawer(list[i].rel)))
+        {
+            strcpy(rels[j], list[i].rel);
+            kinds[j++] = list[i].kind;
+        }
+    free(list);
+    if (j == 0)
+    {
+        free(rels);
+        free(kinds);
+        return;
+    }
+    free(m_expclip);
+    free(m_expclipkind);
+    m_expclip = rels;
+    m_expclipkind = kinds;
+    m_expclipn = j;
+    m_expclipcut = cut;
+    snprintf(m_expclipproj, sizeof(m_expclipproj), "%s", m_projfile);
+    ExpClipChanged();
+}
+
+/* Copies a file. */
+static BOOL CopyFile(const char *from, const char *to)
+{
+    BPTR in, out;
+    uint8 *buf;
+    int32 n;
+    BOOL ok = TRUE;
+
+    if ((buf = (uint8 *)malloc(32768)) == NULL)
+        return FALSE;
+    if ((in = IDOS->Open(from, MODE_OLDFILE)) == ZERO)
+    {
+        free(buf);
+        return FALSE;
+    }
+    if ((out = IDOS->Open(to, MODE_NEWFILE)) == ZERO)
+    {
+        IDOS->Close(in);
+        free(buf);
+        return FALSE;
+    }
+    while ((n = IDOS->Read(in, buf, 32768)) > 0)
+        if (IDOS->Write(out, buf, n) != n)
+        {
+            ok = FALSE;
+            break;
+        }
+    if (n < 0)
+        ok = FALSE;
+    IDOS->Close(in);
+    if (!IDOS->Close(out))
+        ok = FALSE;
+    free(buf);
+    if (!ok)
+        IDOS->Delete(to);
+    return ok;
+}
+
+/* Copies a drawer with everything in it (to: a new drawer). */
+static BOOL CopyTree(const char *from, const char *to, int depth)
+{
+    APTR ctx;
+    struct ExamineData *ed;
+    char src[1024], dst[1024];
+    BPTR lock;
+    BOOL ok = TRUE;
+
+    if (depth > 32 || (lock = IDOS->CreateDir(to)) == ZERO)
+        return FALSE;
+    IDOS->UnLock(lock);
+    if ((ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, from,
+            EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) == NULL)
+        return FALSE;
+    while (ok && (ed = IDOS->ExamineDir(ctx)) != NULL)
+    {
+        snprintf(src, sizeof(src), "%s", from);
+        snprintf(dst, sizeof(dst), "%s", to);
+        if (!IDOS->AddPart(src, ed->Name, sizeof(src)) || !IDOS->AddPart(dst, ed->Name, sizeof(dst)))
+            ok = FALSE;
+        else if (EXD_IS_DIRECTORY(ed))
+        {
+            if (!EXD_IS_LINK(ed))
+                ok = CopyTree(src, dst, depth + 1);
+        }
+        else
+            ok = CopyFile(src, dst);
+    }
+    IDOS->ReleaseDirContext(ctx);
+    return ok;
+}
+
+/* Copies an entry with everything that belongs to it into the drawer
+   dirrel; newrel: the copy. Where the name is taken (the same drawer):
+   name_copy, name_copy2, ... (a picture: logo_copy.png). Into the shared
+   drawer: icons only, as a new shared layer. FALSE when it cannot: said
+   already when loud. */
+BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newrel, BOOL loud)
+{
+    char name[NAMELEN], from[1024], to[3][1024], path[1024];
+    const char *base = RelName(e->rel), *ext = "";
+    size_t rl = strlen(e->rel), stem;
+    BOOL has[3], toshared = IsSharedDrawer(dirrel), sh;
+    int i, k, first = e->kind == EXP_ICON ? 1 : 0;
+
+    if (e->kind == EXP_DRAWER && (strcasecmp(dirrel, e->rel) == 0 ||
+        (strncasecmp(dirrel, e->rel, rl) == 0 && dirrel[rl] == '/')))
+    {
+        Say(loud, "A drawer cannot be copied into itself\nor into one of its own drawers.", "OK", NULL);
+        return FALSE;
+    }
+    if (toshared && e->kind != EXP_ICON)
+    {
+        Say(loud, "Only icons can be shared layers.", "OK", NULL);
+        return FALSE;
+    }
+    if (toshared && e->hasiced &&
+        (!ProjPath(e->rel, LAYERS_SUFFIX, path, sizeof(path)) || CProject::IcedLayers(path, &sh) != 1 || sh))
+    {
+        Say(loud, "A shared layer must have only one defined layer", "OK", NULL);
+        return FALSE;
+    }
+    /* A free name. */
+    stem = strlen(base);
+    if (e->kind == EXP_PICTURE && (ext = strrchr(base, '.')) != NULL && ext != base)
+        stem = ext - base;
+    else
+        ext = "";
+    snprintf(name, sizeof(name), "%s", base);
+    RelJoin(dirrel, name, newrel, EXP_RELLEN);
+    for (k = 1; IconExists(newrel); k++)
+    {
+        char sfx[16];
+        /* Room for the ending, and for ".info" after it. */
+        size_t room = NAMELEN - 1 - 5 - strlen(ext), st = stem;
+
+        if (k > 999 || strlen(ext) > 16)
+        {
+            Say(loud, "No free name for a copy of\n%s", "OK", (APTR)base);
+            return FALSE;
+        }
+        snprintf(sfx, sizeof(sfx), k == 1 ? "_copy" : "_copy%ld", (long)k);
+        if (st + strlen(sfx) > room)
+            st = room - strlen(sfx);
+        snprintf(name, sizeof(name), "%.*s%s%s", (int)st, base, sfx, ext);
+        RelJoin(dirrel, name, newrel, EXP_RELLEN);
+    }
+    /* An icon with only a .info: it becomes a shared layer. */
+    if (toshared && !e->hasiced)
+    {
+        if (!ProjPath(e->rel, ".info", path, sizeof(path)) || !MakeSharedFrom(path, name))
+            return FALSE;
+        SharedSaved(name);
+        return TRUE;
+    }
+    for (i = first; i < 3; i++)
+    {
+        if (!ProjPath(e->rel, entryparts[i], from, sizeof(from)) ||
+            !ProjPath(newrel, entryparts[i], to[i], sizeof(to[i])))
+            return FALSE;
+        has[i] = FALSE;
+        if (!Exists(from))
+            continue;
+        if (i == 0 && e->kind == EXP_DRAWER ? !CopyTree(from, to[i], 0) : !CopyFile(from, to[i]))
+        {
+            if (i == 0 && e->kind == EXP_DRAWER)
+                DeleteTree(to[i], 0);
+            for (k = first; k < i; k++)
+                if (has[k])
+                {
+                    if (k == 0 && e->kind == EXP_DRAWER)
+                        DeleteTree(to[k], 0);
+                    else
+                        IDOS->Delete(to[k]);
+                }
+            Say(loud, "Could not copy\n%s", "OK", from);
+            return FALSE;
+        }
+        has[i] = TRUE;
+    }
+    if (e->kind != EXP_ICON)
+        CopyPicSettings(e->rel, newrel, e->kind == EXP_DRAWER);
+    if (toshared)
+        SharedSaved(name);
+    return TRUE;
+}
+
+/* Paste: the entries copied go (cut: move) into the drawer at is, or the
+   drawer at is in (at NULL: the project's drawer). The pasted entries
+   are selected. After Cut the entries are pasted once. */
+void CGUI :: ExpPaste(const struct ExpEntry *at)
+{
+    char dir[EXP_RELLEN], path[1024], (*done)[EXP_RELLEN], firstfail[EXP_RELLEN] = "";
+    struct ExpEntry *list;
+    int i, n = 0, m = 0, failed = 0;
+
+    if (!ExpClipValid())
+        return;
+    if (at == NULL)
+        dir[0] = '\0';
+    else if (at->kind == EXP_DRAWER)
+    {
+        snprintf(dir, sizeof(dir), "%s", at->rel);
+        /* A copied drawer that is still selected: the copy goes beside
+           it. */
+        for (i = 0; !m_expclipcut && i < m_expclipn; i++)
+            if (strcasecmp(m_expclip[i], at->rel) == 0)
+            {
+                RelParent(at->rel, dir, sizeof(dir));
+                break;
+            }
+    }
+    else
+        RelParent(at->rel, dir, sizeof(dir));
+    if ((list = (struct ExpEntry *)calloc(m_expclipn, sizeof(*list))) == NULL)
+        return;
+    /* What is still there of them (the disk may have changed). */
+    for (i = 0; i < m_expclipn; i++)
+    {
+        struct ExpEntry *x = &list[n];
+
+        strcpy(x->rel, m_expclip[i]);
+        x->kind = m_expclipkind[i];
+        if (x->kind == EXP_ICON)
+        {
+            x->hasinfo = ProjPath(x->rel, ".info", path, sizeof(path)) && Exists(path);
+            x->hasiced = ProjPath(x->rel, LAYERS_SUFFIX, path, sizeof(path)) && Exists(path);
+            if (x->hasinfo || x->hasiced)
+                n++;
+        }
+        else if (ProjPath(x->rel, "", path, sizeof(path)) && Exists(path))
+            n++;
+    }
+    if (n == 0)
+    {
+        Ask(MainWindow(), "What was copied is not there any more.", "OK", NULL);
+        free(list);
+        return;
+    }
+    if (m_expclipcut)
+    {
+        for (i = 0; i < n; i++)
+        {
+            size_t rl = strlen(list[i].rel);
+
+            if (list[i].kind == EXP_DRAWER && (strcasecmp(dir, list[i].rel) == 0 ||
+                (strncasecmp(dir, list[i].rel, rl) == 0 && dir[rl] == '/')))
+            {
+                Ask(MainWindow(), "A drawer cannot go into itself\nor into one of its own drawers.", "OK", NULL);
+                free(list);
+                return;
+            }
+        }
+        MoveEntries(list, n, dir);
+        /* Moved once: what moved leaves the clipboard; what could not
+           (refused, or Cancel) stays in it. */
+        for (i = n = 0; i < m_expclipn; i++)
+        {
+            BOOL there;
+
+            if (m_expclipkind[i] == EXP_ICON)
+                there = (ProjPath(m_expclip[i], ".info", path, sizeof(path)) && Exists(path)) ||
+                    (ProjPath(m_expclip[i], LAYERS_SUFFIX, path, sizeof(path)) && Exists(path));
+            else
+                there = ProjPath(m_expclip[i], "", path, sizeof(path)) && Exists(path);
+            if (there)
+            {
+                memmove(m_expclip[n], m_expclip[i], EXP_RELLEN);
+                m_expclipkind[n++] = m_expclipkind[i];
+            }
+        }
+        m_expclipn = n;
+        free(list);
+        ExpClipChanged();
+        return;
+    }
+    if ((done = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN)) == NULL)
+    {
+        free(list);
+        return;
+    }
+    for (i = 0; i < n; i++)
+        if (CopyEntry(&list[i], dir, done[m], n == 1))
+            m++;
+        else if (failed++ == 0)
+            snprintf(firstfail, sizeof(firstfail), "%s", list[i].rel);
+    if (m > 0)
+        SelectMoved(done, m);
+    if (n > 1 && failed == 1)
+        Ask(MainWindow(), "%s\ncould not be copied.", "OK", (APTR)firstfail);
+    else if (n > 1 && failed > 1)
+        Ask(MainWindow(), "%ld entries could not be copied.", "OK", (APTR)(long)failed);
+    free(done);
+    free(list);
+}

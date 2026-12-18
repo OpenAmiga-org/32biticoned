@@ -332,16 +332,16 @@ inverts what is under it.
    @{b}Select@{ub}   With the Select tool, drag a rectangle over the
             image. A click without dragging removes the selection.
 
-   @{b}Copy@{ub}     The Copy button or Ctrl+C copies the selection, or
+   @{b}Copy@{ub}     The Copy button, Amiga+C or Ctrl+C copies the selection, or
             the whole image when nothing is selected: the
             pixels of the current layer, without its effects.
 
-   @{b}Copy merged@{ub} Edit > Copy Merged or Ctrl+Shift+C copies what
+   @{b}Copy merged@{ub} Edit > Copy Merged, Amiga+M or Ctrl+Shift+C copies what
             you see: all shown layers of the image, put together,
             with their effects. In alpha mode it is the merged
             alpha that Paste uses.
 
-   @{b}Paste@{ub}    The Paste button or Ctrl+V puts the copy back: in
+   @{b}Paste@{ub}    The Paste button, Amiga+V or Ctrl+V puts the copy back: in
             place of the selection, or where it was copied from.
             While you edit the @{"alpha channel" LINK Alpha} only the
             alpha is pasted.
@@ -752,6 +752,20 @@ menu:
    Rename...        Renames the entry together with what belongs to it
                     (name.info and name.iced; a drawer or picture with
                     its icon). Open tabs follow.
+   Cut, Copy        Keeps the entries (the selection) to paste;
+                    nothing changes on disk yet. Amiga+X and Amiga+C
+                    do the same after a click in the explorer.
+   Paste            Puts them into the drawer (over an icon or a
+                    picture: into its drawer; below the last entry:
+                    the project's drawer); Amiga+V pastes into the
+                    selected drawer. Copies get everything that
+                    belongs to the entry; where the name is taken
+                    they are called name_copy (logo_copy.png),
+                    name_copy2 and so on; a copied drawer pasted on
+                    itself gets its copy beside it. A copy is of
+                    what is saved. Cut entries move, once (what
+                    could not move stays to paste). Into Shared only
+                    icons go, as new shared layers.
    Move...          Moves the entry to another drawer of the project,
                     chosen from a list of the project's drawers.
    Delete...        Asks first, then deletes the entry with what
@@ -1015,13 +1029,16 @@ the image it copies to.
                                  (see @{"Icon data" LINK IconData}).
    Close Icon          Amiga+W   Closes the icon in the current tab.
 
-@{b}Edit@{ub} (the current tab)
+@{b}Edit@{ub} (the current tab; Cut, Copy and Paste work on the
+explorer's entries after a click in the explorer, see
+@{"Projects" LINK Projects})
 
    Undo                Amiga+Z   Takes the last change back (Ctrl+Z).
    Redo                Amiga+Y   Does it again (Ctrl+Y).
+   Cut                 Amiga+X   The explorer's entries only.
    Copy                Amiga+C   Copies the selection or the whole
                                  image: the current layer (Ctrl+C).
-   Copy Merged                   Copies what you see: all shown
+   Copy Merged         Amiga+M   Copies what you see: all shown
                                  layers with their effects
                                  (Ctrl+Shift+C).
    Paste               Amiga+V   Puts the copy back (Ctrl+V).
@@ -1044,6 +1061,8 @@ the image it copies to.
    Ctrl+C                Copy (the selection, or the whole image)
    Ctrl+Shift+C          Copy merged (all shown layers, with effects)
    Ctrl+V                Paste
+   (Ctrl+X, C and V also cut, copy and paste entries while the
+   explorer has the focus.)
    Ctrl + mouse wheel    Zoom in and out over the image
 
    The menu shortcuts are listed in @{"The menus" LINK Menus}.

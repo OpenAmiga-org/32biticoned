@@ -83,9 +83,10 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define MENU_EDIT 2
 #define ITEM_UNDO 0
 #define ITEM_REDO 1
-#define ITEM_COPY 3
-#define ITEM_COPYMERGED 4
-#define ITEM_PASTE 5
+#define ITEM_CUT 3
+#define ITEM_COPY 4
+#define ITEM_COPYMERGED 5
+#define ITEM_PASTE 6
 #define MENU_SETTINGS 3
 #define ITEM_SETTINGS 0
 #define PREVM_COPY 100     /* the previews' menu: Copy to the other image */
@@ -422,7 +423,22 @@ private:
         char  (*m_expren)[2][EXP_RELLEN]; /* drawers renamed or moved: old, new */
         int     m_expnren;
         void    ExplorerDeleteSelected();
+        void    ExpClipboard(struct ExpEntry *e, BOOL cut);
+        void    ExpPaste(const struct ExpEntry *at);
+        BOOL    CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newrel, BOOL loud);
+        void    CopyPicSettings(const char *oldrel, const char *newrel, BOOL drawer);
+        void    ExpClipChanged();
+        BOOL    ExpClipValid();
+        BOOL    ExplorerHasFocus();
+        char  (*m_expclip)[EXP_RELLEN]; /* entries copied or cut (Amiga+C, X) */
+        uint8  *m_expclipkind;
+        int     m_expclipn;
+        BOOL    m_expclipcut;
+        char    m_expclipproj[1024];    /* the project they are in */
 public:
+        BOOL    ExplorerEdit(int what);
+        void    SetExpFocus(BOOL on);
+        void    UpdateEditMenu();
         void    ContextSelect();
 private:
         BOOL    m_expfocus;             /* the explorer was clicked last (not the view) */
@@ -625,6 +641,11 @@ public:
                 m_expselx = NULL;
                 m_expnselx = 0;
                 m_expshown = NULL;
+                m_expclip = NULL;
+                m_expclipkind = NULL;
+                m_expclipn = 0;
+                m_expclipcut = FALSE;
+                m_expclipproj[0] = '\0';
                 m_ctxselnode = NULL;
                 m_ctxselgen = 0;
                 m_typelen = 0;

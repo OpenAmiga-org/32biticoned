@@ -1065,12 +1065,31 @@ void CGUI :: UpdateClipGadgets()
 
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled,
         m_proj == NULL || g_clip == NULL || ro, TAG_DONE);
-    if (m_proj == NULL || g_clip == NULL || ro)
-        IIntuition->OffMenu(win, FULLMENUNUM(MENU_EDIT, ITEM_PASTE, NOSUB));
-    else
-        IIntuition->OnMenu(win, FULLMENUNUM(MENU_EDIT, ITEM_PASTE, NOSUB));
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled,
         g_clip == NULL || ro, TAG_DONE);
+    UpdateEditMenu();
+}
+
+/* Cut, Copy and Paste in the Edit menu: the explorer's entries while it
+   has the focus, else the current tab's pixels (Copy also of a picture;
+   no Cut). */
+void CGUI :: UpdateEditMenu()
+{
+    struct Window *win = MainWindow();
+    BOOL exp = ExplorerHasFocus(), ro = m_proj != NULL && (m_proj->IsImage() || SharedCurrentLayer());
+    BOOL on[3];
+    static const int items[3] = {ITEM_CUT, ITEM_COPY, ITEM_PASTE};
+
+    if (win == NULL || m_menustrip == NULL)
+        return;
+    on[0] = exp;
+    on[1] = exp || m_proj != NULL;
+    on[2] = exp ? ExpClipValid() : m_proj != NULL && g_clip != NULL && !ro;
+    for (int i = 0; i < 3; i++)
+        if (on[i])
+            IIntuition->OnMenu(win, FULLMENUNUM(MENU_EDIT, items[i], NOSUB));
+        else
+            IIntuition->OffMenu(win, FULLMENUNUM(MENU_EDIT, items[i], NOSUB));
 }
 
 /* The pen size and anti-alias are shown for the tools that use them. */

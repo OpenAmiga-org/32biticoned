@@ -1543,18 +1543,19 @@ void CGUI :: UpdateGadgets()
         else
             IIntuition->OnMenu(win, menus[i]);
     }
-    /* The Edit menu as its buttons; Paste: UpdateClipGadgets. */
-    for (i = 0; i < 4; i++)
+    /* The Edit menu as its buttons; Cut, Copy and Paste: UpdateEditMenu. */
+    for (i = 0; i < 3; i++)
     {
-        static const int edititems[] = {ITEM_UNDO, ITEM_REDO, ITEM_COPY, ITEM_COPYMERGED};
+        static const int edititems[] = {ITEM_UNDO, ITEM_REDO, ITEM_COPYMERGED};
         uint32 m = FULLMENUNUM(MENU_EDIT, edititems[i], NOSUB);
 
-        off = state == 1 || (image && edititems[i] != ITEM_COPY && edititems[i] != ITEM_COPYMERGED);
+        off = state == 1 || (image && edititems[i] != ITEM_COPYMERGED);
         if (off)
             IIntuition->OffMenu(win, m);
         else
             IIntuition->OnMenu(win, m);
     }
+    UpdateEditMenu();
     /* Copy to the other image, in the previews' menus: icons only. */
     for (i = 0; i < 2; i++)
     {
@@ -2063,7 +2064,7 @@ int CGUI :: Handle()
             break;
         case WMHI_GADGETUP:
             /* Keys go to the explorer only while it was clicked last. */
-            m_expfocus = (result & WMHI_GADGETMASK) == GADID_EXPLORER;
+            SetExpFocus((result & WMHI_GADGETMASK) == GADID_EXPLORER);
             if (SetPreviewFlip(-1))
                 RedrawPreview();
             if (m_proj == NULL && NeedsIcon(result & WMHI_GADGETMASK))
@@ -2353,6 +2354,11 @@ int CGUI :: Handle()
                     SettingsWindow();
                 break;
             }
+            /* Cut, Copy, Paste while the explorer has the focus: its
+               entries. */
+            if (menunum == MENU_EDIT && (itemnum == ITEM_CUT || itemnum == ITEM_COPY || itemnum == ITEM_PASTE) &&
+                ExplorerEdit(itemnum == ITEM_CUT ? 0 : itemnum == ITEM_COPY ? 1 : 2))
+                break;
             if (m_proj == NULL && !(menunum == MENU_ICON &&
                 (itemnum == ITEM_NEW || itemnum == ITEM_OPEN)))
                 break;

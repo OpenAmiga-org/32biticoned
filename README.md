@@ -141,6 +141,7 @@ The OpenAmiga.org project page described the goal like this:
   - The explorer: Home, End, Page Up and Page Down; after a click in it, Return opens the selected entries, Del deletes them and typing a name jumps to it. A right-click selects at once, and renamed or moved drawers stay open.
   - The project remembers the explorer's open drawers, selection and scroll position. Expand all (and * on the keypad) opens a drawer and all drawers in it; Collapse all closes every drawer.
   - The explorer shows drawers (Shared in gold) and pictures with small symbols; Show in Workbench and Copy path in its menu; a setting selects the shown tab's entry in it.
+  - Copy, cut and paste of explorer entries (Amiga+C, X, V after a click in the explorer, and in its menu); Copy Merged on Amiga+M.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window. A project file (name.icedp) opens its project.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.
