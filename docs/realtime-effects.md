@@ -437,10 +437,11 @@ The user agreed to each of these.
    steps, the Merge request and result, a project saved without
    effects being version 2, and a saved .info that has the effects
    in its pixels (opened again: one plain layer, glow kept). The
-   Transform window and its warning were tested in step 1a. Not
-   tested on the guest: Export and Build output with effects (they
-   use the same `GetViewBitMap` as Save Icon), and real AmigaOne
-   hardware.
+   Transform window and its warning were tested in step 1a. Export
+   (the explorer's menu) and Build (Project menu) of a project icon
+   with a glow both wrote the same 64 x 64 pixels, glow included
+   (checked by decoding the ARGB chunks of both .info files). Not
+   tested: real AmigaOne hardware.
    The original list:
    - update the guide, the readme and this file;
    - test on the guest: paint with a glow on, change the shadow later,
