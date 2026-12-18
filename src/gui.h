@@ -77,12 +77,11 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
    user data. The items of the Icon menu: */
 #define MENU_PROJECT 0
 #define MENU_ICON 1
-#define MENU_ICONTYPE 2
-#define MENU_IMAGES 3
-#define MENU_SETTINGS 4
+#define MENU_SETTINGS 2
 #define ITEM_OWNSCREEN 0
 #define ITEM_PREVIEWBG 1        /* its subitems: PREVBG_... */
 #define ITEM_DARKMODE 2
+#define PREVM_COPY 100     /* the previews' menu: Copy to the other image */
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
 #define ITEM_OPEN 3
@@ -92,13 +91,11 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define ITEM_SAVELAYERSAS 8
 #define ITEM_EXPORT 9
 #define ITEM_ICONSIZE 10
-#define ITEM_CLOSE 12
+#define ITEM_ICONDATA 11
+#define ITEM_CLOSE 13
 enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
-#define ITEM_COPY_IMAGE 0
-#define ITEM_LOAD_IMAGE 2
-#define ITEM_APPLY_EFFECTS 4
 
 enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS};
 
@@ -210,7 +207,6 @@ private:
         int     m_mode;
         int     m_alphamode;
         int     m_grid;
-        int     m_type;
         int32   m_xoffset;      /* image pixel at the view's left edge (may be < 0) */
         int32   m_yoffset;
         int32   m_marginx, m_marginy;   /* room around the icon in the scrollers */
@@ -282,7 +278,6 @@ public:
         void    RemoveLayer();
         void    MergeLayer();
         void    ApplyEffects();
-        void    CopyImage();
         void    RenameLayer();
         void    MoveLayer(int dir);
         void    UpdateLayerList();
@@ -367,8 +362,8 @@ private:
         struct Gadget *m_expwork;       /* the rest of the window, beside the explorer */
         uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
         Object *m_ctxmenu[CTXM_NUM];
-        Object *m_prevmenu;     /* over the previews: the background */
-        int     m_prevctx;      /* its context (only its address counts) */
+        Object *m_prevmenu[2];  /* over each preview: the background, Copy to the other image */
+        int     m_prevctx[2];   /* their contexts (only the address counts) */
         Object *CreateExplorer();
         void    CreateContextMenus();
         void    FreeContextMenus();
@@ -398,9 +393,11 @@ private:
         int     FindTab(const char *rel, BOOL image = FALSE);
         BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL,
                     int (*other)(struct Window *, uint32, uint16, void *) = NULL, void *data = NULL);
-        BOOL    AskSize(const char *title, const char *text, int32 *w, int32 *h);
+        BOOL    AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type = NULL);
+        void    EditIconData();
         void    IconSize();
-        BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h);
+        void    CopyToOtherImage(int from);
+        BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h, int *type = NULL);
         BOOL    AskReplace(const char *name);
         BOOL    PickDrawer(const char *title, const char *start, char *out, size_t size);
         BOOL    IconExists(const char *rel);
@@ -489,7 +486,6 @@ private:
         void    RedrawPreview();
         void    NewIcon();
         void    LoadIcon();
-        void    LoadImage();
         void    StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color);
         void    StoreCheckpoint();
         void    HandleKey(struct InputEvent *ie);
@@ -521,7 +517,6 @@ public:
                 m_alphamode = 0;
                 m_horizprop = m_vertprop = NULL;
                 m_grid = 0;
-                m_type = WBPROJECT;
                 m_xoffset = m_yoffset = 0;
                 m_marginx = m_marginy = 0;
                 m_startx = m_starty = m_endx = m_endy = 0;
@@ -571,8 +566,8 @@ public:
                 m_expfresh = FALSE;
                 m_expgen = m_ctxgen = 0;
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
-                m_prevmenu = NULL;
-                m_prevctx = 0;
+                m_prevmenu[0] = m_prevmenu[1] = NULL;
+                m_prevctx[0] = m_prevctx[1] = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;
                 m_pensizegad = m_antialiasgad = m_penpage = m_brushpage = NULL;

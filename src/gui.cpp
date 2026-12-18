@@ -47,7 +47,6 @@ ULONG sliderdispfunc(struct Hook *hook, APTR slider, struct TagItem *tags);
 ULONG levelfunc(struct Hook *hook, APTR slider, struct TagItem *tags);
 
 char *RequestFile(struct Window *parentwin, BOOL savemode, char *drawer, char *iconname);
-char *RequestPicFile(struct Window *parentwin, BOOL savemode, char *drawer);
 
 struct Hook edithook={{NULL, NULL}, (HOOKFUNC)editfunc, NULL, NULL};
 struct Hook previewhook={{NULL, NULL}, (HOOKFUNC)previewfunc, NULL, NULL};
@@ -89,13 +88,12 @@ char scrname[]="32BitIconEd";
 UWORD areapt[]={0xF0F0, 0xF0F0, 0xF0F0, 0xF0F0, 0x0F0F, 0x0F0F, 0x0F0F, 0x0F0F,
 0xF0F0, 0xF0F0, 0xF0F0, 0xF0F0, 0x0F0F, 0x0F0F, 0x0F0F, 0x0F0F};
 
-int icontypes[]={WBDISK, WBDRAWER, WBTOOL, WBPROJECT, WBGARBAGE};
 
 extern uint32 colortable[256];
 struct BitMap *g_friendbm;
 
 
-char drawer[1024]="", picdrawer[1024]="", wintitle[256];
+char drawer[1024]="", wintitle[256];
 
 ULONG levelfunc(struct Hook *hook, APTR slider, struct TagItem *tags)
 {
@@ -1452,7 +1450,7 @@ void CGUI :: UpdateGadgets()
         FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_ICONSIZE, NOSUB),
-        FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
+        FULLMENUNUM(MENU_ICON, ITEM_ICONDATA, NOSUB)
     };
     /* An image tab is read-only: of these only zoom, the grid, Copy and
        Close; of the tools only Select. */
@@ -1496,6 +1494,15 @@ void CGUI :: UpdateGadgets()
             IIntuition->OffMenu(win, menus[i]);
         else
             IIntuition->OnMenu(win, menus[i]);
+    }
+    /* Copy to the other image, in the previews' menus: icons only. */
+    for (i = 0; i < 2; i++)
+    {
+        Object *item = m_prevmenu[i] == NULL ? NULL :
+            (Object *)IIntuition->IDoMethod(m_prevmenu[i], MM_FINDID, 0, PREVM_COPY);
+
+        if (item != NULL)
+            IIntuition->SetAttrs(item, MA_Disabled, state != 0, TAG_DONE);
     }
     /* A new icon from a picture: in image tabs only. */
     if (image)
@@ -1581,37 +1588,41 @@ void CGUI :: ShowDoc()
     Redraw();
 }
 
-void CGUI :: LoadImage()
-{
-    struct Window *win;
-    char *name;
-
-    if (m_proj == NULL)
-        return;
-    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    if ((name = RequestPicFile(win, FALSE, picdrawer)) == NULL)
-        return;
-    if (m_proj->LoadImage(name, m_state) == 0)
-    {
-        CopyAlphaToARGB();
-        CopyBuffer(0);
-        CopyBuffer(1);
-        MarkChanged();
-        ShowDoc();
-    }
-}
-
-/* Opens an icon in a new tab. An untouched "Unnamed" icon in the current
-   tab makes way for it. */
+/* Open: an icon (.info) or an icon saved with layers (.iced), by name;
+   a picture (an image tab), by its contents, whatever its name; a file
+   with an icon beside it (a tool, a project), that icon. Anything else
+   is refused. An untouched "Unnamed" icon in the current tab makes
+   way. */
 void CGUI :: LoadIcon()
 {
     struct Window *win;
-    char *name, filename[256];
+    char *name, filename[256], path[1024];
 
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if ((name = RequestFile(win, FALSE, drawer, filename)) == NULL)
         return;
-    OpenPath(name, FALSE);
+    /* The file as chosen (RequestFile leaves ".info" out). */
+    snprintf(path, sizeof(path), "%s", drawer);
+    if (!IDOS->AddPart(path, filename, sizeof(path)))
+        return;
+    if (HasSuffix(path, ".info") || HasSuffix(path, LAYERS_SUFFIX) || HasSuffix(path, OLDLAYERS_SUFFIX))
+        OpenPath(path, FALSE);
+    else if (IsPicture(path))
+        OpenPicture(path, FALSE);
+    else
+    {
+        char info[1024];
+        BPTR lock;
+
+        snprintf(info, sizeof(info), "%s.info", path);
+        if ((lock = IDOS->Lock(info, SHARED_LOCK)) != ZERO)
+        {
+            IDOS->UnLock(lock);
+            OpenPath(info, FALSE);
+        }
+        else
+            Ask(MainWindow(), "%s\nis neither an icon nor a picture iconed can read.", "OK", filename);
+    }
 }
 
 /* Opens a file in a new tab: an icon (with or without ".info"), or an
@@ -1755,24 +1766,41 @@ BOOL CGUI :: OpenObject(const char *path, BOOL quiet)
     return ok;
 }
 
-/* A new icon of the type chosen in the Icon Type menu, in a new tab, at
-   the size the user picks (the project keeps the last one). */
+/* A new icon in a new tab, of the type and size the user picks: the type
+   gives its default icon (iconed keeps the last type, the project the
+   last size). */
 void CGUI :: NewIcon()
 {
     CProject *newproj;
     int32 w, h;
+    int type = m_cfg->GetNewType();
 
-    newproj = new CProject;
-    if (newproj->LoadDefaultIcon(m_type) == SUCCESS)
+    w = m_newiconw;
+    h = m_newiconh;
+    if (w == 0)
     {
-        w = m_newiconw != 0 ? m_newiconw : (int32)newproj->GetWidth();
-        h = m_newiconh != 0 ? m_newiconh : (int32)newproj->GetHeight();
-        if (!AskSize("New icon", "The size of the new icon:", &w, &h))
+        /* The default icon's size, until a size is chosen. */
+        newproj = new CProject;
+        if (newproj->LoadDefaultIcon(type) == SUCCESS)
         {
+            w = newproj->GetWidth();
+            h = newproj->GetHeight();
             newproj->FreeIcon();
-            delete newproj;
-            return;
         }
+        delete newproj;
+        if (w == 0)
+            w = h = 64;
+    }
+    if (!AskSize("New icon", "The new icon:", &w, &h, &type))
+        return;
+    if (type != m_cfg->GetNewType())
+    {
+        m_cfg->SetNewType(type);
+        m_cfg->SaveConfig(this);
+    }
+    newproj = new CProject;
+    if (newproj->LoadDefaultIcon(type) == SUCCESS)
+    {
         m_newiconw = w;
         m_newiconh = h;
         SaveSession();
@@ -1808,24 +1836,6 @@ void CGUI :: IconSize()
     m_proj->SetHeight(h);
     MarkChanged();
     ShowDoc();
-}
-
-/* Images/Copy Image: the image you edit to the other one, with the
-   current layer's effects. */
-void CGUI :: CopyImage()
-{
-    if (m_proj == NULL || m_proj->IsImage())
-        return;
-    if (m_mode == GADID_FILLED_POLYGON)
-        RestoreTemp();
-    m_proj->CopyImage(m_state);
-    /* The effects go with the pixels. */
-    m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1,
-        m_proj->GetLayerFx(m_proj->GetCurLayer(), m_state));
-    MarkChanged();
-    CopyBuffer(m_state ^ 1);
-    UpdateLayerList();
-    RedrawPreview();
 }
 
 /* Ctrl+Z (undo) and Ctrl+Y (redo), from the edit window, the toolbox and
@@ -2238,8 +2248,13 @@ int CGUI :: Handle()
                     IIntuition->GetAttr(WINDOW_MenuContext, m_win, (uint32 *)&context);
                     if (strip != NULL && (id = IIntuition->IDoMethod(strip, MM_NEXTSELECT, 0, NO_MENU_ID)) != NO_MENU_ID)
                     {
-                        if (context == &m_prevctx)
-                            SetPreviewBackground(id - 1);
+                        if (context == &m_prevctx[0] || context == &m_prevctx[1])
+                        {
+                            if (id == PREVM_COPY)
+                                CopyToOtherImage(context == &m_prevctx[0] ? 0 : 1);
+                            else
+                                SetPreviewBackground(id - 1);
+                        }
                         else
                             ExplorerCommand(id, context);
                     }
@@ -2292,7 +2307,7 @@ int CGUI :: Handle()
                 }
                 break;
             }
-            if (m_proj == NULL && menunum != MENU_ICONTYPE && !(menunum == MENU_ICON &&
+            if (m_proj == NULL && !(menunum == MENU_ICON &&
                 (itemnum == ITEM_NEW || itemnum == ITEM_OPEN)))
                 break;
             if (menunum == MENU_ICON)
@@ -2317,23 +2332,8 @@ int CGUI :: Handle()
                     ExportCurrent();
                 else if (itemnum == ITEM_ICONSIZE)
                     IconSize();
-            }
-            else if (menunum == MENU_ICONTYPE)
-            {
-                m_type = icontypes[itemnum];
-            }
-            else if (menunum == MENU_IMAGES)
-            {
-                if (itemnum == ITEM_COPY_IMAGE)
-                    CopyImage();
-                else if (itemnum == ITEM_APPLY_EFFECTS)
-                    ApplyEffects();
-                else if (itemnum == ITEM_LOAD_IMAGE)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                        RestoreTemp();
-                    LoadImage();
-                }
+                else if (itemnum == ITEM_ICONDATA)
+                    EditIconData();
             }
             break;
         }

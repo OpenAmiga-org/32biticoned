@@ -18,11 +18,12 @@ char *RequestFile( struct Window *parentwin, BOOL savemode, char *drawer, char *
 
         if ((req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL)) != NULL)
         {
-                /* Open also shows icons saved with layers (.iced, and
-                   .iconproject from 2.0 beta 1). */
+                /* Open shows all files: icons, icons saved with layers
+                   and pictures, which need no name ending (iconed tells
+                   them apart by their contents). */
                 if (IAsl->AslRequestTags((APTR)req, ASLFR_Window, parentwin, ASLFR_DoSaveMode, savemode,
                         ASLFR_DoPatterns, !savemode,
-                        ASLFR_InitialPattern, savemode ? "#?.info" : "#?.(info|iced|iconproject)",
+                        ASLFR_InitialPattern, savemode ? "#?.info" : "#?",
                         ASLFR_InitialDrawer, drawer, TAG_DONE))
                 {
                     snprintf(name, sizeof(name), "%s", req->fr_Drawer);
@@ -35,31 +36,6 @@ char *RequestFile( struct Window *parentwin, BOOL savemode, char *drawer, char *
                             name[n - 5] = '\0';
                         result = TRUE;
                     }
-                }
-                IAsl->FreeAslRequest((APTR)req);
-        }
-        else
-                printf("Cannot allocate ASL Request.\n");
-        if (result)
-                return name;
-        else
-                return NULL;
-}
-
-char *RequestPicFile( struct Window *parentwin, BOOL savemode, char *drawer )
-{
-        struct FileRequester *req;
-        BOOL result=FALSE;
-        static char name[256];
-
-        if ((req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL)) != NULL)
-        {
-                if (IAsl->AslRequestTags((APTR)req, ASLFR_Window, parentwin, ASLFR_DoSaveMode, savemode, ASLFR_InitialDrawer, drawer, TAG_DONE))
-                {
-                        strcpy(name, req->fr_Drawer);
-                        strcpy(drawer, name);
-                IDOS->AddPart(name, req->fr_File, 255);
-                result = TRUE;
                 }
                 IAsl->FreeAslRequest((APTR)req);
         }

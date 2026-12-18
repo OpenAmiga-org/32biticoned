@@ -184,10 +184,10 @@ too. The Undo and Redo buttons (the same images as in the toolbox) step
 through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
 Undo for each layer, in turn with its painting) and Cancel leaves the
-effects as they were. Images/Apply Effects writes the current layer's
-effects into its pixels and switches them off (two undo steps), for
-when you want the old way; Images/Copy Image copies the effects along
-with the pixels.
+effects as they were. Apply writes the chosen layer's effects into its
+pixels and switches them off (two undo steps), for when you want the
+old way; Copy to Normal or Selected image, in the previews' menu,
+copies the effects along with the pixels.
 
 The Transform button, next to Effects, opens the Transform window: the
 size (50% to 150%, with a Default button that makes room for the
@@ -232,8 +232,8 @@ domain.
   a switch; painting shows them at once; the main Undo takes effect
   changes back; the saved icon has them in its pixels, the .iced file
   keeps them as settings; the layer list marks layers with effects
-  ("fx"); Images/Apply Effects writes them into the pixels; Merge and
-  Copy Image take them along.
+  ("fx"); the Effects window's Apply writes them into the pixels; Merge
+  and the copy to the other image take them along.
   Ctrl + mouse wheel zooms the image.
 - Transform window: size, rotation (exact quarter and half turns, or
   any angle), flips and moves of the layers about a centre marker that
@@ -294,6 +294,24 @@ domain.
   replaces the Sketchboard menu): common sizes from 16 x 16 to
   256 x 256, or any width and height, with Use and Cancel. New Icon
   asks the size in the same window; a project remembers the last one.
+- Icon > Edit Icon Data... (Amiga+I): the icon's type, default tool,
+  stack, tool types, position on Workbench, frameless, and for disks,
+  drawers and the trashcan the drawer window's place, size and view.
+  The .iced file keeps them; an icon opened from a .info starts with
+  its data. It replaces the Icon Type menu.
+- New Icon asks the type as well as the size (also New icon... in the
+  explorer); the type gives the default image, and iconed keeps the
+  last type.
+- The previews' right mouse button menu has "Copy to Selected image"
+  (over the normal image) or "Copy to Normal image": all layers, with
+  their effects, after a warning. It replaces Images/Copy Image.
+- Open... opens icons, .iced files and pictures: a picture is known by
+  what it holds, whatever its name, and a file with an icon (a tool, a
+  project) opens its icon; any other file gets a warning.
+  It replaces Images/Load Image...
+- The Effects window has an Apply button, between Use and Cancel, that
+  writes the effects into the layer's pixels after a warning. It
+  replaces Images/Apply Effects; the Images menu is gone.
 - iconed opens on Workbench, so icons can be dragged onto its window.
   Settings > Own Screen moves it to a 32-bit screen of its own and
   back, keeping the open icons. On a Workbench of 256 colours or fewer

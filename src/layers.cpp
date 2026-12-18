@@ -22,6 +22,7 @@
 #include <classes/requester.h>
 #include "gui.h"
 #include "project.h"
+#include "workspace.h"
 
 #define SIZE 256
 
@@ -333,6 +334,49 @@ void CGUI :: ApplyEffects()
         }
     }
     free(buf);
+    ShowDoc();
+}
+
+/* The previews' menu: Copy to the other image. Every layer's image
+   from (normal or selected) goes to its other image, with its effects;
+   the undo of the image copied to starts afresh, as after Load. */
+void CGUI :: CopyToOtherImage(int from)
+{
+    int to = from ^ 1, i;
+    struct LayerFx fx;
+
+    if (m_proj == NULL || m_proj->IsImage() ||
+        Ask(MainWindow(), to == 0 ? "This will overwrite the normal image." :
+            "This will overwrite the selected image.", "Copy|Cancel", NULL) == 0)
+        return;
+    CancelStroke();
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    /* The alpha painted in alpha mode is in the pixels that are copied. */
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    for (i = 0; i < m_proj->GetNumLayers(); i++)
+    {
+        struct IconLayer *l = m_proj->GetLayer(i);
+        struct Node *node;
+
+        IGraphics->BltBitMap(m_proj->LayerBitMap(i, from), 0, 0, m_proj->LayerBitMap(i, to),
+            0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+        fx = *m_proj->GetLayerFx(i, from);
+        m_proj->SetLayerFx(i, to, &fx);
+        if (i == m_proj->GetCurLayer())
+            continue;
+        if (l->undobm[to] != NULL)
+            IGraphics->BltBitMap(l->bm[to], 0, 0, l->undobm[to], 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+        while ((node = IExec->RemHead(&l->undo[to])) != NULL)
+            FreeOperation(node);
+        l->currentop[to] = NULL;
+    }
+    CopyBuffer(to);         /* the current layer's undo */
+    m_proj->FxDirty(-1);
+    if (m_alphamode)
+        CopyARGBToAlpha();
+    MarkChanged();
     ShowDoc();
 }
 

@@ -18,6 +18,9 @@ extern const UBYTE defaultpalette[];
 #define CFGF_PREVBG_MASK  (7 << CFGF_PREVBG_SHIFT)
 enum {PREVBG_CHECKERED, PREVBG_GREY, PREVBG_BLACK, PREVBG_WHITE, PREVBG_NUM};
 #define CFGF_DARK 16       /* Dark Mode: iconed's own screen, in dark colours */
+/* Bits 5-8: the type of the last new icon (WBDISK ... WBGARBAGE; 0 none). */
+#define CFGF_NEWTYPE_SHIFT 5
+#define CFGF_NEWTYPE_MASK  (15 << CFGF_NEWTYPE_SHIFT)
 
 /* Version 4 (iconed 2.0 beta 2): adds the screen choice and the window
    on Workbench (winbox is the window on iconed's own screen). */
@@ -103,6 +106,17 @@ public:
         void SetDark(BOOL dark)
         {
                 flags = dark ? (flags | CFGF_DARK) : (flags & ~CFGF_DARK);
+        }
+        /* New Icon's type: WBPROJECT until one is chosen. */
+        int GetNewType()
+        {
+                int t = (flags & CFGF_NEWTYPE_MASK) >> CFGF_NEWTYPE_SHIFT;
+
+                return t >= 1 && t <= 5 ? t : 4;
+        }
+        void SetNewType(int type)
+        {
+                flags = (flags & ~CFGF_NEWTYPE_MASK) | (((uint32)type << CFGF_NEWTYPE_SHIFT) & CFGF_NEWTYPE_MASK);
         }
         int GetPreviewBg()
         {

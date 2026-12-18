@@ -29,7 +29,10 @@ void CProject :: FreeIcon()
     if (m_bm[1] != NULL)
         IGraphics->FreeBitMap(m_bm[1]);
     if (m_dobj != NULL)
+    {
+        FreeOwnData();
         IIcon->FreeDiskObject(m_dobj);
+    }
     m_alphabm[0] = m_alphabm[1] = m_bm[0] = m_bm[1] = NULL;
     m_dobj = NULL;
     /* The other layers (their undo was freed by CGUI). */
@@ -228,6 +231,165 @@ BOOL CProject :: SetTransparent(const uint8 *mask)
         TAG_DONE);
     }
     free(row);
+    return TRUE;
+}
+
+/* ---- The icon's Workbench data --------------------------------------- */
+
+/* The DiskObject gets its own strings and drawer data back, and ours go. */
+void CProject :: FreeOwnData()
+{
+    int i;
+
+    if (!m_ownset)
+        return;
+    if (m_dobj != NULL)
+    {
+        m_dobj->do_DefaultTool = m_origtool;
+        m_dobj->do_ToolTypes = m_origtt;
+        m_dobj->do_DrawerData = m_origdd;
+    }
+    free(m_owntool);
+    if (m_owntt != NULL)
+    {
+        for (i = 0; m_owntt[i] != NULL; i++)
+            free(m_owntt[i]);
+        free(m_owntt);
+    }
+    free(m_owndd);
+    m_owntool = NULL;
+    m_owntt = NULL;
+    m_owndd = NULL;
+    m_ownset = FALSE;
+}
+
+static BOOL DrawerType(int type)
+{
+    return type == WBDISK || type == WBDRAWER || type == WBGARBAGE;
+}
+
+BOOL CProject :: GetIconInfo(struct IconInfo *ii)
+{
+    uint32 frameless = FALSE;
+    int i;
+
+    memset(ii, 0, sizeof(*ii));
+    if (m_dobj == NULL || m_imgbm != NULL)
+        return FALSE;
+    ii->type = m_dobj->do_Type;
+    ii->stack = m_dobj->do_StackSize;
+    ii->fixed = m_dobj->do_CurrentX != (LONG)NO_ICON_POSITION && m_dobj->do_CurrentY != (LONG)NO_ICON_POSITION;
+    ii->x = ii->fixed ? m_dobj->do_CurrentX : 0;
+    ii->y = ii->fixed ? m_dobj->do_CurrentY : 0;
+    IIcon->IconControl(m_dobj, ICONCTRLA_GetFrameless, &frameless, TAG_DONE);
+    ii->frameless = frameless != 0;
+    if (m_dobj->do_DefaultTool != NULL)
+        snprintf(ii->deftool, sizeof(ii->deftool), "%s", m_dobj->do_DefaultTool);
+    if (m_dobj->do_DefaultTool != NULL && strlen(m_dobj->do_DefaultTool) >= TOOLTYPELEN)
+        ii->cut = TRUE;
+    if (m_dobj->do_ToolTypes != NULL)
+        for (i = 0; m_dobj->do_ToolTypes[i] != NULL; i++)
+        {
+            if (ii->numtt == MAXTOOLTYPES || strlen(m_dobj->do_ToolTypes[i]) >= TOOLTYPELEN)
+                ii->cut = TRUE;
+            if (ii->numtt < MAXTOOLTYPES)
+                snprintf(ii->tt[ii->numtt++], TOOLTYPELEN, "%s", m_dobj->do_ToolTypes[i]);
+        }
+    if (m_dobj->do_DrawerData != NULL)
+    {
+        struct DrawerData *dd = m_dobj->do_DrawerData;
+
+        ii->left = dd->dd_NewWindow.LeftEdge;
+        ii->top = dd->dd_NewWindow.TopEdge;
+        ii->width = dd->dd_NewWindow.Width;
+        ii->height = dd->dd_NewWindow.Height;
+        ii->viewmode = dd->dd_ViewModes;
+        ii->show = dd->dd_Flags & DDFLAGS_SHOWMASK;
+    }
+    else
+    {
+        ii->left = ii->top = 50;
+        ii->width = 400;
+        ii->height = 200;
+    }
+    return TRUE;
+}
+
+/* Puts ii into the DiskObject: written by Save, Export and Build, and
+   kept in the .iced file (which holds the .info as Save writes it). */
+BOOL CProject :: SetIconInfo(const struct IconInfo *ii)
+{
+    char *tool = NULL, **tt = NULL;
+    struct DrawerData *dd = NULL;
+    int i;
+
+    if (m_dobj == NULL || m_imgbm != NULL)
+        return FALSE;
+    if ((tool = strdup(ii->deftool)) == NULL ||
+        (tt = (char **)calloc(ii->numtt + 1, sizeof(char *))) == NULL)
+    {
+        free(tool);
+        return FALSE;
+    }
+    for (i = 0; i < ii->numtt; i++)
+        if ((tt[i] = strdup(ii->tt[i])) == NULL)
+            break;
+    if (i < ii->numtt || (DrawerType(ii->type) &&
+        (dd = (struct DrawerData *)calloc(1, sizeof(*dd))) == NULL))
+    {
+        while (--i >= 0)
+            free(tt[i]);
+        free(tt);
+        free(tool);
+        return FALSE;
+    }
+    if (dd != NULL)
+    {
+        /* The rest of the window as it was, or as a drawer's usually is. */
+        struct DrawerData *old = m_dobj->do_DrawerData;
+
+        if (old != NULL)
+            *dd = *old;
+        else
+        {
+            dd->dd_NewWindow.DetailPen = dd->dd_NewWindow.BlockPen = (UBYTE)~0;
+            dd->dd_CurrentX = dd->dd_CurrentY = 0;
+        }
+        dd->dd_NewWindow.LeftEdge = ii->left;
+        dd->dd_NewWindow.TopEdge = ii->top;
+        dd->dd_NewWindow.Width = ii->width;
+        dd->dd_NewWindow.Height = ii->height;
+        dd->dd_ViewModes = ii->viewmode;
+        dd->dd_Flags = (dd->dd_Flags & ~DDFLAGS_SHOWMASK) | (ii->show & DDFLAGS_SHOWMASK);
+    }
+    /* The DiskObject's own strings stay with it (FreeOwnData). */
+    if (!m_ownset)
+    {
+        m_origtool = m_dobj->do_DefaultTool;
+        m_origtt = m_dobj->do_ToolTypes;
+        m_origdd = m_dobj->do_DrawerData;
+    }
+    else
+    {
+        free(m_owntool);
+        for (i = 0; m_owntt[i] != NULL; i++)
+            free(m_owntt[i]);
+        free(m_owntt);
+        free(m_owndd);
+    }
+    m_owntool = tool;
+    m_owntt = tt;
+    m_owndd = dd;
+    m_ownset = TRUE;
+    m_dobj->do_Type = ii->type;
+    m_dobj->do_StackSize = ii->stack;
+    m_dobj->do_CurrentX = ii->fixed ? ii->x : (LONG)NO_ICON_POSITION;
+    m_dobj->do_CurrentY = ii->fixed ? ii->y : (LONG)NO_ICON_POSITION;
+    m_dobj->do_DefaultTool = tool[0] != '\0' ? tool : NULL;
+    m_dobj->do_ToolTypes = tt;
+    /* A tool or project keeps drawer data it may have; it is not used. */
+    m_dobj->do_DrawerData = dd != NULL ? dd : m_origdd;
+    IIcon->IconControl(m_dobj, ICONCTRLA_SetFrameless, ii->frameless, TAG_DONE);
     return TRUE;
 }
 
@@ -562,67 +724,6 @@ int CProject :: SaveIcon(char *name)
         return result;
 }
 
-/* Reads a picture into the image, top left, at most 256 x 256: always as
-   32-bit ARGB from the datatype, whatever the screen's depth. */
-int CProject :: LoadImage(char *name, int state)
-{
-    Object *dto;
-    struct BitMapHeader *bmh = NULL;
-    struct RenderInfo ri = {NULL, 0, 0, RGBFB_A8R8G8B8};
-    struct RastPort rp;
-    uint32 *argb, *grey, alpha = FALSE, pw, ph, width, height, x, y;
-    APTR oldwin;
-    int result = -1;
-
-    oldwin = IDOS->SetProcWindow((APTR)-1);
-    dto = IDataTypes->NewDTObject(name,
-        DTA_GroupID, GID_PICTURE,
-        PDTA_DestMode, PMODE_V43,
-        PDTA_Remap, FALSE,
-    TAG_DONE);
-    IDOS->SetProcWindow(oldwin);
-    if (dto == NULL)
-        return -1;
-    IDataTypes->GetDTAttrs(dto, PDTA_AlphaChannel, &alpha, TAG_DONE);
-    if (IDataTypes->GetDTAttrs(dto, PDTA_BitMapHeader, &bmh, TAG_DONE) == 1 && bmh != NULL)
-    {
-        pw = bmh->bmh_Width;
-        ph = bmh->bmh_Height;
-        width = (pw > 256) ? 256 : pw;
-        height = (ph > 256) ? 256 : ph;
-        argb = (uint32 *)calloc(width * height, 4);
-        grey = (uint32 *)malloc(width * height * 4);
-        if (argb != NULL && grey != NULL && width > 0 && height > 0)
-        {
-            IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, width * 4, 0, 0, width, height);
-            for (y = 0; y < height; y++)
-                for (x = 0; x < width; x++)
-                {
-                    if (!alpha)     /* no alpha channel: opaque */
-                        argb[y * width + x] |= 0xFF000000;
-                    grey[y * width + x] = (argb[y * width + x] >> 24) * 0x00010101;
-                }
-            IGraphics->InitRastPort(&rp);
-            rp.BitMap = m_bm[state];
-            IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
-            ri.Memory = argb;
-            ri.BytesPerRow = width * 4;
-            IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, width, height);
-            rp.BitMap = m_alphabm[state];
-            IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
-            ri.Memory = grey;
-            IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, width, height);
-            m_width = width;
-            m_height = height;
-            result = 0;
-        }
-        free(argb);
-        free(grey);
-    }
-    IDataTypes->DisposeDTObject(dto);
-    return result;
-}
-
 BOOL CProject :: SetImageARGB(const uint32 *argb, int w, int h, int state)
 {
     struct RenderInfo ri = {NULL, 0, 0, RGBFB_A8R8G8B8};
@@ -649,12 +750,6 @@ BOOL CProject :: SetImageARGB(const uint32 *argb, int w, int h, int state)
     m_height = h;
     return TRUE;
 }
-
-void CProject :: CopyImage(int state)
-{
-    IGraphics->BltBitMap(m_bm[state], 0, 0, m_bm[state ^ 1], 0, 0, 256, 256, 0xC0, 0xFF, NULL);
-}
-
 
 void CProject :: MoveLeft(int state)
 {

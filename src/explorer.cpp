@@ -801,9 +801,10 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     return strip;
 }
 
-/* The menu over the two previews: the background behind them (ids
-   PREVBG_... + 1), the current one checked. */
-static Object *PreviewMenu(int bg)
+/* The menu over a preview (state: its image): the background behind
+   both (ids PREVBG_... + 1, the current one checked), then Copy to the
+   other image (PREVM_COPY). */
+static Object *PreviewMenu(int bg, int state)
 {
     static const char *labels[PREVBG_NUM] = {"Checkered", "Grey", "Black", "White"};
     Object *strip, *title, *item;
@@ -823,6 +824,13 @@ static Object *PreviewMenu(int bg)
                 MA_Label, labels[i], MA_ID, i + 1,
                 MA_MX, ~(1 << i), MA_Selected, i == bg, TAG_DONE)) != NULL)
             IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+            MA_Label, ML_SEPARATOR, TAG_DONE)) != NULL)
+        IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+            MA_Label, state == 0 ? "Copy to Selected image" : "Copy to Normal image",
+            MA_ID, PREVM_COPY, MA_Disabled, TRUE, TAG_DONE)) != NULL)
+        IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
     return strip;
 }
 
@@ -842,7 +850,8 @@ void CGUI :: CreateContextMenus()
     m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 6, TRUE);
     m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 6, FALSE);
     m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 3, FALSE);
-    m_prevmenu = PreviewMenu(m_cfg->GetPreviewBg());
+    m_prevmenu[0] = PreviewMenu(m_cfg->GetPreviewBg(), 0);
+    m_prevmenu[1] = PreviewMenu(m_cfg->GetPreviewBg(), 1);
 }
 
 /* Shows the background bg behind the previews, keeps it in the config
@@ -853,14 +862,15 @@ void CGUI :: SetPreviewBackground(int bg)
 
     if (bg < 0 || bg >= PREVBG_NUM)
         return;
-    if (m_prevmenu != NULL)
-        for (i = 0; i < PREVBG_NUM; i++)
-        {
-            Object *item = (Object *)IIntuition->IDoMethod(m_prevmenu, MM_FINDID, 0, i + 1);
+    for (int m = 0; m < 2; m++)
+        if (m_prevmenu[m] != NULL)
+            for (i = 0; i < PREVBG_NUM; i++)
+            {
+                Object *item = (Object *)IIntuition->IDoMethod(m_prevmenu[m], MM_FINDID, 0, i + 1);
 
-            if (item != NULL)
-                IIntuition->SetAttrs(item, MA_Selected, i == bg, TAG_DONE);
-        }
+                if (item != NULL)
+                    IIntuition->SetAttrs(item, MA_Selected, i == bg, TAG_DONE);
+            }
     if (bg == m_cfg->GetPreviewBg())
         return;
     m_cfg->SetPreviewBg(bg);
@@ -878,9 +888,12 @@ void CGUI :: FreeContextMenus()
             IIntuition->DisposeObject(m_ctxmenu[i]);
         m_ctxmenu[i] = NULL;
     }
-    if (m_prevmenu != NULL)
-        IIntuition->DisposeObject(m_prevmenu);
-    m_prevmenu = NULL;
+    for (i = 0; i < 2; i++)
+    {
+        if (m_prevmenu[i] != NULL)
+            IIntuition->DisposeObject(m_prevmenu[i]);
+        m_prevmenu[i] = NULL;
+    }
     /* After the window (and so the tree) is gone. */
     FreeThumbs(TRUE);
     if (treeclass != NULL)
@@ -902,16 +915,17 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
 
     msg->Menu = NULL;
     msg->Context = NULL;
-    /* Over a preview: the background behind them. */
+    /* Over a preview: the background behind them, and copying its
+       image to the other one. */
     for (int i = 0; i < 2; i++)
     {
         struct Gadget *g = m_previewgad[i];
 
-        if (g != NULL && m_prevmenu != NULL && win->MouseX >= g->LeftEdge && win->MouseY >= g->TopEdge &&
+        if (g != NULL && m_prevmenu[i] != NULL && win->MouseX >= g->LeftEdge && win->MouseY >= g->TopEdge &&
             win->MouseX < g->LeftEdge + g->Width && win->MouseY < g->TopEdge + g->Height)
         {
-            msg->Menu = m_prevmenu;
-            msg->Context = &m_prevctx;
+            msg->Menu = m_prevmenu[i];
+            msg->Context = &m_prevctx[i];
             return;
         }
     }
@@ -1045,7 +1059,7 @@ void CGUI :: PictureTransparencyEntry(struct ExpEntry *e)
 
 /* ---- Small windows ---------------------------------------------------- */
 
-enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET};
+enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET, DLG_TYPE};
 
 /* The name field's edit hook: Esc ends the editing with the code 0x1B,
    so the dialog can tell it from Return (the gadget gives no code of
@@ -1204,15 +1218,34 @@ static Object *Buttons(const char *ok)
     EndGroup;
 }
 
-/* Asks for a name (and, with w and h, a size). FALSE: cancelled. */
-BOOL CGUI :: AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h)
+/* The types a new icon can have (WBDISK is 1), as Edit Icon Data shows
+   them. */
+static CONST_STRPTR newtypes[] = {"Disk", "Drawer", "Tool", "Project", "Garbage", NULL};
+
+static Object *TypeChooser(struct Gadget **g, int type)
 {
-    struct Gadget *str = NULL, *wg = NULL, *hg = NULL;
-    Object *dlg, *sizes = NULL;
+    return (Object *)(*g = (struct Gadget *)ChooserObject,
+        GA_ID, DLG_TYPE,
+        CHOOSER_LabelArray, newtypes,
+        CHOOSER_Selected, type >= WBDISK && type <= WBGARBAGE ? type - WBDISK : WBPROJECT - WBDISK,
+    EndObject);
+}
+
+/* Asks for a name (and, with w and h, a size; with type, a type).
+   FALSE: cancelled. */
+BOOL CGUI :: AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h, int *type)
+{
+    struct Gadget *str = NULL, *wg = NULL, *hg = NULL, *tg = NULL;
+    Object *dlg, *sizes = NULL, *types = NULL;
     STRPTR s = NULL;
     uint32 v;
     BOOL ok;
 
+    if (type != NULL)
+        types = HGroupObject,
+            LAYOUT_AddChild, TypeChooser(&tg, *type),
+            Label("Type"),
+        EndGroup;
     if (w != NULL && h != NULL)
         sizes = HGroupObject,
             LAYOUT_AddChild, wg = (struct Gadget *)IntegerObject,
@@ -1235,6 +1268,7 @@ BOOL CGUI :: AskName(const char *title, const char *text, char *name, size_t siz
                 STRINGA_TextVal, name, STRINGA_MaxChars, NAMELEN - 1,
             EndObject,
             CHILD_MinWidth, 260,
+            types != NULL ? LAYOUT_AddChild : TAG_IGNORE, types,
             sizes != NULL ? LAYOUT_AddChild : TAG_IGNORE, sizes,
             LAYOUT_AddChild, Buttons("_OK"),
             CHILD_WeightedHeight, 0,
@@ -1253,6 +1287,11 @@ BOOL CGUI :: AskName(const char *title, const char *text, char *name, size_t siz
             *w = (int32)v;
             IIntuition->GetAttr(INTEGER_Number, (Object *)hg, &v);
             *h = (int32)v;
+        }
+        if (tg != NULL)
+        {
+            IIntuition->GetAttr(CHOOSER_Selected, (Object *)tg, &v);
+            *type = (int)v + WBDISK;
         }
     }
     IIntuition->DisposeObject(dlg);
@@ -1315,17 +1354,23 @@ static int SizeGadget(struct Window *win, uint32 id, uint16 code, void *data)
 }
 
 /* The size window: a choice of common sizes, or any width and height
-   from 16 to 256, then Use or Cancel. FALSE: cancelled. */
-BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h)
+   from 16 to 256, then Use or Cancel; with type (New Icon), the type
+   first, as in Edit Icon Data. FALSE: cancelled. */
+BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type)
 {
     struct SizeGads sg;
-    Object *dlg;
+    struct Gadget *tg = NULL;
+    Object *dlg, *tc = NULL;
     uint32 v;
     BOOL ok;
 
+    if (type != NULL)
+        tc = TypeChooser(&tg, *type);
     dlg = DIALOG(title),
         WINDOW_Layout, VGroupObject,
             LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            tc != NULL ? LAYOUT_AddChild : TAG_IGNORE, tc,
+            tc != NULL ? CHILD_Label : TAG_IGNORE, tc != NULL ? LabelObject, LABEL_Text, "Type", LabelEnd : NULL,
             LAYOUT_AddChild, sg.preset = (struct Gadget *)ChooserObject,
                 GA_ID, DLG_PRESET, GA_RelVerify, TRUE,
                 CHOOSER_LabelArray, presetnames,
@@ -1358,6 +1403,11 @@ BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h)
         *w = (int32)v < 16 ? 16 : (int32)v > 256 ? 256 : (int32)v;
         IIntuition->GetAttr(INTEGER_Number, (Object *)sg.h, &v);
         *h = (int32)v < 16 ? 16 : (int32)v > 256 ? 256 : (int32)v;
+        if (tg != NULL)
+        {
+            IIntuition->GetAttr(CHOOSER_Selected, (Object *)tg, &v);
+            *type = (int)v + WBDISK;
+        }
     }
     IIntuition->DisposeObject(dlg);
     return ok;
@@ -1565,8 +1615,9 @@ void CGUI :: ExpNewIcon(const char *dirrel)
     CProject *p = new CProject;
     char name[NAMELEN] = "", rel[EXP_RELLEN], path[1024];
     int32 w, h;
+    int type = m_cfg->GetNewType(), loaded = type;
 
-    if (p->LoadDefaultIcon(m_type) != SUCCESS)
+    if (p->LoadDefaultIcon(type) != SUCCESS)
     {
         delete p;
         return;
@@ -1575,7 +1626,7 @@ void CGUI :: ExpNewIcon(const char *dirrel)
     h = m_newiconh != 0 ? m_newiconh : (int32)p->GetHeight();
     for (;;)
     {
-        if (!AskName("New icon", "Name of the new icon:", name, sizeof(name), &w, &h))
+        if (!AskName("New icon", "Name of the new icon:", name, sizeof(name), &w, &h, &type))
         {
             p->FreeIcon();
             delete p;
@@ -1589,6 +1640,20 @@ void CGUI :: ExpNewIcon(const char *dirrel)
             Ask(MainWindow(), "There is something called\n%s\nhere already.", "OK", name);
         else
             break;
+    }
+    /* Another type: its default icon; iconed keeps the type. */
+    if (type != loaded)
+    {
+        m_cfg->SetNewType(type);
+        m_cfg->SaveConfig(this);
+        p->FreeIcon();
+        delete p;
+        p = new CProject;
+        if (p->LoadDefaultIcon(type) != SUCCESS)
+        {
+            delete p;
+            return;
+        }
     }
     w = w < 16 ? 16 : w > 256 ? 256 : w;
     h = h < 16 ? 16 : h > 256 ? 256 : h;

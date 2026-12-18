@@ -25,6 +25,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
    @{" The view           " LINK View}  Zoom, grid, scrolling, moving
    @{" Icon size          " LINK IconSize}  The icon's width and height
+   @{" Icon data          " LINK IconData}  Type, tool types, position...
    @{" Colours            " LINK Colours}  Palette, colour wheel, alpha
    @{" Alpha channel      " LINK Alpha}  Editing the transparency
    @{" Layers             " LINK Layers}  Working with layers
@@ -106,11 +107,10 @@ changes that are not saved.
 
 From left to right:
 
-   @{b}New icon@{ub}            A new, empty icon in a new tab. Its
-                       type is the one chosen in the Icon Type menu;
-                       a window asks its @{"size" LINK IconSize}.
-   @{b}Open@{ub}                Opens an icon (.info), or one saved
-                       with its layers (.iced), in a new tab.
+   @{b}New icon@{ub}            A new, empty icon in a new tab. A
+                       window asks its type and @{"size" LINK IconSize}.
+   @{b}Open@{ub}                Opens an icon (.info), one saved with
+                       its layers (.iced), or a picture, in a new tab.
    @{b}Save icon@{ub}           Saves the icon (asks for a name if it
                        has none yet).
    @{b}Save icon as@{ub}        Saves the icon under a new name.
@@ -165,12 +165,52 @@ While the icon is open, making it larger again brings them back; once
 it is saved, only what fits the size is kept. Changing the size is not
 undone with Undo.
 
-New Icon opens the same window, so you choose the size of the new
-icon first. In a @{"project" LINK Projects} it starts at the size last
+New Icon opens the same window with a Type chooser above the size,
+so you choose the type and the size of the new icon first. The type
+(Disk, Drawer, Tool, Project or Garbage) gives the new icon its
+default image and its @{"icon data" LINK IconData}; iconed keeps the
+last type for the next New Icon, also after a restart. The size in a @{"project" LINK Projects} starts at the size last
 chosen in that project, which the project file keeps; without a
 project, at the size last chosen since you left one, or the default
 icon's size. New icon... in the explorer starts from it too, and sets
 it.
+
+@ENDNODE
+
+@NODE IconData "Icon data"
+
+@{b}Icon data@{ub}
+
+Icon > Edit Icon Data... (Amiga+I) opens a window with the icon's
+Workbench data, as Workbench's Information window shows it:
+
+   Type           Disk, Drawer, Tool, Project, Garbage, Device, Kick
+                  or AppIcon.
+   Default tool   The program that opens a project (and a disk's
+                  tool); for projects and disks only.
+   Stack          The stack size a tool or project is started with.
+   Tool types     The icon's tool types, one per line. Click a line
+                  to edit it in the field below; Return, or choosing
+                  another line, puts it back. New adds a line,
+                  Delete removes the chosen one. Empty lines are
+                  left out. Up to 256 lines of up to 1023
+                  characters; an icon with more asks first.
+   Fixed position Whether the icon has a position of its own on
+                  Workbench, and its X and Y; without it Workbench
+                  places the icon itself.
+   Frameless      The icon is drawn without a frame.
+   Drawer window  For disks, drawers and the trashcan: where the
+                  window opens (Left, Top, Width, Height), what it
+                  is viewed by (Icons, Name, Date, Size or Type) and
+                  whether it shows only icons or all files. Default
+                  takes Workbench's own choice.
+
+Parts that the type does not use are disabled. Use puts the data into
+the icon, Cancel leaves it as it was. The data is saved with the icon
+(Save icon, Export, Build) and kept in the @{".iced file" LINK SaveLayers};
+an icon opened from a .info file starts with that file's data. Editing
+the data is not undone with Undo. The file comment and the protection
+bits are not part of the icon, so they are not here.
 
 @ENDNODE
 
@@ -215,10 +255,17 @@ its own square, over a checkerboard so that you can see the
 transparency. Hold the mouse button on a preview to see the other
 image in its place for a moment.
 
-To start the selected image from the normal one, use Images/Copy Image
-(see @{"The menus" LINK Menus}), then for example the
-@{"Effects" LINK Effects} window's Glow Default button. Copy Image
-copies the current layer's effects along with its pixels.
+The right mouse button over a preview gives a menu: the background
+behind the previews (Checkered, Grey, Black or White), and "Copy to
+Selected image" (over the normal image) or "Copy to Normal image"
+(over the selected one). The copy asks first, since it overwrites the
+other image: all layers are copied, each with its effects for that
+image. It can't be undone: Undo of the image copied to starts afresh
+from the copy.
+
+To start the selected image from the normal one, use Copy to Selected
+image, then for example the @{"Effects" LINK Effects} window's Glow
+Default button.
 
 @ENDNODE
 
@@ -460,7 +507,7 @@ later; use Save icon to make the icon itself.
 
    @{b}Open@{ub}               (toolbar, or Icon/Open..., Amiga+O)
                       opens an .iced file in a new tab, like an
-                      icon. Save icon then writes name.info beside
+                      icon or a picture. Save icon then writes name.info beside
                       it.
    @{b}Save with layers@{ub}   (toolbar, or Icon/Save with Layers,
                       Amiga+L) saves the .iced file; the first time
@@ -565,7 +612,8 @@ drawer, or click its mark, to open or close it. Drag an entry onto a
 drawer to move it there (below the last entry: into the project's own
 drawer). The mouse wheel scrolls the explorer.
 
-Double-click a picture to open it in an image tab. A picture can't be
+Double-click a picture to open it in an image tab (Open... in the
+Icon menu opens one too). A picture can't be
 changed there: zoom (1x to 16x), select an area with the Select tool
 and Copy it, then Paste it into an icon or paint with it as a brush.
 A picture larger than 4096 x 4096 pixels asks first, since it takes
@@ -597,8 +645,8 @@ of a selected entry work on all of them.
 The right mouse button over the explorer gives a menu for the entry
 under the pointer:
 
-   New icon...      Asks for a name and a size and opens the new icon
-                    (the Icon Type menu gives its type). Over a drawer
+   New icon...      Asks for a name, a type and a size and opens the
+                    new icon (iconed keeps the type). Over a drawer
                     it goes into that drawer; below the last entry,
                     into the project's own drawer.
    New drawer...    Makes a drawer, without an icon.
@@ -711,17 +759,22 @@ The buttons at the bottom:
                 change back in one step (choose the layer in the
                 Layers panel first), together with its painting,
                 in the order you made them.
+   @{b}Apply@{ub}        Writes the chosen layer's effects, as the
+                window shows them, into its pixels on the image
+                you edit, and closes the window; it asks first.
+                Disabled while the layer has no effects on.
    @{b}Cancel@{ub}       Closes the window and leaves the effects as
                 they were.
 
 @{b}A selected image in two clicks:@{ub} choose the selected image,
-use Images/Copy Image from the normal one if it is empty, open Effects
+use Copy to Selected image (right mouse button over the normal
+preview) if it is empty, open Effects
 and click the Glow Default button, then Use. When the glow is cut off
 at the edges of the icon, make room for it first: open
 @{"Transform" LINK Transform} and click the Size Default button.
 
-@{b}Effects into the pixels:@{ub} Images/Apply Effects writes the
-current layer's effects on the image you edit into its pixels, and
+@{b}Effects into the pixels:@{ub} the Apply button writes the
+layer's effects on the image you edit into its pixels, and
 switches them off; the old way, for when you want to paint on top of
 the glow, for example. It is two undo steps: the first Undo gives
 the layer back its own pixels without effects, the second its
@@ -812,8 +865,8 @@ with the painting on that layer and image.
 
 Not undone: Add, Remove, Rename and Move of layers, showing or hiding
 them, and Icon Size. The arrow buttons start the undo of the
-image you edit afresh, Copy Image that of the image it copies to, and
-Load Image that of both images.
+image you edit afresh, and Copy to Normal or Selected image that of
+the image it copies to.
 
 @ENDNODE
 
@@ -837,10 +890,14 @@ Load Image that of both images.
 
 @{b}Icon@{ub} (the icon in the current tab)
 
-   New Icon            Amiga+N   A new icon in a new tab, at the size
-                                 you choose.
-   Open...             Amiga+O   Opens an icon or an .iced file in a
-                                 new tab.
+   New Icon            Amiga+N   A new icon in a new tab, of the
+                                 type and size you choose.
+   Open...             Amiga+O   Opens an icon, an .iced file or a
+                                 picture in a new tab. A picture is
+                                 known by what it holds, whatever
+                                 its name; a file with an icon (a
+                                 tool, a project) opens its icon.
+                                 Any other file gets a warning.
    Save Icon           Amiga+S   Saves the icon (in a project: its
                                  .iced file).
    Save Icon as...     Amiga+A   Saves it under a new name.
@@ -851,27 +908,9 @@ Load Image that of both images.
                                  (.info) of the current tab.
    Icon Size...        Amiga+K   Sets the width and height of the icon
                                  (see @{"Icon size" LINK IconSize}).
+   Edit Icon Data...   Amiga+I   Type, tool types, position and more
+                                 (see @{"Icon data" LINK IconData}).
    Close Icon          Amiga+W   Closes the icon in the current tab.
-
-@{b}Icon Type@{ub}
-
-   Disk, Drawer, Tool, Project, Garbage (Amiga+1 to Amiga+5): the type
-   of the next icon made with New Icon.
-
-@{b}Images@{ub}
-
-   Copy Image          Amiga+C   Copies the image you edit to the other
-                                 image (normal to selected, or back),
-                                 with the current layer's effects.
-   Load Image...       Amiga+J   Loads a picture (any format that
-                                 datatypes can read, with its alpha
-                                 channel) into the image you edit.
-                                 The icon takes the size of the
-                                 picture (at most 256 x 256).
-   Apply Effects                 Writes the current layer's
-                                 @{"effects" LINK Effects} on the image
-                                 you edit into its pixels and
-                                 switches them off (two undo steps).
 
 @{b}Settings@{ub}
 
@@ -882,7 +921,8 @@ Load Image that of both images.
                                  default), Grey, Black or White.
                                  iconed keeps the choice. A
                                  right-click on either preview
-                                 offers the same choice.
+                                 offers the same choice (and the
+                                 copy to the other image).
    Dark Mode                     Dark colours, on iconed's own
                                  screen (see @{"Settings" LINK Settings}).
 
@@ -988,8 +1028,9 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Eraser            " LINK Tools}
    @{"Glow              " LINK Effects}
    @{"Grid              " LINK View}
+   @{"Icon data         " LINK IconData}
    @{"Icon size         " LINK IconSize}
-   @{"Icon type         " LINK Menus}
+   @{"Icon type         " LINK IconData}
    @{"Installation      " LINK Intro}
    @{"Keyboard          " LINK Keys}
    @{"Layers            " LINK Layers}
@@ -1008,6 +1049,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Shadow            " LINK Effects}
    @{"Size              " LINK Transform}
    @{"Tabs              " LINK Tabs}
+   @{"Tool types        " LINK IconData}
    @{"Toolbar images    " LINK TBImages}
    @{"Transform         " LINK Transform}
    @{"Undo and redo     " LINK Undo}

@@ -283,7 +283,7 @@ void CGUI :: NewIconFromPicture(BOOL whole)
         return;
     }
     p = new CProject;
-    if (p->LoadDefaultIcon(m_type) != SUCCESS)
+    if (p->LoadDefaultIcon(m_cfg->GetNewType()) != SUCCESS)
     {
         delete p;
         free(img);

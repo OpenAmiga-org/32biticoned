@@ -26,13 +26,14 @@
 #include "project.h"
 #include "effects.h"
 #include "fxwin.h"
+#include "workspace.h"
 
 enum
 {
     FXID_BRIGHT = FXPV_NATURAL + 1, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF,
     FXID_BRIGHTON, FXID_GLOWON, FXID_SHADOWON,
     FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF,
-    FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_LAYER, FXID_COUNT
+    FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_LAYER, FXID_APPLY, FXID_COUNT
 };
 
 #define FX_HISTORY 64
@@ -529,9 +530,13 @@ static void FxPush(struct FxState *fx, Object **gad, struct Window *win, BOOL sl
 static void FxUndoButtons(struct FxState *fx, Object **gad, struct Window *win)
 {
     struct FxLayer *l = &fx->layer[fx->sel];
+    struct LayerFx f;
 
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_UNDO], win, NULL, GA_Disabled, l->pos == 0, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_REDO], win, NULL, GA_Disabled, l->pos == l->top, TAG_DONE);
+    /* Apply: only with an effect switched on. */
+    FxGet(fx, gad, &f);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_APPLY], win, NULL, GA_Disabled, !LayerFxActive(&f), TAG_DONE);
 }
 
 void CGUI :: Effects()
@@ -544,7 +549,7 @@ void CGUI :: Effects()
     struct Window *mainwin, *win;
     Object *gad[FXID_COUNT], *fxwin;
     struct LayerFx p;
-    uint32 sigmask, result, use = FALSE;
+    uint32 sigmask, result, use = FALSE, apply = FALSE;
     uint16 code;
     BOOL done = FALSE;
     int i;
@@ -714,6 +719,9 @@ void CGUI :: Effects()
                 LAYOUT_AddChild, FxButton(gad, FXID_USE, "U_se"),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, EndObject,
+                LAYOUT_AddChild, FxButton(gad, FXID_APPLY, "A_pply"),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
                 LAYOUT_AddChild, FxButton(gad, FXID_CANCEL, "_Cancel"),
                 CHILD_WeightedWidth, 0,
             EndObject,
@@ -868,6 +876,13 @@ void CGUI :: Effects()
                         use = TRUE;
                         done = TRUE;
                         break;
+                    case FXID_APPLY:
+                        /* Use, then the chosen layer's effects go into
+                           its pixels (ApplyEffects, below). */
+                        if (Ask(win, "This will apply the effects to the image data for this layer.",
+                            "Apply|Cancel", NULL) != 0)
+                            use = apply = TRUE, done = TRUE;
+                        break;
                     case FXID_CANCEL:
                         done = TRUE;
                         break;
@@ -918,6 +933,12 @@ void CGUI :: Effects()
             ok = StoreEffects(m_proj->GetLayerFx(i, m_state), &f);
         }
         SelectLayer(cur);
+        if (ok && apply && !fx->layer[fx->sel].hidden)
+        {
+            SelectLayer(fx->sel);
+            ApplyEffects();
+            SelectLayer(cur);
+        }
         LayersChanged();
         ShowDoc();
         if (!ok)

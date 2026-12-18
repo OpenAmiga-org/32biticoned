@@ -38,6 +38,26 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
 #define MAXLAYERS 16
 #define LAYERNAMELEN 32
 
+/* The icon's Workbench data, as Edit icon data shows it. */
+#define MAXTOOLTYPES 256
+#define TOOLTYPELEN 1024
+struct IconInfo
+{
+        int type;                       /* WBDISK ... WBAPPICON */
+        int32 stack;
+        BOOL fixed;                     /* a position of its own on Workbench */
+        int32 x, y;
+        BOOL frameless;
+        char deftool[TOOLTYPELEN];
+        int numtt;
+        char tt[MAXTOOLTYPES][TOOLTYPELEN];
+        /* The drawer window (disks, drawers, the trashcan). */
+        int32 left, top, width, height;
+        uint16 viewmode;                /* DDVM_... */
+        uint32 show;                    /* DDFLAGS_SHOW... */
+        BOOL cut;                       /* tool types left out or cut short */
+};
+
 /* A layer: its two images (normal, selected) and, while it is not the
    current layer, its undo. The current layer's images are the project's
    own bitmaps (GetBitMap) and its undo is in CGUI, so the paint code
@@ -99,6 +119,14 @@ private:
         int m_numcolors;
         uint8 m_tmask[32];                      /* the transparent colours, a bit each */
         int m_owntransp;                        /* TRANSP_... */
+        /* Edit icon data: the DiskObject points at these instead of its
+           own strings while they are set; FreeIcon puts its own back. */
+        BOOL m_ownset;
+        STRPTR m_origtool, *m_origtt;
+        struct DrawerData *m_origdd;
+        char *m_owntool, **m_owntt;
+        struct DrawerData *m_owndd;
+        void FreeOwnData();
         int LoadIcon();
         BOOL Buffers();
         void ReadPalette(Object *dto, struct BitMapHeader *bmh, uint32 *argb, uint32 alpha);
@@ -121,6 +149,13 @@ public:
                 memset(m_tmask, 0, sizeof(m_tmask));
                 m_owntransp = TRANSP_NONE;
                 m_width = m_height = 0;
+                m_ownset = FALSE;
+                m_origtool = NULL;
+                m_origtt = NULL;
+                m_origdd = NULL;
+                m_owntool = NULL;
+                m_owntt = NULL;
+                m_owndd = NULL;
         }
         /* An image tab: a picture, read-only, at its own size. Its icon
            bitmaps exist (256 x 256, empty) so that code meant for icons
@@ -140,11 +175,13 @@ public:
            others opaque. */
         BOOL SetTransparent(const uint8 *mask);
         int LoadDefaultIcon(int type);
+        /* The icon's Workbench data (type, tool types, ...). */
+        BOOL GetIconInfo(struct IconInfo *ii);
+        BOOL SetIconInfo(const struct IconInfo *ii);
         int LoadDiskIcon(char *name);
         int LoadBitMappedIcon();
         int LoadPaletteMappedIcon();
         int SaveIcon(char *name);
-        int LoadImage(char *name, int state);
         /* An image of the icon from ARGB (w x h, at most 256 x 256); the
            icon gets that size. */
         BOOL SetImageARGB(const uint32 *argb, int w, int h, int state);
@@ -182,7 +219,6 @@ public:
         {
             return m_alphabm[state];
         }
-        void CopyImage(int state);
         void MoveLeft(int state);
         void MoveRight(int state);
         void MoveUp(int state);

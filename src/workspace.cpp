@@ -30,7 +30,6 @@
 #include "workspace.h"
 
 extern char defname[];
-extern int icontypes[];
 
 /* ---- The project file ----------------------------------------------------
 
@@ -795,9 +794,6 @@ BOOL CGUI :: OpenProjectDialog(Object *refwin)
 /* The menu strip, with the recent projects in the Project menu. */
 struct Menu *CGUI :: BuildMenus()
 {
-    static const LONG typeexclude[] = {30, 29, 27, 23, 15};
-    static const char *typenames[] = {"Disk   ", "Drawer ", "Tool   ", "Project", "Garbage"};
-    static const char *typekeys[] = {"1", "2", "3", "4", "5"};
     struct NewMenu *nm = m_newmenu;
     struct Menu *strip;
     char pname[64];
@@ -842,18 +838,10 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "Save with Layers as...", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Export Icon...", 0, NM_ITEMDISABLED, 0, 0);
     ADDMENU(NM_ITEM, "Icon Size...", "K", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Edit Icon Data...", "I", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);
 
-    ADDMENU(NM_TITLE, "Icon Type", 0, 0, 0, 0);
-    for (i = 0; i < 5; i++)
-        ADDMENU(NM_ITEM, typenames[i], typekeys[i], CHECKIT | (m_type == icontypes[i] ? CHECKED : 0), typeexclude[i], 0);
-    ADDMENU(NM_TITLE, "Images", 0, 0, 0, 0);
-    ADDMENU(NM_ITEM, "Copy Image", "C", 0, 0, 0);
-    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
-    ADDMENU(NM_ITEM, "Load Image...", "J", 0, 0, 0);
-    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
-    ADDMENU(NM_ITEM, "Apply Effects", 0, 0, 0, 0);
     ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);
     /* Dark Mode needs the own screen: Workbench's colours are the system's. */
     ADDMENU(NM_ITEM, "Own Screen", 0, CHECKIT | MENUTOGGLE | (m_ownscreen ? CHECKED : 0) |

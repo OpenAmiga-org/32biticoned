@@ -166,8 +166,8 @@ From user feedback: iconed shows where the pointer is on the icon.
 
 Today's first menu (also called Project, with the icon items) becomes
 the **Icon** menu, for the current tab: New icon, Open..., Save, Save
-with layers (as)..., Export icon, Close. The Icon Type and
-Images menus stay.
+with layers (as)..., Export icon, Icon size..., Edit icon data...,
+Close. (12f: the Icon Type and Images menus are gone.)
 
 ## Files in a project
 
@@ -471,7 +471,7 @@ today). Image tabs are read-only, so they never get the mark.
     is first reduced by a whole factor, a row at a time, so a large
     picture needs no second copy in memory.
   - Both images of the new icon (normal and selected) get the picture;
-    it opens as an Unnamed icon of the current Icon Type, changed, to be
+    it opens as an Unnamed icon of New Icon's last type, changed, to be
     saved as any new icon.
   - The window starts with the last choice for that picture (in a
     project, kept in the project file's ISIZ chunk, following the
@@ -570,8 +570,21 @@ Each step is useful on its own.
       Settings > Preview Background, or a menu on a right-click over
       either preview: Checkered (the default), Grey, Black or White,
       kept in the config's flags.
-    - 12f. Menus: remove the Images menu, and move Icon type into the
-      Icon menu. (Done: the Sketchboard menu is gone; Icon Size... in the
+    - 12f. (Done) Menus: remove the Images menu, and move Icon type into the
+      Icon menu. The Images menu is gone: Copy Image became "Copy to
+      Selected/Normal image" in the previews' right-click menu (all
+      layers with their effects, after a warning; the target image's
+      undo starts afresh), Load Image... became a wider Open... (any
+      file: .info and .iced by name, a datatypes picture by its
+      contents, a file with a .info beside it opens that icon, else a
+      warning), and Apply Effects became the Effects
+      window's Apply button (between Use and Cancel, after a warning).
+      The Icon Type menu became Icon > Edit Icon Data... (Amiga+I,
+      icondata.cpp): type, default tool, stack, tool types, position,
+      frameless and the drawer window, put into the DiskObject (so the
+      .iced file's embedded .info keeps them); New Icon and the
+      explorer's New icon... ask the type (Type chooser), kept in the
+      config's flags (CFGF_NEWTYPE). Also: the Sketchboard menu is gone; Icon Size... in the
       Icon menu, Amiga+K, and an Icon size button open a size window,
       common sizes or any width and height, Use and Cancel. New Icon
       asks the size in it; the project file keeps the last one (NSIZ),

@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o treegadget.o transpwin.o newfrompic.o build.o thumbs.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o treegadget.o transpwin.o newfrompic.o build.o thumbs.o icondata.o
 
 iconed : $(objects)
 	$(CXX) $(objects) -lauto -lraauto -athread=single -o iconed
@@ -42,6 +42,9 @@ workspace.o : workspace.cpp gui.h config.h project.h workspace.h
 
 explorer.o : explorer.cpp gui.h config.h project.h workspace.h treegadget.h
 	$(CXX) explorer.cpp -c $(CXXFLAGS)
+
+icondata.o : icondata.cpp gui.h project.h workspace.h
+	$(CXX) icondata.cpp -c $(CXXFLAGS)
 
 treegadget.o : treegadget.cpp treegadget.h
 	$(CXX) treegadget.cpp -c $(CXXFLAGS)
