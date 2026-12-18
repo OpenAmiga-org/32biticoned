@@ -85,8 +85,52 @@ static const char *TBImage(const char *name)
 char defname[]="Unnamed";
 char scrname[]="32BitIconEd";
 
-UWORD areapt[]={0xF0F0, 0xF0F0, 0xF0F0, 0xF0F0, 0x0F0F, 0x0F0F, 0x0F0F, 0x0F0F,
-0xF0F0, 0xF0F0, 0xF0F0, 0xF0F0, 0x0F0F, 0x0F0F, 0x0F0F, 0x0F0F};
+/* The transparency checkerboard in a box, its squares from the box's
+   corner: the colours and square size of the Settings window. */
+static void DrawChecker(struct RastPort *rp, int32 x0, int32 y0, int32 w, int32 h)
+{
+    int32 n = g_uicol.checksize, x, y;
+    uint32 *buf;
+
+    if (w <= 0 || h <= 0)
+        return;
+    /* In one go: small squares would be many fills. */
+    if ((buf = (uint32 *)malloc(w * h * 4)) != NULL)
+    {
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+                buf[y * w + x] = 0xFF000000 | g_uicol.rgb[((x / n) ^ (y / n)) & 1 ? UIC_CHECKDARK : UIC_CHECKLIGHT];
+        IGraphics->BltBitMapTags(
+            BLITA_Source, buf,
+            BLITA_SrcType, BLITT_ARGB32,
+            BLITA_SrcBytesPerRow, w * 4,
+            BLITA_Dest, rp,
+            BLITA_DestType, BLITT_RASTPORT,
+            BLITA_DestX, x0,
+            BLITA_DestY, y0,
+            BLITA_Width, w,
+            BLITA_Height, h,
+        TAG_DONE);
+        free(buf);
+        return;
+    }
+    for (y = 0; y < h; y += n)
+        for (x = 0; x < w; x += n)
+        {
+            IGraphics->SetRPAttrs(rp, RPTAG_APenColor,
+                0xFF000000 | g_uicol.rgb[((x / n) ^ (y / n)) & 1 ? UIC_CHECKDARK : UIC_CHECKLIGHT], TAG_DONE);
+            IGraphics->RectFill(rp, x0 + x, y0 + y, x0 + min(x + n, w) - 1, y0 + min(y + n, h) - 1);
+        }
+}
+
+/* The grid's colour (Settings): the screen's dark edge pen by default. */
+static void GridPen(struct RastPort *rp)
+{
+    if (g_uicol.rgb[UIC_GRID] == UIC_SCREENPEN)
+        IGraphics->SetAPen(rp, UIPen(SHADOWPEN));
+    else
+        IGraphics->SetRPAttrs(rp, RPTAG_APenColor, 0xFF000000 | g_uicol.rgb[UIC_GRID], TAG_DONE);
+}
 
 
 extern uint32 colortable[256];
@@ -514,7 +558,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     if (m_grid)
     {
         rp.BitMap = bm2;
-        IGraphics->SetAPen(&rp, UIPen(SHADOWPEN));
+        GridPen(&rp);
         for (x = 0; x < width; x++)
         {
             IGraphics->Move(&rp, ((x + 1) * m_scale) - 1, 0);
@@ -658,7 +702,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
             IGraphics->BitMapScale(&bsa);
             IGraphics->FreeBitMap(bm2);
             rp.BitMap = bm;
-            IGraphics->SetAPen(&rp, UIPen(SHADOWPEN));
+            GridPen(&rp);
             /* Below 4x the grid would hide the picture. */
             if (gui->GetGrid() && scale >= 4)
             {
@@ -800,12 +844,8 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         }
         break;
     default:
-        /* The same greys as everywhere transparency is shown. */
-        IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0xFF999999, RPTAG_BPenColor, 0xFFCCCCCC, TAG_DONE);
-        IGraphics->SetDrMd(&rp, JAM2);
-        SetAfPt(&rp, areapt, 3);
-        IGraphics->RectFill(&rp, ox, oy, ox + iw - 1, oy + ih - 1);
-        SetAfPt(&rp, NULL, 0);
+        /* The same colours as everywhere transparency is shown. */
+        DrawChecker(&rp, ox, oy, iw, ih);
         break;
     }
     IGraphics->BltBitMapTags(
@@ -2295,37 +2335,8 @@ int CGUI :: Handle()
             }
             if (menunum == MENU_SETTINGS)
             {
-                struct MenuItem *item = IIntuition->ItemAddress(win->MenuStrip, menu);
-
-                /* A pick lost while a modal window was open still moved
-                   the checkmark: go by the checkmark. */
-                if (itemnum == ITEM_OWNSCREEN && item != NULL)
-                {
-                    if (((item->Flags & CHECKED) != 0) != m_ownscreen)
-                        m_switchscreen = TRUE;
-                }
-                else if (itemnum == ITEM_DARKMODE && item != NULL)
-                {
-                    if (((item->Flags & CHECKED) != 0) != m_cfg->GetDark())
-                    {
-                        m_cfg->SetDark((item->Flags & CHECKED) != 0);
-                        m_switchscreen = m_switchdark = TRUE;
-                    }
-                }
-                else if (itemnum == ITEM_PREVIEWBG)
-                {
-                    struct MenuItem *sub;
-                    int i;
-
-                    /* item is the subitem picked: its parent holds them all. */
-                    item = IIntuition->ItemAddress(win->MenuStrip, FULLMENUNUM(MENU_SETTINGS, ITEM_PREVIEWBG, NOSUB));
-                    for (sub = item != NULL ? item->SubItem : NULL, i = 0; sub != NULL && i < PREVBG_NUM; sub = sub->NextItem, i++)
-                        if (sub->Flags & CHECKED)
-                        {
-                            SetPreviewBackground(i);
-                            break;
-                        }
-                }
+                if (itemnum == ITEM_SETTINGS)
+                    SettingsWindow();
                 break;
             }
             if (m_proj == NULL && !(menunum == MENU_ICON &&
@@ -2820,10 +2831,21 @@ BOOL CGUI :: ObtainPens(CConfig *cfg)
     m_haspens = TRUE;
     /* A missing shared layer's name in the Layers panel: red, lighter on
        a dark screen. */
-    m_redpen = DarkBackground(m_s) ?
-        IGraphics->ObtainBestPen(m_s->ViewPort.ColorMap, 0xFFFFFFFF, 0x70707070, 0x70707070, OBP_Precision, PRECISION_GUI, TAG_DONE) :
-        IGraphics->ObtainBestPen(m_s->ViewPort.ColorMap, 0xC0C0C0C0, 0, 0, OBP_Precision, PRECISION_GUI, TAG_DONE);
+    ObtainRedPen();
     return TRUE;
+}
+
+/* The pen of a missing shared layer's name: the explorer's red
+   (Settings), the light or the dark one. */
+void CGUI :: ObtainRedPen()
+{
+    uint32 c;
+
+    if (m_redpen >= 0)
+        IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_redpen);
+    c = g_uicol.rgb[DarkBackground(m_s) ? UIC_BAD_DARK : UIC_BAD];
+    m_redpen = IGraphics->ObtainBestPen(m_s->ViewPort.ColorMap, ((c >> 16) & 0xFF) * 0x01010101,
+        ((c >> 8) & 0xFF) * 0x01010101, (c & 0xFF) * 0x01010101, OBP_Precision, PRECISION_GUI, TAG_DONE);
 }
 
 /* Draw the zoomed image and the preview again. */

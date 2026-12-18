@@ -81,9 +81,7 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define MENU_PROJECT 0
 #define MENU_ICON 1
 #define MENU_SETTINGS 2
-#define ITEM_OWNSCREEN 0
-#define ITEM_PREVIEWBG 1        /* its subitems: PREVBG_... */
-#define ITEM_DARKMODE 2
+#define ITEM_SETTINGS 0
 #define PREVM_COPY 100     /* the previews' menu: Copy to the other image */
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
@@ -191,6 +189,7 @@ private:
         BOOL m_screensaid;      /* said once already */
         BOOL m_switchscreen;    /* Own Screen was picked: switch after the input */
         BOOL m_switchdark;      /* Dark Mode was picked: the screen opens again */
+        int m_wantown;          /* ... then own screen or not (-1: as it is) */
         BOOL m_haspens;         /* m_pens are obtained on m_s */
         Object *m_win;
         struct MsgPort *m_port;
@@ -500,6 +499,8 @@ private:
         Object *CreateColors(struct Gadget **g);
         void SyncColors();
         BOOL    ObtainPens(CConfig *cfg);
+        void    ObtainRedPen();
+        void    SettingsWindow();
         void    Redraw();
         void    RedrawPreview();
         void    NewIcon();
@@ -526,6 +527,7 @@ public:
                 m_coordvx = m_coordvy = 0;
                 m_coordin = FALSE;
                 m_ownscreen = m_screenforced = m_screensaid = m_switchscreen = m_switchdark = m_haspens = FALSE;
+                m_wantown = -1;
                 m_screenwhy = 0;
                 m_win = NULL;
                 m_sigmask = 0;

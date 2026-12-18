@@ -628,11 +628,11 @@ Each step is useful on its own.
       and add the shared layer anew. An icon keeps only a shared layer's
       place in the stack and whether it is shown; no offset per icon
       (pixels, both images, effects and name live in the shared file).
-    - 12j. A Settings window, as the home for iconed's settings: Own
+    - 12j. (Done) A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
       on the previews stays.
-    - 12k. Colours in the Settings window (needs 12j): the transparency
+    - 12k. (Done) Colours in the Settings window (needs 12j): the transparency
       checkerboard (its two greys, 0x99/0xCC, and the square size), the
       grid colour (now the screen's dark edge pen), the explorer's two
       mark colours (for light and dark backgrounds), and the 16 Dark

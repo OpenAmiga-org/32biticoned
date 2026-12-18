@@ -4,7 +4,7 @@
 
 #include <intuition/intuition.h>
 
-#define VERSION 4
+#define VERSION 5
 #define MAXRECENT 10      /* recent projects kept */
 #define RECENTLEN 512     /* longest path of a project file */
 
@@ -22,9 +22,46 @@ enum {PREVBG_CHECKERED, PREVBG_GREY, PREVBG_BLACK, PREVBG_WHITE, PREVBG_NUM};
 #define CFGF_NEWTYPE_SHIFT 5
 #define CFGF_NEWTYPE_MASK  (15 << CFGF_NEWTYPE_SHIFT)
 
-/* Version 4 (iconed 2.0 beta 2): adds the screen choice and the window
-   on Workbench (winbox is the window on iconed's own screen). */
+/* The colours of the Settings window (0x00RRGGBB each): the
+   transparency checkerboard, the grid, the explorer's marks (on a light
+   and on a dark background) and Dark Mode's 16 screen colours. */
+enum
+{
+    UIC_CHECKLIGHT, UIC_CHECKDARK, UIC_GRID,
+    UIC_NEW, UIC_NEW_DARK, UIC_CHANGED, UIC_CHANGED_DARK, UIC_BAD, UIC_BAD_DARK,
+    UIC_DARK0, UIC_NUM = UIC_DARK0 + 16
+};
+#define UIC_SCREENPEN 0xFFFFFFFF   /* the grid: the screen's dark edge pen */
+#define CHECK_MIN 1                /* the checkerboard's square in the previews */
+#define CHECK_MAX 32
+#define CHECK_DEFAULT 4
+
+struct uicolors
+{
+    uint32 rgb[UIC_NUM];
+    int32 checksize;    /* in the previews; the windows show it twice as large */
+};
+
+/* In use now (config.cpp). */
+extern struct uicolors g_uicol;
+extern const uint32 uicoldefault[UIC_NUM];
+void UiColorsDefault(struct uicolors *c);
+
+/* Version 5 (iconed 2.0 beta 2): adds the colours. */
 struct config
+{
+    int version;
+    struct IBox winbox;
+    uint32 colors[32*3];
+    char recent[MAXRECENT][RECENTLEN];
+    uint32 flags;
+    struct IBox wbbox;
+    struct uicolors uicol;
+};
+
+/* Version 4 (development builds only): adds the screen choice and the
+   window on Workbench (winbox is the window on iconed's own screen). */
+struct config_v4
 {
     int version;
     struct IBox winbox;
@@ -86,6 +123,7 @@ public:
                 numrecent = 0;
                 for (i = 0; i < 32 * 3; i++)
                         colors[i] = (uint32)defaultpalette[i] * 0x01010101;
+                UiColorsDefault(&g_uicol);
         }
         struct IBox *GetWinBox(BOOL ownscreen)
         {

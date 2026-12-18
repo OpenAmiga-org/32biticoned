@@ -132,9 +132,10 @@ The OpenAmiga.org project page described the goal like this:
   - The previews' right mouse button menu has "Copy to Selected image" (over the normal image) or "Copy to Normal image": all layers, with their effects, after a warning. It replaces Images/Copy Image.
   - Open... opens icons, .iced files and pictures: a picture is known by what it holds, whatever its name, and a file with an icon (a tool, a project) opens its icon; any other file gets a warning. It replaces Images/Load Image...
   - The Effects window has an Apply button, between Use and Cancel, that writes the effects into the layer's pixels after a warning. It replaces Images/Apply Effects; the Images menu is gone.
-  - iconed opens on Workbench, so icons can be dragged onto its window. Settings > Own Screen moves it to a 32-bit screen of its own and back, keeping the open icons. On a Workbench of 256 colours or fewer iconed always uses its own screen.
-  - Settings > Preview Background, or a right-click on either preview, chooses what is shown behind the icon in the previews: checkered, grey, black or white.
-  - iconed takes its colours from the screen, as GUI prefs sets them. Settings > Dark Mode opens it on its own screen in dark colours.
+  - iconed opens on Workbench, so icons can be dragged onto its window. Own screen in the Settings window moves it to a 32-bit screen of its own and back, keeping the open icons. On a Workbench of 256 colours or fewer iconed always uses its own screen.
+  - Preview background in the Settings window, or a right-click on either preview, chooses what is shown behind the icon in the previews: checkered, grey, black or white.
+  - iconed takes its colours from the screen, as GUI prefs sets them. Dark mode in the Settings window opens it on its own screen in dark colours.
+  - The Settings window (Settings > Settings...): the screen, Dark Mode, the preview background, and the colours iconed draws with: the transparency checkerboard (and its square size), the grid, the explorer's marks and Dark Mode's colours.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.

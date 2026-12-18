@@ -842,19 +842,10 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);
 
+    /* The screen, the preview background and the colours: the Settings
+       window. */
     ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);
-    /* Dark Mode needs the own screen: Workbench's colours are the system's. */
-    ADDMENU(NM_ITEM, "Own Screen", 0, CHECKIT | MENUTOGGLE | (m_ownscreen ? CHECKED : 0) |
-        ((m_screenforced || m_cfg->GetDark()) ? NM_ITEMDISABLED : 0), 0, 0);
-    ADDMENU(NM_ITEM, "Preview Background", 0, 0, 0, 0);
-    {
-        static const char *bgnames[PREVBG_NUM] = {"Checkered", "Grey", "Black", "White"};
-        int bg = m_cfg->GetPreviewBg();
-
-        for (i = 0; i < PREVBG_NUM; i++)
-            ADDMENU(NM_SUB, bgnames[i], 0, CHECKIT | (bg == i ? CHECKED : 0), ((1 << PREVBG_NUM) - 1) & ~(1 << i), 0);
-    }
-    ADDMENU(NM_ITEM, "Dark Mode", 0, CHECKIT | MENUTOGGLE | (m_cfg->GetDark() ? CHECKED : 0), 0, 0);
+    ADDMENU(NM_ITEM, "Settings...", 0, 0, 0, 0);
     ADDMENU(NM_END, 0, 0, 0, 0, 0);
 
     if ((strip = IGadTools->CreateMenus(nm, TAG_DONE)) != NULL &&
@@ -1324,14 +1315,22 @@ static const UWORD darkpens[NUMDRIPENS + 1] = {
     0, 8, 11, 14, 9, 1, 2, 3, 4, 5, 2, 3,       /* DISABLEDPEN - SELECTSHADOWPEN */
     1, 4, 8, 0, 1, 7, 11, 14, 3, 3, 3,          /* GLYPHPEN - INACTIVEFILLFLATPEN */
     (UWORD)~0};
-#define DK(c) ((ULONG)(c) * 0x01010101UL)
-#define DKRGB(r, g, b) DK(r), DK(g), DK(b)
-static const ULONG darkcolors[16 * 3 + 2] = {16 << 16 | 0,
-    DKRGB(0x2B, 0x2B, 0x2B), DKRGB(0xDD, 0xDD, 0xDD), DKRGB(0x55, 0x55, 0x55), DKRGB(0x12, 0x12, 0x12),
-    DKRGB(0x3A, 0x6E, 0xA5), DKRGB(0xFF, 0xFF, 0xFF), DKRGB(0x3C, 0x3C, 0x3C), DKRGB(0xFF, 0xB0, 0x40),
-    DKRGB(0x80, 0x80, 0x80), DKRGB(0x33, 0x33, 0x33), DKRGB(0x1C, 0x1C, 0x1C), DKRGB(0x44, 0x44, 0x44),
-    DKRGB(0x24, 0x24, 0x24), DKRGB(0x99, 0x99, 0x99), DKRGB(0x20, 0x20, 0x20), DKRGB(0x2B, 0x2B, 0x2B),
-    0};
+/* The 16 colours, from the Settings window, as SA_Colors32 takes them. */
+static ULONG darkcolors[16 * 3 + 2];
+
+static void DarkColors()
+{
+    darkcolors[0] = 16 << 16 | 0;
+    for (int i = 0; i < 16; i++)
+    {
+        uint32 c = g_uicol.rgb[UIC_DARK0 + i];
+
+        darkcolors[1 + i * 3] = ((c >> 16) & 0xFF) * 0x01010101UL;
+        darkcolors[2 + i * 3] = ((c >> 8) & 0xFF) * 0x01010101UL;
+        darkcolors[3 + i * 3] = (c & 0xFF) * 0x01010101UL;
+    }
+    darkcolors[1 + 16 * 3] = 0;
+}
 
 enum {SSET_OK, SSET_FAILED, SSET_NOPENS};
 
@@ -1419,6 +1418,8 @@ BOOL CGUI :: OpenScreenPart(BOOL own)
         else
             id = INVALID_ID;
     }
+    if (dark)
+        DarkColors();
     if (id != INVALID_ID)
         m_s = IIntuition->OpenScreenTags(NULL,
             SA_LikeWorkbench, TRUE,
@@ -1518,9 +1519,10 @@ BOOL CGUI :: SwitchScreen()
 {
     /* Dark Mode picked: the own screen opens again, in its colours. */
     BOOL redo = m_switchdark;
-    BOOL want = redo ? (m_ownscreen || m_cfg->GetDark()) : !m_ownscreen;
+    BOOL want = redo ? (m_cfg->GetDark() || (m_wantown >= 0 ? m_wantown != 0 : m_ownscreen)) : !m_ownscreen;
 
     m_switchdark = FALSE;
+    m_wantown = -1;
     if (m_screenforced && !redo)
         return TRUE;
     /* Workbench first checked: closing iconed's screen and then not
@@ -1549,8 +1551,11 @@ BOOL CGUI :: SwitchScreen()
         {
             Ask(MainWindow(), "iconed can't open on Workbench: it has too few\n"
                 "colours, or none free for iconed's palette.", "OK", NULL);
-            RefreshMenus();     /* the checkmark back */
-            return TRUE;
+            /* Dark Mode turned off as well: its own screen still opens
+               again, in the usual colours. */
+            if (!redo)
+                return TRUE;
+            want = TRUE;
         }
     }
     CancelStroke();

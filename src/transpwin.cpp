@@ -27,7 +27,7 @@ enum {TPID_GRID = 1, TPID_PREVIEW, TPID_OK, TPID_NONE, TPID_CANCEL};
 #define TP_COLS     16
 #define TP_VIEW     320     /* largest size of the preview */
 #define TP_ZOOM     8       /* largest enlargement of a small picture */
-#define TP_CHECK    8       /* checkerboard square */
+#define TP_CHECK    (g_uicol.checksize * 2)  /* checkerboard square (Settings) */
 
 struct TpState
 {
@@ -42,7 +42,7 @@ struct TpState
 
 static uint32 Checker(int x, int y)
 {
-    return (((x / TP_CHECK) ^ (y / TP_CHECK)) & 1) ? 0xFF999999 : 0xFFCCCCCC;
+    return 0xFF000000 | g_uicol.rgb[(((x / TP_CHECK) ^ (y / TP_CHECK)) & 1) ? UIC_CHECKDARK : UIC_CHECKLIGHT];
 }
 
 static void Blit(struct RastPort *rp, uint32 *buf, int w, int h, int x, int y)

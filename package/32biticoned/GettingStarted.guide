@@ -979,17 +979,10 @@ the image it copies to.
 
 @{b}Settings@{ub}
 
-   Own Screen                    Moves iconed to a screen of its own
-                                 and back (see @{"Settings" LINK Settings}).
-   Preview Background            What is shown behind the icon in
-                                 the two previews: Checkered (the
-                                 default), Grey, Black or White.
-                                 iconed keeps the choice. A
-                                 right-click on either preview
-                                 offers the same choice (and the
-                                 copy to the other image).
-   Dark Mode                     Dark colours, on iconed's own
-                                 screen (see @{"Settings" LINK Settings}).
+   Settings...                   The Settings window: the screen,
+                                 Dark Mode, the preview background
+                                 and iconed's colours (see
+                                 @{"Settings" LINK Settings}).
 
 @ENDNODE
 
@@ -1020,10 +1013,48 @@ are kept there too. Without the file it starts with its built-in
 settings (the window fills the screen). The palette of settings saved
 by iconed 1.x is taken over.
 
+@{b}The Settings window@{ub}
+
+Settings > Settings... opens it. OK uses and saves what you chose;
+Cancel (or Esc) leaves everything as it was.
+
+   Own screen          iconed on a screen of its own (see below).
+   Dark mode           Dark colours, on iconed's own screen.
+   Preview background  What is shown behind the icon in the two
+                       previews: Checkered (the default), Grey, Black
+                       or White. A right-click on either preview
+                       offers the same choice (and the copy to the
+                       other image).
+
+Below them, the @{b}colours@{ub} iconed draws with. Click one in the
+list and set it with the Red, Green and Blue sliders; the box above
+them shows it. Default gives that colour back as it was at first, All
+colours default all of them.
+
+   Checkerboard        The two colours of the squares behind
+                       transparent pixels, in the previews, the
+                       Effects and Transform windows and the
+                       Transparency window.
+   Grid                The grid in the view. "The screen's colour"
+                       (the default) takes the screen's dark edge
+                       colour.
+   Explorer            The marks of the project explorer: not
+                       exported (green), changed since the export
+                       (blue), missing (red: a shared layer that
+                       is not one, or a missing shared layer in the
+                       Layers panel). Each has a second colour for a
+                       dark background, such as Dark Mode.
+   Dark Mode           The colours of iconed's screen in Dark Mode:
+                       background, text, edges, fill and so on.
+
+Checkerboard square sets the size of its squares in the previews, in
+pixels (1 to 32); the larger pictures of the windows show them twice
+as large.
+
 @{b}The screen@{ub}
 
 iconed opens on Workbench, so icons can be dragged from Workbench onto
-its window. @{b}Settings > Own Screen@{ub} moves it at once to a
+its window. @{b}Own screen@{ub} in the Settings window moves it to a
 screen of its own, "32BitIconEd", and back; the open icons stay as
 they are. The window keeps its own place on each screen.
 
@@ -1044,7 +1075,8 @@ iconed takes the colours of its window, its gadgets and the areas it
 draws itself (the view, the previews) from the screen, so it looks as
 GUI prefs has set up the system.
 
-@{b}Settings > Dark Mode@{ub} gives iconed dark colours of its own.
+@{b}Dark mode@{ub} in the Settings window gives iconed dark colours of
+its own, which you can change there.
 Workbench's colours belong to the whole system, so Dark Mode opens
 iconed on its own screen, in dark colours; Own Screen can't be turned
 off while it is on. Turning Dark Mode off keeps iconed on its own

@@ -37,7 +37,8 @@ enum
 };
 
 #define FX_HISTORY 64
-#define CHECK 8         /* checkerboard square */
+/* The checkerboard square: twice the previews' (Settings). */
+#define CHECK (g_uicol.checksize * 2)
 
 /* One layer in the window: its image and its effects. */
 struct FxLayer
@@ -161,16 +162,18 @@ ULONG FxRenderFunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     IGraphics->RectFill(gpr->gpr_RPort, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
     if (w <= 0 || h <= 0 || (buf = (uint32 *)malloc(w * h * 4)) == NULL)
         return 0;
+    int check = CHECK;
+
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
         {
             int i = (y / zoom) * 256 + x / zoom;
             uint32_t c = pv->comp[i];
-            uint32 bg = (((x / CHECK) ^ (y / CHECK)) & 1) ? 0x99 : 0xCC;
+            uint32 bg = g_uicol.rgb[(((x / check) ^ (y / check)) & 1) ? UIC_CHECKDARK : UIC_CHECKLIGHT];
             uint32 a = c >> 24;
-            uint32 r = (((c >> 16) & 0xFF) * a + bg * (255 - a)) / 255;
-            uint32 g = (((c >> 8) & 0xFF) * a + bg * (255 - a)) / 255;
-            uint32 b = ((c & 0xFF) * a + bg * (255 - a)) / 255;
+            uint32 r = (((c >> 16) & 0xFF) * a + ((bg >> 16) & 0xFF) * (255 - a)) / 255;
+            uint32 g = (((c >> 8) & 0xFF) * a + ((bg >> 8) & 0xFF) * (255 - a)) / 255;
+            uint32 b = ((c & 0xFF) * a + (bg & 0xFF) * (255 - a)) / 255;
             buf[y * w + x] = 0xFF000000 | r << 16 | g << 8 | b;
         }
     if (pv->marker && ((struct Gadget *)space)->GadgetID == FXPV_ZOOMED)

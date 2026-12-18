@@ -33,9 +33,44 @@ const UBYTE defaultpalette[COLORS * 3] =
     0xDC, 0xFF, 0xC1, 0x5B, 0xA2, 0xFF, 0xFF, 0x00, 0x79, 0x00, 0x00, 0x00
 };
 
+/* The colours by default: the greys and colours iconed had before they
+   could be chosen. */
+const uint32 uicoldefault[UIC_NUM] =
+{
+    0xCCCCCC, 0x999999, UIC_SCREENPEN,
+    0x005800, 0x60D060, 0x0040B0, 0x70A8FF, 0xC00000, 0xFF7070,
+    /* Dark Mode: 0 background, 1 text, 2 bright edge, 3 dark edge, 4 fill
+       (selected), 5 text on fill, 6 inside of gadgets, 7 important text,
+       8 disabled text, 9 menus and screen bar, 10 dark trim, 11 half
+       bright, 12 the inactive window, 13 inactive text, 14 half dark,
+       15 unused. */
+    0x2B2B2B, 0xDDDDDD, 0x555555, 0x121212, 0x3A6EA5, 0xFFFFFF, 0x3C3C3C, 0xFFB040,
+    0x808080, 0x333333, 0x1C1C1C, 0x444444, 0x242424, 0x999999, 0x202020, 0x2B2B2B
+};
+
+struct uicolors g_uicol;
+
+void UiColorsDefault(struct uicolors *c)
+{
+    for (int i = 0; i < UIC_NUM; i++)
+        c->rgb[i] = uicoldefault[i];
+    c->checksize = CHECK_DEFAULT;
+}
+
+/* Colours read from a file: anything odd is taken as the default. */
+static void UiColorsCheck(struct uicolors *c)
+{
+    for (int i = 0; i < UIC_NUM; i++)
+        if (c->rgb[i] > 0xFFFFFF && !(i == UIC_GRID && c->rgb[i] == UIC_SCREENPEN))
+            c->rgb[i] = uicoldefault[i];
+    if (c->checksize < CHECK_MIN || c->checksize > CHECK_MAX)
+        c->checksize = CHECK_DEFAULT;
+}
+
 union anyconfig
 {
-    struct config v4;
+    struct config v5;
+    struct config_v4 v4;
     struct config_v3 v3;
     struct config_v2 v2;
     struct config_v1 v1;
@@ -51,7 +86,9 @@ static int ReadConfig(const char *name, union anyconfig *cfg)
     if ((f = fopen(name, "r")) != NULL)
     {
         len = fread(cfg, 1, sizeof(union anyconfig), f);
-        if (len == sizeof(struct config) && cfg->v4.version == 4)
+        if (len == sizeof(struct config) && cfg->v5.version == 5)
+            version = 5;
+        else if (len == sizeof(struct config_v4) && cfg->v4.version == 4)
             version = 4;
         else if (len == sizeof(struct config_v3) && cfg->v3.version == 3)
             version = 3;
@@ -83,7 +120,25 @@ void CConfig :: LoadConfig()
     if ((version = ReadConfig(CONFIG_ENV, &cfg)) == 0)
         if ((version = ReadConfig(CONFIG_OLD, &cfg)) == 0)
             version = ReadConfig(CONFIG_OLDER, &cfg);
-    if (version == 4)
+    UiColorsDefault(&g_uicol);
+    if (version == 5)
+    {
+        winbox = cfg.v5.winbox;
+        wbbox = cfg.v5.wbbox;
+        flags = cfg.v5.flags;
+        for (i = 0; i < COLORS * 3; i++)
+            colors[i] = cfg.v5.colors[i];
+        numrecent = 0;
+        for (i = 0; i < MAXRECENT; i++)
+        {
+            cfg.v5.recent[i][RECENTLEN - 1] = '\0';
+            if (cfg.v5.recent[i][0] != '\0')
+                strcpy(recent[numrecent++], cfg.v5.recent[i]);
+        }
+        g_uicol = cfg.v5.uicol;
+        UiColorsCheck(&g_uicol);
+    }
+    else if (version == 4)
     {
         winbox = cfg.v4.winbox;
         wbbox = cfg.v4.wbbox;
@@ -155,6 +210,7 @@ void CConfig :: SaveConfig(CGUI *gui)
     memset(cfg.recent, 0, sizeof(cfg.recent));
     for (i = 0; i < numrecent; i++)
         strcpy(cfg.recent[i], recent[i]);
+    cfg.uicol = g_uicol;
     cfg.version = VERSION;
     oldwin = IDOS->SetProcWindow((APTR)-1);
     WriteConfig(CONFIG_ENV, &cfg);

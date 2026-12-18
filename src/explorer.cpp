@@ -319,13 +319,10 @@ void CGUI :: AddOpenDrawer(const char *rel)
 /* An icon entry's state, shown by its label as an IDE marks its files:
    only foo.info (imported, without layers): italic; only foo.iced (not
    exported yet): green; foo.iced newer than foo.info (changed since the
-   export): blue; both, the icon as new as the layers (exported): plain. */
-#define MARK_NEW        0x00005800      /* green, dark enough on grey */
-#define MARK_CHANGED    0x000040B0      /* blue */
-#define MARK_NEW_DARK   0x0060D060      /* the same on a dark background */
-#define MARK_CHANGED_DARK 0x0070A8FF
-#define MARK_BAD        0x00C00000      /* red: not a shared layer */
-#define MARK_BAD_DARK   0x00FF7070
+   export): blue; both, the icon as new as the layers (exported): plain.
+   The colours are those of the Settings window (green, blue and red
+   by default; red: not a shared layer), lighter on a dark background. */
+#define MARK(c) (g_uicol.rgb[DarkBackground(m_s) ? (c) + 1 : (c)])
 
 /* TRUE when the screen's background is dark: the marks are lighter. */
 BOOL DarkBackground(struct Screen *s)
@@ -358,7 +355,7 @@ void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
 
         if (!e->hasiced || !ProjPath(e->rel, LAYERS_SUFFIX, iced, sizeof(iced)) ||
             CProject::IcedLayers(iced, &shared) != 1 || shared)
-            *color = DarkBackground(m_s) ? MARK_BAD_DARK : MARK_BAD;
+            *color = MARK(UIC_BAD);
         return;
     }
     if (e->kind != EXP_ICON)
@@ -370,7 +367,7 @@ void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
     }
     if (!e->hasinfo)
     {
-        *color = DarkBackground(m_s) ? MARK_NEW_DARK : MARK_NEW;
+        *color = MARK(UIC_NEW);
         return;
     }
     if (!ProjPath(e->rel, ".info", info, sizeof(info)) || !ProjPath(e->rel, LAYERS_SUFFIX, iced, sizeof(iced)))
@@ -379,7 +376,7 @@ void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
     ec = IDOS->ExamineObjectTags(EX_StringNameInput, iced, TAG_DONE);
     /* CompareDates > 0: the second is the later one. */
     if (ei != NULL && ec != NULL && IDOS->CompareDates(&ei->Date, &ec->Date) > 0)
-        *color = DarkBackground(m_s) ? MARK_CHANGED_DARK : MARK_CHANGED;
+        *color = MARK(UIC_CHANGED);
     if (ei != NULL)
         IDOS->FreeDosObject(DOS_EXAMINEDATA, ei);
     if (ec != NULL)

@@ -61,9 +61,9 @@ also works without AISS.
 ## Using it
 
 Start `iconed` from its icon. It opens one window on Workbench (or on
-a 32-bit screen of its own: Settings > Own Screen), and over it the
-start window: open one of the last projects, make a new one, or choose
-No project (Esc) to work on single icons as before.
+a 32-bit screen of its own: Own screen in Settings > Settings...), and
+over it the start window: open one of the last projects, make a new
+one, or choose No project (Esc) to work on single icons as before.
 Started on a file (`iconed <file>`, or as the default tool of an icon),
 iconed opens it at once without the start window. A project is a drawer
 of icons with a project file (name.icedp) in it, which remembers the
@@ -319,14 +319,19 @@ domain.
   writes the effects into the layer's pixels after a warning. It
   replaces Images/Apply Effects; the Images menu is gone.
 - iconed opens on Workbench, so icons can be dragged onto its window.
-  Settings > Own Screen moves it to a 32-bit screen of its own and
-  back, keeping the open icons. On a Workbench of 256 colours or fewer
+  Own screen in the Settings window moves it to a 32-bit screen of its
+  own and back, keeping the open icons. On a Workbench of 256 colours or fewer
   iconed always uses its own screen.
-- Settings > Preview Background, or a right-click on either preview,
-  chooses what is shown behind the icon in the previews: checkered,
-  grey, black or white.
+- Preview background in the Settings window, or a right-click on
+  either preview, chooses what is shown behind the icon in the
+  previews: checkered, grey, black or white.
 - iconed takes its colours from the screen, as GUI prefs sets them.
-  Settings > Dark Mode opens it on its own screen in dark colours.
+  Dark mode in the Settings window opens it on its own screen in dark
+  colours.
+- The Settings window (Settings > Settings...): the screen, Dark Mode,
+  the preview background, and the colours iconed draws with: the
+  transparency checkerboard (and its square size), the grid, the
+  explorer's marks and Dark Mode's colours.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window.
