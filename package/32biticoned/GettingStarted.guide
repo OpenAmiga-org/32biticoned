@@ -521,8 +521,11 @@ later; use Save icon to make the icon itself.
 When you save over an existing .iced file, iconed writes the new file
 first, so the old one stays if the save fails. Files saved by 2.0 beta
 1 (name.iconproject) open too; Save with layers then writes name.iced
-beside them. Older versions of iconed can't open an .iced file whose layers
-have effects; files without effects open in them as before.
+beside them.
+
+An .iced file is an IFF file (FORM ICED), as is the project file
+(name.icedp, FORM ICDP; see @{"Projects" LINK Projects}): chunks a later
+version can add to without older ones losing what they know.
 
 @ENDNODE
 

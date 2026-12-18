@@ -67,6 +67,9 @@ struct IconInfo
    current layer, its undo. The current layer's images are the project's
    own bitmaps (GetBitMap) and its undo is in CGUI, so the paint code
    works on it as on a single image. Layer 0 is the bottom one. */
+struct IffIn;
+struct IcedHeader;
+
 struct IconLayer
 {
         char name[LAYERNAMELEN];
@@ -298,6 +301,9 @@ public:
         static int SharedRefs(const char *path, const char *oldname, const char *newname);
     private:
         int ReadProject(char *name);
+        int ReadIced(char *name);
+        int ReadOldProject(char *name);
+        BOOL ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd);
         BOOL ReadShared(int i, const char *shareddir);
     public:
         char *GetProjName() { return m_projname; }

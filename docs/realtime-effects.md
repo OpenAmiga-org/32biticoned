@@ -45,9 +45,10 @@ that are written into the pixels.
   layer's own pixels when there are no layers, or one visible layer.
   That is the usual plain `.info`. The shortcut must only be taken
   when that layer has no effects.
-- The `.iced` format ("IEDP", version 2) stores, for each layer, its
-  name, flags (hidden) and both images. Readers check the version, so
-  a version 3 can add fields.
+- The `.iced` format (IFF, FORM ICED; see project.cpp) stores, for each
+  layer, a FORM LAYR with its name, flags (hidden, shared), its effects
+  (EFFX) and both images. Readers skip chunks they don't know, so new
+  chunks can be added.
 - Undo is per layer and per image (normal, selected), as a list of
   `Operation`s. `OP_IMAGE` stores a block of pixels.
 

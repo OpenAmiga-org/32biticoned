@@ -33,11 +33,11 @@ extern char defname[];
 
 /* ---- The project file ----------------------------------------------------
 
-   <name>.icedp, big-endian:
-     "ICDP", uint32 version (1),
-     then chunks: 4-character id, uint32 size, size bytes of data.
-   A reader skips chunks it does not know, so later versions can add
-   chunks (window layout, per-file settings) without breaking this one.
+   <name>.icedp, an IFF file (EA IFF 85), FORM ICDP: chunks of a
+   4-character id, a 32-bit big endian size and the data, padded to an
+   even length. A reader skips chunks it does not know, so later
+   versions can add chunks (window layout, per-file settings) without
+   breaking this one.
      TABS: uint32 current tab, uint32 count, then count file names
            (NUL-terminated, relative to the project's drawer).
      OPTS: uint32 flags (PROJF_...).
@@ -52,6 +52,7 @@ extern char defname[];
      NSIZ: uint32 width, height: the size last chosen for New Icon. */
 
 #define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
+#define ICDP_FORM       ICDP_ID('F', 'O', 'R', 'M')
 #define ICDP_MAGIC      ICDP_ID('I', 'C', 'D', 'P')
 #define ICDP_TABS       ICDP_ID('T', 'A', 'B', 'S')
 #define ICDP_OPTS       ICDP_ID('O', 'P', 'T', 'S')
@@ -59,7 +60,6 @@ extern char defname[];
 #define ICDP_TRNS       ICDP_ID('T', 'R', 'N', 'S')
 #define ICDP_ISIZ       ICDP_ID('I', 'S', 'I', 'Z')
 #define ICDP_NSIZ       ICDP_ID('N', 'S', 'I', 'Z')
-#define ICDP_VERSION    1
 #define ICDP_MAXSIZE    (1024 * 1024)
 
 static char projdirs[1024] = "";       /* where New/Open project start */
@@ -95,7 +95,7 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
 {
     BPTR fh;
     int32 len;
-    uint32 off, id, size, i, n;
+    uint32 off, id, size, i, n, formend;
     const char *s, *end;
 
     memset(pf, 0, sizeof(*pf));
@@ -108,17 +108,20 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
     }
     len = IDOS->Read(fh, pf->data, ICDP_MAXSIZE);
     IDOS->Close(fh);
-    if (len < 8 || len >= ICDP_MAXSIZE || GetU32(pf->data) != ICDP_MAGIC || GetU32(pf->data + 4) < 1)
+    if (len < 12 || len >= ICDP_MAXSIZE || GetU32(pf->data) != ICDP_FORM || GetU32(pf->data + 8) != ICDP_MAGIC)
     {
         free(pf->data);
         pf->data = NULL;
         return FALSE;
     }
-    for (off = 8; off + 8 <= (uint32)len; off += 8 + size)
+    /* The FORM's end: within what was read. */
+    formend = GetU32(pf->data + 4);
+    formend = formend < (uint32)len - 8 ? formend + 8 : (uint32)len;
+    for (off = 12; off + 8 <= formend; off += 8 + size + (size & 1))
     {
         id = GetU32(pf->data + off);
         size = GetU32(pf->data + off + 4);
-        if (size > (uint32)len - off - 8)
+        if (size > formend - off - 8)
             break;
         if (id == ICDP_TABS && size >= 8)
         {
@@ -284,19 +287,19 @@ BOOL CGUI :: SaveSession()
 
     if (m_projfile[0] == '\0')
         return TRUE;
-    /* Header 8, TABS 16 + up to MAXDOCS names of at most 1022 bytes
+    /* Header 12, TABS 16 + up to MAXDOCS names of at most 1022 bytes
        with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12,
        NSIZ 16. */
-    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024 + 24 + 16 + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
+    if ((buf = (uint8 *)malloc(52 + MAXDOCS * 1024 + 24 + 16 + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
         return FALSE;
     StoreExplorerWidth();
     snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
     plen = strlen(prefix);
-    PutU32(buf, ICDP_MAGIC);
-    PutU32(buf + 4, ICDP_VERSION);
-    PutU32(buf + 8, ICDP_TABS);
-    tabsat = 8;
-    len = 24;
+    PutU32(buf, ICDP_FORM);
+    PutU32(buf + 8, ICDP_MAGIC);
+    PutU32(buf + 12, ICDP_TABS);
+    tabsat = 12;
+    len = 28;
     for (i = 0; i < m_numdocs; i++)
     {
         if (!TabFile(i == m_curdoc ? m_proj : m_docs[i].proj, path, sizeof(path)) ||
@@ -312,6 +315,9 @@ BOOL CGUI :: SaveSession()
     PutU32(buf + tabsat + 4, len - tabsat - 8);
     PutU32(buf + tabsat + 8, current);
     PutU32(buf + tabsat + 12, count);
+    /* Chunks are padded to an even length. */
+    if (len & 1)
+        buf[len++] = 0;
     PutU32(buf + len, ICDP_OPTS);
     PutU32(buf + len + 4, 4);
     PutU32(buf + len + 8, m_projflags);
@@ -364,7 +370,10 @@ BOOL CGUI :: SaveSession()
         }
         PutU32(buf + at + 4, len - at - 8);
         PutU32(buf + at + 8, n);
+        if (len & 1)
+            buf[len++] = 0;
     }
+    PutU32(buf + 4, len - 8);
     ok = WriteSafely(m_projfile, buf, len);
     free(buf);
     if (!ok)
@@ -701,17 +710,18 @@ BOOL CGUI :: NewProject(Object *refwin)
     }
     /* An empty project file first: nothing is closed if it fails. */
     {
-        uint8 empty[36];
+        uint8 empty[40];
 
-        PutU32(empty, ICDP_MAGIC);
-        PutU32(empty + 4, ICDP_VERSION);
-        PutU32(empty + 8, ICDP_TABS);
-        PutU32(empty + 12, 8);
-        PutU32(empty + 16, 0);
+        PutU32(empty, ICDP_FORM);
+        PutU32(empty + 4, sizeof(empty) - 8);
+        PutU32(empty + 8, ICDP_MAGIC);
+        PutU32(empty + 12, ICDP_TABS);
+        PutU32(empty + 16, 8);
         PutU32(empty + 20, 0);
-        PutU32(empty + 24, ICDP_OPTS);
-        PutU32(empty + 28, 4);
-        PutU32(empty + 32, 0);
+        PutU32(empty + 24, 0);
+        PutU32(empty + 28, ICDP_OPTS);
+        PutU32(empty + 32, 4);
+        PutU32(empty + 36, 0);
         if (!WriteSafely(path, empty, sizeof(empty)))
         {
             Ask(win, "Could not write the project file\n%s", "OK", path);

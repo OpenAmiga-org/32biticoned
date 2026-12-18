@@ -648,13 +648,18 @@ Each step is useful on its own.
     - 12m. Rotate the whole icon: all its layers (and both images)
       turned together, not one layer as in the Transform window. Details
       to be decided.
-    - 12n. IFF file formats: the icon with its layers (.iced) and the
+    - 12n. (Done) IFF file formats: the icon with its layers (.iced) and the
       project file (.icedp) become IFF files (FORM chunks, even padding,
       registered-style ids), instead of today's own formats (.iced: an
       "IEDP" header, the embedded .info, then raw layers; .icedp: "ICDP"
       and bare chunks). No need to read the current .iced and .icedp:
       they were only in development builds. 2.0 beta 1's .iconproject
-      was released, so it stays readable. Details to be decided.
+      was released, so it stays readable. Decided (2026-12-18): .iced
+      is FORM ICED with IHDR, NAME, INFO (the .info) and a FORM LAYR per
+      layer (LHDR flags, NAME, SHRD for a shared layer, padded to 256
+      bytes so a rename can patch it in place, EFFX, NIMG, SIMG: raw
+      ARGB, uncompressed); .icedp is FORM ICDP with the same chunks as
+      before. The IEDP reader stays for .iconproject (versions 1, 2).
 
 ## Later, depending on feedback
 

@@ -1157,27 +1157,59 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
     return m_viewbm[state];
 }
 
-/* ---- project files ------------------------------------------------------
+/* ---- icons with their layers (.iced) --------------------------------------
 
-   A project keeps an icon with all its layers:
-     "IEDP", version (2 or 3), width, height, number of layers, current layer,
-     layer counter, length of the icon file, icon name (256 bytes),
-     the icon file (.info, everything but the images: tool types, default
-     tool, type, position, ...; its images are the layers together),
-     then per layer: name (32 bytes), flags (version 2: 1 = hidden),
-     (version 3:) the number of effect words n, n words of the normal
-     image's live effects and n of the selected image's (LayerFxPack),
-     normal image, selected image (width x height ARGB each). All numbers
-     are 32 bit big endian. Version 3 is written only when a layer has
-     effects, so that projects without them still open in older
-     builds. Version 4 (only when a layer is shared): a layer with flag
-     2 is a shared layer; after its flags comes the name of its file in
-     the shared drawer (256 bytes), and nothing else. */
+   An IFF file (EA IFF 85): chunks of a 4-character id, a 32-bit big
+   endian size and the data, padded to an even length; a reader skips
+   the chunks it does not know.
 
-#define PROJ_MAGIC 0x49454450   /* "IEDP" */
-#define PROJ_VERSION 4
+     FORM ICED
+       IHDR   width, height, number of layers, current layer, layer
+              counter (uint32 each)
+       NAME   the icon's name
+       INFO   the icon file (.info, everything but the images: tool
+              types, default tool, type, position, ...; its images are
+              the layers together)
+       FORM LAYR, once per layer, the bottom one first
+         LHDR   flags (uint32): 1 hidden, 2 shared
+         NAME   the layer's name
+         SHRD   a shared layer: the name of its file in the shared
+                drawer, NUL-padded to 256 bytes; it has nothing else
+         EFFX   live effects (LayerFxPack): n words of the normal
+                image, then n of the selected one (size 8 n); left out
+                when the layer has none
+         NIMG   the normal image, width x height ARGB
+         SIMG   the selected image, the same
+
+   IHDR and INFO come before the layers. 2.0 beta 1's .iconproject
+   files (and the first .iced files) are of an older format, "IEDP",
+   still read by ReadOldProject. */
+
+#define IFF_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
+#ifndef ID_FORM
+#define ID_FORM IFF_ID('F', 'O', 'R', 'M')
+#endif
+#define ID_ICED IFF_ID('I', 'C', 'E', 'D')
+#define ID_IHDR IFF_ID('I', 'H', 'D', 'R')
+#ifndef ID_NAME
+#define ID_NAME IFF_ID('N', 'A', 'M', 'E')
+#endif
+#define ID_INFO IFF_ID('I', 'N', 'F', 'O')
+#define ID_LAYR IFF_ID('L', 'A', 'Y', 'R')
+#define ID_LHDR IFF_ID('L', 'H', 'D', 'R')
+#define ID_SHRD IFF_ID('S', 'H', 'R', 'D')
+#define ID_EFFX IFF_ID('E', 'F', 'F', 'X')
+#define ID_NIMG IFF_ID('N', 'I', 'M', 'G')
+#define ID_SIMG IFF_ID('S', 'I', 'M', 'G')
+
 #define LAYER_HIDDEN 1
 #define LAYER_SHARED 2
+#define INFO_MAXSIZE (16 * 1024 * 1024)
+
+struct IcedHeader
+{
+    uint32 width, height, numlayers, curlayer, layerseq;
+};
 
 /* A temporary icon file, named after this task so that two iconeds don't
    share it. */
@@ -1185,12 +1217,6 @@ static void TempName(char *buf, int len)
 {
     snprintf(buf, len, "T:iconed_project_%08lx", (unsigned long)IExec->FindTask(NULL));
 }
-
-struct ProjHeader
-{
-    uint32 magic, version, width, height, numlayers, curlayer, layerseq, infosize;
-    char iconname[256];
-};
 
 static BOOL WriteAll(BPTR fh, const void *buf, int32 len)
 {
@@ -1202,11 +1228,253 @@ static BOOL ReadAll(BPTR fh, void *buf, int32 len)
     return IDOS->Read(fh, buf, len) == len;
 }
 
+static uint32 StrLen(const char *s, uint32 max)
+{
+    uint32 n = 0;
+
+    while (n < max && s[n] != '\0')
+        n++;
+    return n;
+}
+
+/* Writing IFF: a chunk is begun and ended, and its size filled in at
+   the end. */
+struct IffOut
+{
+    BPTR fh;
+    int64 pos;
+    int64 at[4];
+    int depth;
+    BOOL ok;
+};
+
+static void IffPut(struct IffOut *o, const void *buf, int32 len)
+{
+    if (o->ok && !WriteAll(o->fh, buf, len))
+        o->ok = FALSE;
+    o->pos += len;
+}
+
+/* type: a FORM's type, or 0 for a plain chunk. */
+static void IffBegin(struct IffOut *o, uint32 id, uint32 type)
+{
+    uint32 h[2] = {id, 0};
+
+    if (o->depth >= 4)
+    {
+        o->ok = FALSE;
+        return;
+    }
+    o->at[o->depth++] = o->pos;
+    IffPut(o, h, 8);
+    if (type != 0)
+        IffPut(o, &type, 4);
+}
+
+static void IffEnd(struct IffOut *o)
+{
+    int64 start;
+    uint32 size;
+    uint8 zero = 0;
+
+    if (o->depth <= 0)
+    {
+        o->ok = FALSE;
+        return;
+    }
+    start = o->at[--o->depth];
+    size = (uint32)(o->pos - start - 8);
+    if (size & 1)
+        IffPut(o, &zero, 1);
+    if (o->ok && (!IDOS->ChangeFilePosition(o->fh, start + 4, OFFSET_BEGINNING) || !WriteAll(o->fh, &size, 4) ||
+        !IDOS->ChangeFilePosition(o->fh, o->pos, OFFSET_BEGINNING)))
+        o->ok = FALSE;
+}
+
+static void IffChunk(struct IffOut *o, uint32 id, const void *buf, uint32 len)
+{
+    IffBegin(o, id, 0);
+    IffPut(o, buf, len);
+    IffEnd(o);
+}
+
+/* Reading IFF: IffNext finds the chunks of the current FORM one by one,
+   with the file at the chunk's data; IffEnter goes into a FORM found so,
+   IffLeave out of it again. bad: the file is damaged. */
+struct IffIn
+{
+    BPTR fh;
+    int64 next;             /* where the next chunk starts */
+    int64 data;             /* the data of the chunk found last */
+    int64 end[4], after[4];
+    int depth;
+    BOOL bad;
+};
+
+static BOOL IffOpen(struct IffIn *in, BPTR fh, uint32 type)
+{
+    uint32 h[3];
+
+    memset(in, 0, sizeof(*in));
+    in->fh = fh;
+    if (!ReadAll(fh, h, 12) || h[0] != ID_FORM || h[1] < 4 || h[2] != type)
+        return FALSE;
+    in->end[0] = 8 + (int64)h[1];
+    in->next = 12;
+    return TRUE;
+}
+
+static BOOL IffNext(struct IffIn *in, uint32 *id, uint32 *size)
+{
+    uint32 h[2];
+    int64 end = in->end[in->depth];
+
+    if (in->bad)
+        return FALSE;
+    /* The end (a last odd chunk's pad byte may be outside the FORM). */
+    if (in->next >= end)
+    {
+        if (in->next > end + 1)
+            in->bad = TRUE;
+        return FALSE;
+    }
+    if (end - in->next < 8 || !IDOS->ChangeFilePosition(in->fh, in->next, OFFSET_BEGINNING) ||
+        !ReadAll(in->fh, h, 8) || (int64)h[1] > end - in->next - 8)
+    {
+        in->bad = TRUE;
+        return FALSE;
+    }
+    *id = h[0];
+    *size = h[1];
+    in->data = in->next + 8;
+    in->next = in->data + h[1] + (h[1] & 1);
+    return TRUE;
+}
+
+static BOOL IffEnter(struct IffIn *in, uint32 size, uint32 *type)
+{
+    if (in->depth >= 3 || size < 4 || !ReadAll(in->fh, type, 4))
+    {
+        in->bad = TRUE;
+        return FALSE;
+    }
+    in->depth++;
+    in->end[in->depth] = in->data + size;
+    in->after[in->depth] = in->next;
+    in->next = in->data + 4;
+    return TRUE;
+}
+
+static void IffLeave(struct IffIn *in)
+{
+    if (in->depth > 0)
+    {
+        in->next = in->after[in->depth];
+        in->depth--;
+    }
+}
+
+/* A chunk's data as a string of at most len - 1 characters. */
+static BOOL IffString(struct IffIn *in, uint32 size, char *buf, uint32 len)
+{
+    uint32 n = size < len - 1 ? size : len - 1;
+
+    if (!ReadAll(in->fh, buf, n))
+    {
+        in->bad = TRUE;
+        return FALSE;
+    }
+    buf[n] = '\0';
+    return TRUE;
+}
+
+static BOOL IffHeader(struct IffIn *in, uint32 size, struct IcedHeader *hd)
+{
+    if (size < sizeof(*hd) || !ReadAll(in->fh, hd, sizeof(*hd)) ||
+        hd->width < 1 || hd->width > LSIZE || hd->height < 1 || hd->height > LSIZE ||
+        hd->numlayers < 1 || hd->numlayers > MAXLAYERS || hd->curlayer >= hd->numlayers)
+    {
+        in->bad = TRUE;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* What a FORM LAYR holds; its images are left in the file (imgat: where,
+   0 when there is none). */
+struct LayrData
+{
+    uint32 flags;
+    char name[LAYERNAMELEN];
+    char shared[SHAREDNAMELEN];
+    int64 sharedat;
+    uint32 sharedsize;
+    uint32 nfx;
+    uint8 fxw[2][64 * 4];
+    int64 imgat[2];
+    uint32 imgsize[2];
+};
+
+/* Reads the chunks of a FORM LAYR just entered. */
+static BOOL ReadLayr(struct IffIn *in, struct LayrData *ld)
+{
+    uint32 id, size;
+
+    memset(ld, 0, sizeof(*ld));
+    while (IffNext(in, &id, &size))
+    {
+        if (id == ID_LHDR && size >= 4)
+        {
+            if (!ReadAll(in->fh, &ld->flags, 4))
+                in->bad = TRUE;
+        }
+        else if (id == ID_NAME)
+            IffString(in, size, ld->name, sizeof(ld->name));
+        else if (id == ID_SHRD)
+        {
+            ld->sharedat = in->data;
+            ld->sharedsize = size;
+            IffString(in, size, ld->shared, sizeof(ld->shared));
+        }
+        else if (id == ID_EFFX)
+        {
+            /* Words this build does not know are read and left out. */
+            ld->nfx = size / 8;
+            if (size % 8 != 0 || ld->nfx > 64 ||
+                !ReadAll(in->fh, ld->fxw[0], ld->nfx * 4) || !ReadAll(in->fh, ld->fxw[1], ld->nfx * 4))
+                in->bad = TRUE;
+        }
+        else if (id == ID_NIMG || id == ID_SIMG)
+        {
+            ld->imgat[id == ID_SIMG] = in->data;
+            ld->imgsize[id == ID_SIMG] = size;
+        }
+    }
+    IffLeave(in);
+    return !in->bad;
+}
+
+/* An image of a layer into dst (stride: pixels per row); FALSE when it is
+   not width x height. */
+static BOOL ReadImage(struct IffIn *in, const struct LayrData *ld, int s, uint32 *dst, uint32 stride,
+    uint32 w, uint32 h)
+{
+    uint32 y;
+
+    if (ld->imgsize[s] != w * h * 4 || !IDOS->ChangeFilePosition(in->fh, ld->imgat[s], OFFSET_BEGINNING))
+        return FALSE;
+    for (y = 0; y < h; y++)
+        if (!ReadAll(in->fh, dst + y * stride, w * 4))
+            return FALSE;
+    return TRUE;
+}
+
 int CProject :: SaveProject(char *name)
 {
-    struct ProjHeader hd;
+    struct IcedHeader hd;
     struct RenderInfo ri = {NULL, LSIZE * 4, 0, RGBFB_A8R8G8B8};
     struct RastPort rp;
+    struct IffOut o;
     BPTR fh, ifh;
     uint8 *info = NULL;
     int64 isize;
@@ -1231,7 +1499,7 @@ int CProject :: SaveProject(char *name)
         return FAILURE;
     }
     isize = IDOS->GetFileSize(ifh);
-    if (isize > 0 && isize < 16 * 1024 * 1024 && (info = (uint8 *)malloc(isize)) != NULL)
+    if (isize > 0 && isize < INFO_MAXSIZE && (info = (uint8 *)malloc(isize)) != NULL)
         ok = ReadAll(ifh, info, (int32)isize);
     else
         ok = FALSE;
@@ -1242,21 +1510,11 @@ int CProject :: SaveProject(char *name)
         free(info);
         return FAILURE;
     }
-    memset(&hd, 0, sizeof(hd));
-    hd.magic = PROJ_MAGIC;
-    hd.version = 2;
-    for (i = 0; i < m_numlayers; i++)
-        if (!IsShared(i) && (LayerFxStored(&m_layer[i]->fx[0]) || LayerFxStored(&m_layer[i]->fx[1])))
-            hd.version = 3;
-    if (HasShared())
-        hd.version = 4;
     hd.width = m_width;
     hd.height = m_height;
     hd.numlayers = m_numlayers;
     hd.curlayer = m_curlayer;
     hd.layerseq = m_layerseq;
-    hd.infosize = (uint32)isize;
-    strncpy(hd.iconname, m_name, sizeof(hd.iconname) - 1);
     /* Written under a new name first: a failed save leaves the old file. */
     snprintf(newname, sizeof(newname), "%s.new", name);
     if ((fh = IDOS->Open(newname, MODE_NEWFILE)) == ZERO)
@@ -1264,39 +1522,58 @@ int CProject :: SaveProject(char *name)
         free(info);
         return FAILURE;
     }
-    ok = WriteAll(fh, &hd, sizeof(hd)) && WriteAll(fh, info, hd.infosize);
+    memset(&o, 0, sizeof(o));
+    o.fh = fh;
+    o.ok = TRUE;
+    IffBegin(&o, ID_FORM, ID_ICED);
+    IffChunk(&o, ID_IHDR, &hd, sizeof(hd));
+    IffChunk(&o, ID_NAME, m_name, StrLen(m_name, 255));
+    IffChunk(&o, ID_INFO, info, (uint32)isize);
     free(info);
     IGraphics->InitRastPort(&rp);
     ri.Memory = m_tmpbuf;
-    for (i = 0; ok && i < m_numlayers; i++)
+    for (i = 0; o.ok && i < m_numlayers; i++)
     {
-        uint32 flags = (m_layer[i]->hidden ? LAYER_HIDDEN : 0) | (IsShared(i) ? LAYER_SHARED : 0);
+        struct IconLayer *l = m_layer[i];
+        uint32 flags = (l->hidden ? LAYER_HIDDEN : 0) | (IsShared(i) ? LAYER_SHARED : 0);
 
-        ok = WriteAll(fh, m_layer[i]->name, LAYERNAMELEN) && WriteAll(fh, &flags, 4);
-        /* A shared layer: only its file's name; the file has the rest. */
+        IffBegin(&o, ID_FORM, ID_LAYR);
+        IffChunk(&o, ID_LHDR, &flags, 4);
+        IffChunk(&o, ID_NAME, l->name, StrLen(l->name, LAYERNAMELEN - 1));
         if (IsShared(i))
         {
-            if (ok)
-                ok = WriteAll(fh, m_layer[i]->shared, SHAREDNAMELEN);
-            continue;
-        }
-        if (ok && hd.version >= 3)
-        {
-            uint32 n = LFX_WORDS;
-            uint8 fxw[2][LFX_WORDS * 4];
+            /* Only its file's name, which the file has the rest of; at its
+               full length, so that a rename can write it in place. */
+            char shared[SHAREDNAMELEN];
 
-            LayerFxPack(&m_layer[i]->fx[0], fxw[0]);
-            LayerFxPack(&m_layer[i]->fx[1], fxw[1]);
-            ok = WriteAll(fh, &n, 4) && WriteAll(fh, fxw, sizeof(fxw));
+            memset(shared, 0, sizeof(shared));
+            strncpy(shared, l->shared, sizeof(shared) - 1);
+            IffChunk(&o, ID_SHRD, shared, sizeof(shared));
         }
-        for (s = 0; ok && s < 2; s++)
+        else
         {
-            rp.BitMap = LayerBitMap(i, s);
-            IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, m_width, m_height);
-            for (y = 0; ok && y < (int)m_height; y++)
-                ok = WriteAll(fh, m_tmpbuf + y * LSIZE, m_width * 4);
+            if (LayerFxStored(&l->fx[0]) || LayerFxStored(&l->fx[1]))
+            {
+                uint8 fxw[2][LFX_WORDS * 4];
+
+                LayerFxPack(&l->fx[0], fxw[0]);
+                LayerFxPack(&l->fx[1], fxw[1]);
+                IffChunk(&o, ID_EFFX, fxw, sizeof(fxw));
+            }
+            for (s = 0; o.ok && s < 2; s++)
+            {
+                IffBegin(&o, s == 0 ? ID_NIMG : ID_SIMG, 0);
+                rp.BitMap = LayerBitMap(i, s);
+                IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, m_width, m_height);
+                for (y = 0; o.ok && y < (int)m_height; y++)
+                    IffPut(&o, m_tmpbuf + y * LSIZE, m_width * 4);
+                IffEnd(&o);
+            }
         }
+        IffEnd(&o);
     }
+    IffEnd(&o);
+    ok = o.ok;
     if (!IDOS->Close(fh))
         ok = FALSE;
     deleted = FALSE;
@@ -1349,6 +1626,177 @@ int CProject :: LoadProject(char *name, const char *shareddir)
 
 int CProject :: ReadProject(char *name)
 {
+    BPTR fh;
+    uint32 magic = 0;
+
+    if (!Buffers())
+        return FAILURE;
+    if ((fh = IDOS->Open(name, MODE_OLDFILE)) == ZERO)
+        return FAILURE;
+    ReadAll(fh, &magic, 4);
+    IDOS->Close(fh);
+    return magic == ID_FORM ? ReadIced(name) : ReadOldProject(name);
+}
+
+/* A new layer as the file's layer i (the current one: images of its own
+   it has not, those are the project's). */
+static struct IconLayer *NewCurrentLayer()
+{
+    struct IconLayer *l;
+
+    if ((l = new (std::nothrow) IconLayer) == NULL)
+        return NULL;
+    memset(l, 0, sizeof(*l));
+    IExec->NewList(&l->undo[0]);
+    IExec->NewList(&l->undo[1]);
+    return l;
+}
+
+int CProject :: ReadIced(char *name)
+{
+    struct IffIn in;
+    struct IcedHeader hd;
+    BPTR fh, ifh;
+    uint8 *info;
+    uint32 id, size, type;
+    BOOL ok = TRUE, gothd = FALSE, gotinfo = FALSE;
+    char temp[64], tempinfo[72], iconname[256] = "";
+
+    TempName(temp, sizeof(temp));
+    snprintf(tempinfo, sizeof(tempinfo), "%s.info", temp);
+    if ((fh = IDOS->Open(name, MODE_OLDFILE)) == ZERO)
+        return FAILURE;
+    if (!IffOpen(&in, fh, ID_ICED))
+    {
+        IDOS->Close(fh);
+        return FAILURE;
+    }
+    while (ok && IffNext(&in, &id, &size))
+    {
+        if (id == ID_IHDR && !gothd)
+            ok = gothd = IffHeader(&in, size, &hd);
+        else if (id == ID_NAME)
+            IffString(&in, size, iconname, sizeof(iconname));
+        else if (id == ID_INFO && !gotinfo)
+        {
+            /* The icon file: everything but the layers. */
+            if (!gothd || size == 0 || size > INFO_MAXSIZE || (info = (uint8 *)malloc(size)) == NULL)
+            {
+                ok = FALSE;
+                break;
+            }
+            ok = ReadAll(fh, info, size);
+            if (ok && (ifh = IDOS->Open(tempinfo, MODE_NEWFILE)) != ZERO)
+            {
+                ok = WriteAll(ifh, info, size);
+                IDOS->Close(ifh);
+            }
+            else
+                ok = FALSE;
+            free(info);
+            if (ok)
+                ok = LoadDiskIcon(temp) == SUCCESS;
+            IDOS->Delete(tempinfo);
+            if (ok && (m_width != hd.width || m_height != hd.height))
+                ok = FALSE;
+            gotinfo = TRUE;
+            m_numlayers = 0;
+            m_layerseq = 0;
+            m_curlayer = -1;    /* until the current layer is read */
+        }
+        else if (id == ID_FORM && IffEnter(&in, size, &type))
+        {
+            if (type == ID_LAYR)
+                ok = gotinfo && ReadIcedLayer(&in, &hd);
+            else
+                IffLeave(&in);
+        }
+    }
+    IDOS->Close(fh);
+    if (!ok || in.bad || !gotinfo || m_numlayers != (int)hd.numlayers || m_curlayer < 0)
+        return FAILURE;
+    m_layerseq = hd.layerseq > (uint32)m_numlayers ? hd.layerseq : m_numlayers;
+    /* CGUI::OpenLayers names it after the file; without a name, the
+       file's is used here too. */
+    SetName(iconname[0] != '\0' ? iconname : IDOS->FilePart(name));
+    strncpy(m_projname, name, sizeof(m_projname) - 1);
+    m_projname[sizeof(m_projname) - 1] = '\0';
+    return SUCCESS;
+}
+
+/* The next layer of an .iced file, from the FORM LAYR just entered. */
+BOOL CProject :: ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd)
+{
+    struct LayrData ld;
+    struct IconLayer *l;
+    int i = m_numlayers, s;
+    BOOL cur = (uint32)i == hd->curlayer;
+
+    if ((uint32)i >= hd->numlayers)
+        return FALSE;
+    if ((l = cur ? NewCurrentLayer() : NewLayer()) == NULL)
+        return FALSE;
+    m_layer[m_numlayers++] = l;
+    if (cur)
+        m_curlayer = i;
+    if (!ReadLayr(in, &ld))
+        return FALSE;
+    /* No name: the one NewLayer gave it. */
+    if (ld.name[0] != '\0')
+        strcpy(l->name, ld.name);
+    l->hidden = (ld.flags & LAYER_HIDDEN) != 0;
+    /* A shared layer: its pixels come from its file (LoadProject), until
+       then none; the icon's own images are not its. */
+    if (ld.flags & LAYER_SHARED)
+    {
+        if (ld.shared[0] == '\0')
+            return FALSE;
+        strcpy(l->shared, ld.shared);
+        l->missing = TRUE;
+        if (cur)
+            for (s = 0; s < 2; s++)
+            {
+                ClearBitMap(m_bm[s]);
+                ClearBitMap(m_alphabm[s]);
+            }
+        return TRUE;
+    }
+    for (s = 0; s < 2; s++)
+    {
+        if (ld.nfx > 0)
+            LayerFxUnpack(&l->fx[s], ld.fxw[s], (int)ld.nfx);
+        l->fxdirty[s] = TRUE;
+        /* An image that is not there is empty. */
+        memset(m_tmpbuf, 0, LSIZE * LSIZE * 4);
+        if (ld.imgat[s] != 0 && !ReadImage(in, &ld, s, m_tmpbuf, LSIZE, hd->width, hd->height))
+            return FALSE;
+        if (cur)
+            PutPixels(m_tmpbuf, m_viewbuf, m_bm[s], m_alphabm[s], LSIZE, LSIZE);
+        else
+            PutPixels(m_tmpbuf, m_viewbuf, l->bm[s], l->alphabm[s], LSIZE, LSIZE);
+    }
+    return TRUE;
+}
+
+/* ---- 2.0 beta 1's .iconproject ------------------------------------------
+
+   "IEDP", version (1 or 2), width, height, number of layers, current
+   layer, layer counter, length of the icon file, icon name (256 bytes),
+   the icon file, then per layer: name (32 bytes), (version 2:) flags
+   (1 = hidden), normal image, selected image (width x height ARGB each).
+   All numbers are 32 bit big endian. */
+
+#define PROJ_MAGIC 0x49454450   /* "IEDP" */
+#define PROJ_VERSION 2
+
+struct ProjHeader
+{
+    uint32 magic, version, width, height, numlayers, curlayer, layerseq, infosize;
+    char iconname[256];
+};
+
+int CProject :: ReadOldProject(char *name)
+{
     struct ProjHeader hd;
     BPTR fh, ifh;
     uint8 *info;
@@ -1359,14 +1807,12 @@ int CProject :: ReadProject(char *name)
     TempName(temp, sizeof(temp));
     snprintf(tempinfo, sizeof(tempinfo), "%s.info", temp);
 
-    if (!Buffers())
-        return FAILURE;
     if ((fh = IDOS->Open(name, MODE_OLDFILE)) == ZERO)
         return FAILURE;
     if (!ReadAll(fh, &hd, sizeof(hd)) || hd.magic != PROJ_MAGIC || (hd.version < 1 || hd.version > PROJ_VERSION) ||
         hd.width < 1 || hd.width > LSIZE || hd.height < 1 || hd.height > LSIZE ||
         hd.numlayers < 1 || hd.numlayers > MAXLAYERS || hd.curlayer >= hd.numlayers ||
-        hd.infosize == 0 || hd.infosize > 16 * 1024 * 1024 || (info = (uint8 *)malloc(hd.infosize)) == NULL)
+        hd.infosize == 0 || hd.infosize > INFO_MAXSIZE || (info = (uint8 *)malloc(hd.infosize)) == NULL)
     {
         IDOS->Close(fh);
         return FAILURE;
@@ -1400,18 +1846,7 @@ int CProject :: ReadProject(char *name)
     {
         struct IconLayer *l;
 
-        if (i == hd.curlayer)
-        {
-            if ((l = new (std::nothrow) IconLayer) == NULL)
-            {
-                ok = FALSE;
-                break;
-            }
-            memset(l, 0, sizeof(*l));
-            IExec->NewList(&l->undo[0]);
-            IExec->NewList(&l->undo[1]);
-        }
-        else if ((l = NewLayer()) == NULL)
+        if ((l = i == hd.curlayer ? NewCurrentLayer() : NewLayer()) == NULL)
         {
             ok = FALSE;
             break;
@@ -1427,37 +1862,6 @@ int CProject :: ReadProject(char *name)
 
             ok = ReadAll(fh, &flags, 4);
             l->hidden = (flags & LAYER_HIDDEN) != 0;
-            /* A shared layer: its pixels come from its file (LoadProject),
-               until then none; the icon's own images are not its. */
-            if (ok && hd.version >= 4 && (flags & LAYER_SHARED))
-            {
-                ok = ReadAll(fh, l->shared, SHAREDNAMELEN);
-                l->shared[SHAREDNAMELEN - 1] = '\0';
-                if (ok && l->shared[0] == '\0')
-                    ok = FALSE;
-                l->missing = TRUE;
-                if (ok && i == hd.curlayer)
-                    for (s = 0; s < 2; s++)
-                    {
-                        ClearBitMap(m_bm[s]);
-                        ClearBitMap(m_alphabm[s]);
-                    }
-                continue;
-            }
-        }
-        if (ok && hd.version >= 3)
-        {
-            uint32 n;
-            uint8 fxw[64 * 4];
-
-            /* Words this build does not know are read and left out. */
-            ok = ReadAll(fh, &n, 4) && n <= 64;
-            for (s = 0; ok && s < 2; s++)
-            {
-                if ((ok = ReadAll(fh, fxw, n * 4)))
-                    LayerFxUnpack(&l->fx[s], fxw, (int)n);
-                l->fxdirty[s] = TRUE;
-            }
         }
         for (s = 0; ok && s < 2; s++)
         {
@@ -1515,129 +1919,92 @@ BOOL CProject :: SharedDate(struct DateStamp *ds)
     return any;
 }
 
-/* Reads an .iced file's header and skips its icon file; FALSE when it
-   is not one. */
-static BOOL ReadHeader(BPTR fh, struct ProjHeader *hd)
-{
-    return ReadAll(fh, hd, sizeof(*hd)) && hd->magic == PROJ_MAGIC &&
-        hd->version >= 1 && hd->version <= PROJ_VERSION &&
-        hd->width >= 1 && hd->width <= LSIZE && hd->height >= 1 && hd->height <= LSIZE &&
-        hd->numlayers >= 1 && hd->numlayers <= MAXLAYERS &&
-        hd->infosize > 0 && hd->infosize <= 16 * 1024 * 1024 &&
-        IDOS->ChangeFilePosition(fh, hd->infosize, OFFSET_CURRENT);
-}
-
-/* Goes past one layer of an .iced file after its name and flags (a
-   shared layer's name is read into shared, when given). */
-static BOOL SkipLayer(BPTR fh, const struct ProjHeader *hd, uint32 flags, char *shared)
-{
-    char name[SHAREDNAMELEN];
-    uint32 n = 0;
-
-    if (hd->version >= 4 && (flags & LAYER_SHARED))
-    {
-        if (!ReadAll(fh, name, SHAREDNAMELEN))
-            return FALSE;
-        if (shared != NULL)
-        {
-            memcpy(shared, name, SHAREDNAMELEN);
-            shared[SHAREDNAMELEN - 1] = '\0';
-        }
-        return TRUE;
-    }
-    if (hd->version >= 3 && (!ReadAll(fh, &n, 4) || n > 64 ||
-        !IDOS->ChangeFilePosition(fh, n * 4 * 2, OFFSET_CURRENT)))
-        return FALSE;
-    return IDOS->ChangeFilePosition(fh, (int64)hd->width * hd->height * 4 * 2, OFFSET_CURRENT);
-}
-
 int CProject :: IcedLayers(const char *path, BOOL *shared)
 {
-    struct ProjHeader hd;
+    struct IffIn in;
+    struct IcedHeader hd;
+    struct LayrData ld;
     BPTR fh;
-    uint32 i, flags;
-    char name[LAYERNAMELEN];
-    int n = -1;
+    uint32 id, size, type;
+    int n = 0;
+    BOOL gothd = FALSE, ok;
 
     if (shared != NULL)
         *shared = FALSE;
     if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
         return -1;
-    if (ReadHeader(fh, &hd))
+    ok = IffOpen(&in, fh, ID_ICED);
+    while (ok && IffNext(&in, &id, &size))
     {
-        n = (int)hd.numlayers;
-        /* Only version 4 can have shared layers. */
-        for (i = 0; hd.version >= 4 && i < hd.numlayers; i++)
+        if (id == ID_IHDR && !gothd)
+            gothd = IffHeader(&in, size, &hd);
+        else if (id == ID_FORM && IffEnter(&in, size, &type))
         {
-            if (!ReadAll(fh, name, LAYERNAMELEN) || !ReadAll(fh, &flags, 4))
+            if (type != ID_LAYR)
+                IffLeave(&in);
+            else if (ReadLayr(&in, &ld))
             {
-                n = -1;
-                break;
-            }
-            if ((flags & LAYER_SHARED) && shared != NULL)
-                *shared = TRUE;
-            if (!SkipLayer(fh, &hd, flags, NULL))
-            {
-                n = -1;
-                break;
+                n++;
+                if ((ld.flags & LAYER_SHARED) && shared != NULL)
+                    *shared = TRUE;
             }
         }
     }
     IDOS->Close(fh);
-    return n;
+    return ok && !in.bad && gothd && n == (int)hd.numlayers ? n : -1;
 }
 
 int CProject :: SharedRefs(const char *path, const char *oldname, const char *newname)
 {
-    struct ProjHeader hd;
+    struct IffIn in;
+    struct LayrData ld;
     BPTR fh;
-    uint32 i, flags;
-    char name[LAYERNAMELEN], shared[SHAREDNAMELEN], to[SHAREDNAMELEN];
-    int count = 0;
+    uint32 id, size, type;
+    char to[SHAREDNAMELEN];
+    int count = 0, pass;
 
     if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
         return -1;
-    if (!ReadHeader(fh, &hd))
-    {
-        IDOS->Close(fh);
-        return -1;
-    }
     if (newname != NULL)
     {
         memset(to, 0, sizeof(to));
         strncpy(to, newname, SHAREDNAMELEN - 1);
     }
-    for (i = 0; hd.version >= 4 && i < hd.numlayers; i++)
+    /* A rename looks first (pass 0) and writes only when every name
+       fits (pass 1), so that a file is never half renamed. */
+    for (pass = newname != NULL ? 0 : 1; pass < 2 && count >= 0; pass++)
     {
-        if (!ReadAll(fh, name, LAYERNAMELEN) || !ReadAll(fh, &flags, 4))
+        count = 0;
+        if (!IDOS->ChangeFilePosition(fh, 0, OFFSET_BEGINNING) || !IffOpen(&in, fh, ID_ICED))
         {
-            count = -1;
-            break;
+            IDOS->Close(fh);
+            return -1;
         }
-        if (hd.version >= 4 && (flags & LAYER_SHARED))
+        while (count >= 0 && IffNext(&in, &id, &size))
         {
-            if (!ReadAll(fh, shared, SHAREDNAMELEN))
+            if (id != ID_FORM || !IffEnter(&in, size, &type))
+                continue;
+            if (type != ID_LAYR)
             {
-                count = -1;
-                break;
+                IffLeave(&in);
+                continue;
             }
-            shared[SHAREDNAMELEN - 1] = '\0';
-            if (strcasecmp(shared, oldname) != 0)
+            if (!ReadLayr(&in, &ld))
+                break;
+            if (!(ld.flags & LAYER_SHARED) || strcasecmp(ld.shared, oldname) != 0)
                 continue;
             count++;
-            /* The name in place: the file stays as it is otherwise. */
-            if (newname != NULL &&
-                (!IDOS->ChangeFilePosition(fh, -SHAREDNAMELEN, OFFSET_CURRENT) || !WriteAll(fh, to, SHAREDNAMELEN)))
-            {
+            if (newname == NULL)
+                continue;
+            if (strlen(to) >= ld.sharedsize)
                 count = -1;
-                break;
-            }
+            /* The name in place: the file stays as it is otherwise. */
+            else if (pass == 1 && (!IDOS->ChangeFilePosition(fh, ld.sharedat, OFFSET_BEGINNING) ||
+                !WriteAll(fh, to, ld.sharedsize < SHAREDNAMELEN ? ld.sharedsize : SHAREDNAMELEN)))
+                count = -1;
         }
-        else if (!SkipLayer(fh, &hd, flags, NULL))
-        {
+        if (in.bad)
             count = -1;
-            break;
-        }
     }
     IDOS->Close(fh);
     return count;
@@ -1649,15 +2016,17 @@ int CProject :: SharedRefs(const char *path, const char *oldname, const char *ne
 BOOL CProject :: ReadShared(int i, const char *shareddir)
 {
     struct IconLayer *l = m_layer[i];
-    struct ProjHeader hd;
+    struct IffIn in;
+    struct IcedHeader hd;
+    struct LayrData ld;
     struct ExamineData *ed;
     struct LayerFx fx[2];
-    char path[1100], name[LAYERNAMELEN];
-    uint32 flags = 0, n = 0, s, y, ox, oy, w, h;
+    char path[1100];
+    uint32 id, size, type, s, y, ox, oy, w, h;
     uint32 *pix = NULL;
-    uint8 fxw[64 * 4];
+    int layers = 0;
     BPTR fh = ZERO;
-    BOOL ok = FALSE;
+    BOOL ok = FALSE, gothd = FALSE;
 
     memset(fx, 0, sizeof(fx));
     for (s = 0; s < 2; s++)
@@ -1674,21 +2043,28 @@ BOOL CProject :: ReadShared(int i, const char *shareddir)
     if (!IDOS->AddPart(path, l->shared, sizeof(path) - 8))
         goto done;
     strcat(path, ".iced");
-    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO || !ReadHeader(fh, &hd) || hd.numlayers != 1 ||
-        !ReadAll(fh, name, LAYERNAMELEN) || (hd.version >= 2 && !ReadAll(fh, &flags, 4)) ||
-        (flags & LAYER_SHARED) || (pix = (uint32 *)malloc(hd.width * hd.height * 4)) == NULL)
+    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO || !IffOpen(&in, fh, ID_ICED))
         goto done;
-    if (hd.version >= 3)
+    /* Its one layer. */
+    while (IffNext(&in, &id, &size))
     {
-        if (!ReadAll(fh, &n, 4) || n > 64)
-            goto done;
-        for (s = 0; s < 2; s++)
+        if (id == ID_IHDR && !gothd)
+            gothd = IffHeader(&in, size, &hd);
+        else if (id == ID_FORM && IffEnter(&in, size, &type))
         {
-            if (!ReadAll(fh, fxw, n * 4))
-                goto done;
-            LayerFxUnpack(&fx[s], fxw, (int)n);
+            if (type != ID_LAYR)
+                IffLeave(&in);
+            else if (layers++ == 0)
+                ReadLayr(&in, &ld);
+            else
+                IffLeave(&in);
         }
     }
+    if (in.bad || !gothd || hd.numlayers != 1 || layers != 1 || (ld.flags & LAYER_SHARED) ||
+        (pix = (uint32 *)malloc(hd.width * hd.height * 4)) == NULL)
+        goto done;
+    for (s = 0; s < 2 && ld.nfx > 0; s++)
+        LayerFxUnpack(&fx[s], ld.fxw[s], (int)ld.nfx);
     /* Centred: as much of it as the icon holds. */
     w = hd.width < m_width ? hd.width : m_width;
     h = hd.height < m_height ? hd.height : m_height;
@@ -1698,7 +2074,8 @@ BOOL CProject :: ReadShared(int i, const char *shareddir)
     {
         uint32 sx = (hd.width - w) / 2, sy = (hd.height - h) / 2;
 
-        if (!ReadAll(fh, pix, hd.width * hd.height * 4))
+        memset(pix, 0, hd.width * hd.height * 4);
+        if (ld.imgat[s] != 0 && !ReadImage(&in, &ld, s, pix, hd.width, hd.width, hd.height))
             goto done;
         memset(m_tmpbuf, 0, LSIZE * LSIZE * 4);
         for (y = 0; y < h; y++)
@@ -1734,7 +2111,6 @@ done:
     l->missing = !ok;
     return ok;
 }
-
 BOOL CProject :: ReloadShared(const char *shareddir, const char *only)
 {
     BOOL any = FALSE;
