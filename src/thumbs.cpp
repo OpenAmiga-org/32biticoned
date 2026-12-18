@@ -16,6 +16,7 @@
 #include "project.h"
 #include "effects.h"
 #include "workspace.h"
+#include "symbols.h"
 
 /* ---- The image class: ARGB pixels drawn with their alpha ---------------- */
 
@@ -212,6 +213,40 @@ static Object *MakeThumb(const char *path, BOOL iced, int size)
     return img;
 }
 
+/* A symbol (a drawer, a picture's type) at size: from the 16 pixel
+   image up to 16, else from the 32 pixel one, scaled down to fit. */
+static Object *MakeSymbol(int sym, int size)
+{
+    const uint32 *src = symbols[sym][size > 16 ? 1 : 0];
+    int s = size > 16 ? 32 : 16, d = size < s ? size : s;
+    uint32 *out;
+    Object *img;
+
+    if ((out = (uint32 *)calloc(size * size, 4)) == NULL)
+        return NULL;
+    FxScale((const uint32_t *)src, s, s, s,
+        (uint32_t *)out + ((size - d) / 2) * size + (size - d) / 2, d, d, size);
+    img = NewThumb(out, size, size);
+    free(out);
+    return img;
+}
+
+/* A picture's symbol, by its name's ending. */
+static int PictureSymbol(const char *name)
+{
+    static const struct {const char *suffix; int sym;} types[] =
+    {
+        {".png", SYM_PNG}, {".iff", SYM_IFF}, {".ilbm", SYM_IFF}, {".lbm", SYM_IFF},
+        {".jpg", SYM_JPG}, {".jpeg", SYM_JPG}, {".gif", SYM_GIF}, {".bmp", SYM_BMP},
+        {".tif", SYM_TIF}, {".tiff", SYM_TIF}, {".webp", SYM_WEBP}, {".tga", SYM_TGA}
+    };
+
+    for (unsigned i = 0; i < sizeof(types) / sizeof(types[0]); i++)
+        if (HasSuffix(name, types[i].suffix))
+            return types[i].sym;
+    return SYM_PICTURE;
+}
+
 /* The size of the images: the height of the screen's font. */
 int CGUI :: ThumbSize()
 {
@@ -240,8 +275,16 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
     struct Thumb *t, *old = NULL;
     int size = ThumbSize();
     BOOL iced = FALSE;
+    int sym = -1;
 
-    if (e->kind == EXP_ICON)
+    /* A drawer or a picture: its symbol, kept as "\1" and its number. */
+    if (e->kind != EXP_ICON)
+    {
+        sym = e->kind == EXP_DRAWER ? (strcasecmp(e->rel, SHARED_DIR) == 0 ? SYM_SHARED : SYM_DRAWER) :
+            PictureSymbol(e->rel);
+        snprintf(path, sizeof(path), "\1%d", sym);
+    }
+    else
     {
         iced = e->hasiced && ProjPath(e->rel, LAYERS_SUFFIX, path, sizeof(path));
         if (!iced && (!e->hasinfo || !ProjPath(e->rel, ".info", path, sizeof(path))))
@@ -261,7 +304,7 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
     for (t = thumbs; t != NULL; t = t->next)
         if (!t->retired && strcmp(t->path, path) == 0)
         {
-            if (!(fresh && path[0] != '\0') && t->size == size && t->fsize == fsize &&
+            if (!(fresh && path[0] != '\0' && sym < 0) && t->size == size && t->fsize == fsize &&
                 IDOS->CompareDates(&t->date, &date) == 0)
             {
                 t->gen = thumbgen;
@@ -280,7 +323,7 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
     t->size = size;
     t->gen = thumbgen;
     t->retired = FALSE;
-    t->img = path[0] != '\0' ? MakeThumb(path, iced, size) : NULL;
+    t->img = sym >= 0 ? MakeSymbol(sym, size) : path[0] != '\0' ? MakeThumb(path, iced, size) : NULL;
     if (t->img == NULL)
         t->img = NewThumb(NULL, size, size);   /* unreadable: a space */
     t->next = thumbs;

@@ -344,6 +344,9 @@ domain.
 - The project remembers the explorer's open drawers, selection and
   scroll position. Expand all (and * on the keypad) opens a drawer and
   all drawers in it; Collapse all closes every drawer.
+- The explorer shows drawers (Shared in gold) and pictures with small
+  symbols; Show in Workbench and Copy path in its menu; a setting
+  selects the shown tab's entry in it.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window. A project file (name.icedp) opens its

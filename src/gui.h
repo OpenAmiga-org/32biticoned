@@ -401,7 +401,14 @@ private:
         void    ExplorerOpenSelected();
         struct ExpEntry *KeyEntry();
         void    CollapseAll();
+        void    CopyEntryPath(const struct ExpEntry *e);
+        void    EntryFile(const struct ExpEntry *e, char *out, size_t size);
+        void    ShowInWorkbench(const struct ExpEntry *e);
+public:
+        void    ExplorerShowTab();
+private:
         void    ExpandAll(struct TreeNode *node);
+        CProject *m_expshown;           /* the tab ExplorerShowTab last saw */
         char  (*m_expselx)[EXP_RELLEN]; /* more selected entries, from the project file */
         int     m_expnselx;
 public:
@@ -617,6 +624,7 @@ public:
                 m_expnren = 0;
                 m_expselx = NULL;
                 m_expnselx = 0;
+                m_expshown = NULL;
                 m_ctxselnode = NULL;
                 m_ctxselgen = 0;
                 m_typelen = 0;

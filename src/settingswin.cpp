@@ -24,7 +24,7 @@
 enum
 {
     SWID_OWN = 20, SWID_DARK, SWID_PREVBG, SWID_LIST, SWID_SWATCH, SWID_R, SWID_G, SWID_B,
-    SWID_SCREENPEN, SWID_DEFAULT, SWID_ALLDEFAULT, SWID_CHECK, SWID_NUM
+    SWID_SCREENPEN, SWID_DEFAULT, SWID_ALLDEFAULT, SWID_CHECK, SWID_SELOPEN, SWID_NUM
 };
 
 /* The colours in the list, in this order (UIC_...); Dark Mode's unused
@@ -178,7 +178,7 @@ void CGUI :: SettingsWindow()
     struct Node *node;
     Object *dlg;
     uint32 rgb[3];
-    BOOL ok, dark, own, darkcols;
+    BOOL ok, dark, own, darkcols, selopen = m_cfg->GetSelectOpen();
     int i, bg;
 
     if (m_win == NULL || (ci = IListBrowser->AllocLBColumnInfo(1, LBCIA_Column, 0, TAG_DONE)) == NULL)
@@ -229,6 +229,17 @@ void CGUI :: SettingsWindow()
                     CHOOSER_Selected, m_cfg->GetPreviewBg(),
                 EndObject,
                 Label("Preview background"),
+            EndGroup,
+            CHILD_WeightedHeight, 0,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Explorer",
+                LAYOUT_AddChild, d.g[SWID_SELOPEN] = (struct Gadget *)CheckBoxObject,
+                    GA_ID, SWID_SELOPEN, GA_RelVerify, TRUE,
+                    GA_Text, "Select the shown _tab's entry",
+                    GA_Selected, m_cfg->GetSelectOpen(),
+                    GA_HintInfo, "switching tabs selects the icon or picture in the explorer",
+                EndObject,
             EndGroup,
             CHILD_WeightedHeight, 0,
             LAYOUT_AddChild, VGroupObject,
@@ -338,6 +349,7 @@ void CGUI :: SettingsWindow()
         dark = Get(d.g[SWID_DARK], GA_Selected) != 0;
         own = Get(d.g[SWID_OWN], GA_Selected) != 0 || dark;
         bg = (int)Get(d.g[SWID_PREVBG], CHOOSER_Selected);
+        selopen = Get(d.g[SWID_SELOPEN], GA_Selected) != 0;
     }
     IIntuition->DisposeObject(dlg);
     IListBrowser->FreeListBrowserList(&d.list);
@@ -355,6 +367,11 @@ void CGUI :: SettingsWindow()
         Redraw();
     }
     SetPreviewBackground(bg);
+    if (selopen != m_cfg->GetSelectOpen())
+    {
+        m_cfg->SetSelectOpen(selopen);
+        ExplorerShowTab();
+    }
     /* The screen: after the input, as with the menu items before. */
     if (dark != m_cfg->GetDark() || (dark && darkcols))
     {

@@ -670,7 +670,10 @@ While a project is open, the explorer at the left of the window shows
 its drawers (not "build"; "Shared", the drawer of
 @{"shared layers" LINK Shared}, comes first in bold), its icons and its
 pictures. Each icon shows
-its image, scaled down to the height of the text, and its name tells
+its image (its layers as they are now), scaled down to the height of
+the text. A drawer shows a small drawer (Shared a gold one), a picture
+a small picture with its type on it (PNG, IFF, JPG, GIF, BMP, TIF,
+WEBP, TGA, by its name's ending; none for other types). An icon's name tells
 its state: italic for an icon with only name.info (no layers kept yet),
 green for one with only name.iced (not exported yet), blue for one
 changed since its export, plain for one exported as it is. An icon is one
@@ -761,6 +764,11 @@ menu:
                     selected drawer, after a click in the
                     explorer).
    Collapse all     Below the last entry: closes every drawer.
+   Show in Workbench  Opens the drawer the entry is in on Workbench,
+                    with the entry's icon selected (showing all
+                    files when it has no .info).
+   Copy path        Puts the entry's full path in the clipboard as
+                    text (an icon: its .info, else its .iced file).
 
 @{b}Save and Export in a project@{ub}
 
@@ -1067,6 +1075,10 @@ Cancel (or Esc) leaves everything as it was.
                        or White. A right-click on either preview
                        offers the same choice (and the copy to the
                        other image).
+   Select the shown tab's entry
+                       When on (it is off at first), switching tabs
+                       selects the tab's icon or picture in the
+                       explorer, opening its drawers.
 
 Below them, the @{b}colours@{ub} iconed draws with. Click one in the
 list and set it with the Red, Green and Blue sliders; the box above

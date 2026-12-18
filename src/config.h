@@ -21,6 +21,7 @@ enum {PREVBG_CHECKERED, PREVBG_GREY, PREVBG_BLACK, PREVBG_WHITE, PREVBG_NUM};
 /* Bits 5-8: the type of the last new icon (WBDISK ... WBGARBAGE; 0 none). */
 #define CFGF_NEWTYPE_SHIFT 5
 #define CFGF_NEWTYPE_MASK  (15 << CFGF_NEWTYPE_SHIFT)
+#define CFGF_SELOPEN 512   /* the explorer selects the entry of the tab shown */
 
 /* The colours of the Settings window (0x00RRGGBB each): the
    transparency checkerboard, the grid, the explorer's marks (on a light
@@ -136,6 +137,14 @@ public:
         void SetOwnScreen(BOOL own)
         {
                 flags = own ? (flags | CFGF_OWNSCREEN) : (flags & ~CFGF_OWNSCREEN);
+        }
+        BOOL GetSelectOpen()
+        {
+                return (flags & CFGF_SELOPEN) != 0;
+        }
+        void SetSelectOpen(BOOL on)
+        {
+                flags = on ? (flags | CFGF_SELOPEN) : (flags & ~CFGF_SELOPEN);
         }
         BOOL GetDark()
         {

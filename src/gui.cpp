@@ -1649,6 +1649,13 @@ void CGUI :: ShowDoc()
     SetTitle();
     SetProps();
     Redraw();
+    /* Another tab shown: its entry in the explorer, if the setting says
+       so (not on every redraw of the same tab). */
+    if (m_proj != m_expshown)
+    {
+        m_expshown = m_proj;
+        ExplorerShowTab();
+    }
 }
 
 /* Open: an icon (.info) or an icon saved with layers (.iced), by name;

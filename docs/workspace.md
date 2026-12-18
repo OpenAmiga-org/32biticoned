@@ -553,6 +553,9 @@ Each step is useful on its own.
       Part 2 (done): 3 (it was already so: the drawer under the pointer
       is outlined), 13, 14 (EXPL chunk in the .icedp; names missing
       since are left out), 15, 24.
+      Part 3a (done): 4 (CFGF_SELOPEN), 19 (src/symbols.cpp from
+      art/explorer by tools/make_symbols.py; picture type by name
+      ending), 22, 23. Part 3b: 16, 17, 25.
       - In: a right-click selects at once (1); a right-click on a
         multi-selection keeps it, and the menu acts on all of it (2);
         a mark on the drawer under the pointer while dragging (3);

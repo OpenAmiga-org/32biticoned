@@ -30,11 +30,15 @@
 #include "workspace.h"
 #include "treegadget.h"
 #include <proto/keymap.h>
+#include <proto/iffparse.h>
+#include <proto/wb.h>
+#include <libraries/iffparse.h>
+#include <workbench/workbench.h>
 
 extern char defname[];
 
 /* Context menu items. */
-enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL};
+enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -1162,6 +1166,125 @@ void CGUI :: CollapseAll()
     FillExplorer(MainWindow());
 }
 
+/* The file an entry is: a drawer or a picture itself; an icon's .info,
+   else its .iced. */
+void CGUI :: EntryFile(const struct ExpEntry *e, char *out, size_t size)
+{
+    out[0] = '\0';
+    if (e->kind == EXP_ICON)
+        ProjPath(e->rel, e->hasinfo || !e->hasiced ? ".info" : LAYERS_SUFFIX, out, size);
+    else
+        ProjPath(e->rel, "", out, size);
+}
+
+/* Copy path: the entry's full path as text in the clipboard (unit 0). */
+void CGUI :: CopyEntryPath(const struct ExpEntry *e)
+{
+    char path[1024];
+    struct IFFHandle *iff;
+    BOOL ok = FALSE;
+    int32 len;
+
+    EntryFile(e, path, sizeof(path));
+    if ((len = strlen(path)) == 0 || (iff = IIFFParse->AllocIFF()) == NULL)
+        return;
+    if ((iff->iff_Stream = (uint32)IIFFParse->OpenClipboard(PRIMARY_CLIP)) != 0)
+    {
+        IIFFParse->InitIFFasClip(iff);
+        if (IIFFParse->OpenIFF(iff, IFFF_WRITE) == 0)
+        {
+            ok = IIFFParse->PushChunk(iff, MAKE_ID('F', 'T', 'X', 'T'), ID_FORM, IFFSIZE_UNKNOWN) == 0 &&
+                IIFFParse->PushChunk(iff, 0, MAKE_ID('C', 'H', 'R', 'S'), IFFSIZE_UNKNOWN) == 0 &&
+                IIFFParse->WriteChunkBytes(iff, path, len) == len &&
+                IIFFParse->PopChunk(iff) == 0 && IIFFParse->PopChunk(iff) == 0;
+            IIFFParse->CloseIFF(iff);
+        }
+        IIFFParse->CloseClipboard((struct ClipboardHandle *)iff->iff_Stream);
+    }
+    IIFFParse->FreeIFF(iff);
+    if (!ok)
+        Ask(MainWindow(), "Could not put the path in the clipboard.", "OK", NULL);
+}
+
+/* Selects the icon named in the hook's data, and only it. */
+static uint32 SelectOneIcon(struct Hook *hook, APTR reserved, struct IconSelectMsg *ism)
+{
+    (void)reserved;
+    return strcasecmp(ism->ism_Name, (const char *)hook->h_Data) == 0 ? ISMACTION_Select : ISMACTION_Unselect;
+}
+
+/* Show in Workbench: the drawer the entry is in, in a Workbench window,
+   with the entry's icon selected and scrolled into view. */
+void CGUI :: ShowInWorkbench(const struct ExpEntry *e)
+{
+    char path[1024], dir[1024], info[1040], name[NAMELEN + 8];
+    struct Hook hook;
+    BOOL ok, hasinfo;
+
+    /* An icon kept only as name.iced shows as that file. */
+    if (!ProjPath(e->rel, e->kind == EXP_ICON && !e->hasinfo ? LAYERS_SUFFIX : "", path, sizeof(path)))
+        return;
+    snprintf(dir, sizeof(dir), "%s", path);
+    *IDOS->PathPart(dir) = '\0';
+    /* The icon's name on Workbench: the file's, without ".info". */
+    snprintf(name, sizeof(name), "%s", IDOS->FilePart(path));
+    snprintf(info, sizeof(info), "%s.info", path);
+    hasinfo = e->kind == EXP_ICON ? e->hasinfo : Exists(info);
+    /* Without a .info Workbench shows it only when it shows all files. */
+    if (hasinfo)
+        ok = IWorkbench->OpenWorkbenchObject(dir, TAG_DONE);
+    else
+        ok = IWorkbench->OpenWorkbenchObject(dir, WBOPENA_Show, DDFLAGS_SHOWALL, TAG_DONE);
+    if (ok)
+    {
+        memset(&hook, 0, sizeof(hook));
+        hook.h_Entry = (HOOKFUNC)SelectOneIcon;
+        hook.h_Data = name;
+        IWorkbench->ChangeWorkbenchSelection(dir, &hook, TAG_DONE);
+        IWorkbench->MakeWorkbenchObjectVisible(path, TAG_DONE);
+    }
+    else
+        Ask(MainWindow(), "Workbench could not open the drawer\n%s", "OK", dir);
+}
+
+/* The entry of the tab shown, selected in the explorer (the setting
+   "Select the shown tab's entry"): its drawers open. An entry already
+   in the selection keeps it. */
+void CGUI :: ExplorerShowTab()
+{
+    char rel[EXP_RELLEN], dir[EXP_RELLEN];
+    struct ExpEntry *e, *found = NULL;
+    const char *s;
+    int kind;
+
+    if (!m_cfg->GetSelectOpen() || m_proj == NULL || m_expgad == NULL || !m_hasexplorer ||
+        m_expfresh || m_projfile[0] == '\0' || !InProject(m_proj, rel, sizeof(rel)))
+        return;
+    kind = m_proj->IsImage() ? EXP_PICTURE : EXP_ICON;
+    /* Its drawers loaded and open, from the top. */
+    for (s = strchr(rel, '/'); s != NULL; s = strchr(s + 1, '/'))
+    {
+        snprintf(dir, sizeof(dir), "%.*s", (int)(s - rel), rel);
+        for (e = m_expentries; e != NULL; e = e->next)
+            if (e->node != NULL && e->kind == EXP_DRAWER && strcasecmp(e->rel, dir) == 0)
+                break;
+        if (e == NULL)
+            return;
+        ExpandNode(e->node);
+    }
+    for (e = m_expentries; e != NULL; e = e->next)
+        if (e->node != NULL && e->kind == kind && strcasecmp(e->rel, rel) == 0)
+        {
+            found = e;
+            break;
+        }
+    if (found == NULL)
+        return;
+    if ((found->node->tn_Flags & TNF_SELECTED) == 0)
+        TreeSelect((Object *)m_expgad, MainWindow(), found->node, TREESEL_ONLY);
+    TreeMakeVisible((Object *)m_expgad, MainWindow(), found->node);
+}
+
 /* A right-click over an entry (ContextQuery, on Intuition's task) asked
    for it to be selected: done here, on iconed's task. An entry already
    in the selection keeps the selection, so the menu works on all of
@@ -1232,7 +1355,8 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     static const char *labels[] =
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
-        "Transparency...", "New icon from image...", "Build", "New shared layer...", "Add .info...", "Collapse all", "Expand all"
+        "Transparency...", "New icon from image...", "Build", "New shared layer...", "Add .info...", "Collapse all", "Expand all",
+        "Show in Workbench", "Copy path"
     };
     Object *strip, *title, *item;
     int i;
@@ -1291,20 +1415,24 @@ static Object *PreviewMenu(int bg, int state)
 void CGUI :: CreateContextMenus()
 {
     treeclass = InitTreeGadgetClass();
-    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_BUILD, CTX_EXPANDALL};
-    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE};
+    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_BUILD, CTX_EXPANDALL,
+        CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE,
+        CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_BUILD, CTX_COLLAPSEALL};
-    static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO};
-    static const uint32 sharedicon[] = {CTX_OPEN, CTX_RENAME, CTX_MOVE, CTX_DELETE};
+    static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 sharedicon[] = {CTX_OPEN, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
 
-    m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 7, FALSE);
-    m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 6, FALSE);
-    m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 6, TRUE);
-    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 6, FALSE);
-    m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 5, FALSE);
-    m_ctxmenu[CTXM_SHARED] = ContextMenu(shared, 2, FALSE);
-    m_ctxmenu[CTXM_SHAREDICON] = ContextMenu(sharedicon, 4, FALSE);
+#define NUMIDS(a) ((int)(sizeof(a) / sizeof((a)[0])))
+    m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, NUMIDS(drawer), FALSE);
+    m_ctxmenu[CTXM_ICON] = ContextMenu(icon, NUMIDS(icon), FALSE);
+    m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, NUMIDS(icon), TRUE);
+    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, NUMIDS(picture), FALSE);
+    m_ctxmenu[CTXM_ROOT] = ContextMenu(root, NUMIDS(root), FALSE);
+    m_ctxmenu[CTXM_SHARED] = ContextMenu(shared, NUMIDS(shared), FALSE);
+    m_ctxmenu[CTXM_SHAREDICON] = ContextMenu(sharedicon, NUMIDS(sharedicon), FALSE);
+#undef NUMIDS
     m_prevmenu[0] = PreviewMenu(m_cfg->GetPreviewBg(), 0);
     m_prevmenu[1] = PreviewMenu(m_cfg->GetPreviewBg(), 1);
 }
@@ -1496,6 +1624,12 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         break;
     case CTX_COLLAPSEALL:
         CollapseAll();
+        break;
+    case CTX_SHOWWB:
+        ShowInWorkbench(&copy);
+        break;
+    case CTX_COPYPATH:
+        CopyEntryPath(&copy);
         break;
     case CTX_EXPANDALL:
         if (copy.node != NULL)
