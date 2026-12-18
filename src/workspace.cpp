@@ -1240,30 +1240,36 @@ static BOOL ArgPath(BPTR lock, const char *name, char *out, int32 size)
 
 /* Opens the files iconed was started on, from Workbench (the icons
    it was the default tool of, or shift-clicked with) or the Shell
-   (iconed <file> ...), in quick mode. FALSE when none could be opened:
+   (iconed <file> ...), in quick mode, or a project (.icedp) with its
+   tabs. FALSE when none could be opened:
    then the start window comes. */
 BOOL CGUI :: OpenArgs(int argc, char **argv)
 {
     char path[1024];
-    int i, n = 0;
+    int i, n = 0, pass;
 
-    if (argc == 0)
+    /* A project first (pass 0), then the rest (pass 1), which would
+       otherwise be closed by the project opening. */
+    for (pass = 0; pass < 2; pass++)
     {
-        struct WBStartup *wbs = (struct WBStartup *)argv;
-
-        /* sm_ArgList[0] is iconed itself. */
-        for (i = 1; wbs != NULL && i < wbs->sm_NumArgs; i++)
-            if (ArgPath(wbs->sm_ArgList[i].wa_Lock, wbs->sm_ArgList[i].wa_Name, path, sizeof(path)) &&
-                OpenObject(path, FALSE))
-                n++;
-    }
-    else
-    {
-        for (i = 1; i < argc; i++)
+        if (argc == 0)
         {
-            snprintf(path, sizeof(path), "%s", argv[i]);
-            if (OpenObject(path, FALSE))
-                n++;
+            struct WBStartup *wbs = (struct WBStartup *)argv;
+
+            /* sm_ArgList[0] is iconed itself. */
+            for (i = 1; wbs != NULL && i < wbs->sm_NumArgs; i++)
+                if (ArgPath(wbs->sm_ArgList[i].wa_Lock, wbs->sm_ArgList[i].wa_Name, path, sizeof(path)) &&
+                    HasSuffix(path, PROJECT_SUFFIX) == (pass == 0) && OpenObject(path, FALSE))
+                    n++;
+        }
+        else
+        {
+            for (i = 1; i < argc; i++)
+            {
+                snprintf(path, sizeof(path), "%s", argv[i]);
+                if (HasSuffix(path, PROJECT_SUFFIX) == (pass == 0) && OpenObject(path, FALSE))
+                    n++;
+            }
         }
     }
     return n > 0;
@@ -1290,8 +1296,13 @@ void CGUI :: AppMessages()
                 if (ArgPath(am->am_ArgList[i].wa_Lock, am->am_ArgList[i].wa_Name, paths[n], 1024))
                     n++;
         IExec->ReplyMsg((struct Message *)am);
+        /* A project first, as in OpenArgs. */
         for (i = 0; i < n; i++)
-            OpenObject(paths[i], FALSE);
+            if (HasSuffix(paths[i], PROJECT_SUFFIX))
+                OpenObject(paths[i], FALSE);
+        for (i = 0; i < n; i++)
+            if (!HasSuffix(paths[i], PROJECT_SUFFIX))
+                OpenObject(paths[i], FALSE);
         free(paths);
     }
 }

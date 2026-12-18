@@ -624,7 +624,9 @@ opens at once, with no project. That is the case when iconed is the
 default tool of an icon, when you shift-click an icon and then iconed,
 and for "iconed <file>" in the Shell. Workbench passes the object (a
 file, a drawer or a disk); iconed opens its icon (name.info, or
-Disk.info for a disk). An .iced file opens with its layers.
+Disk.info for a disk). An .iced file opens with its layers. A project
+file (name.icedp) opens its project, with its tabs; so does one dropped
+on the window, in place of the project that is open.
 
 @{b}New project@{ub}
 

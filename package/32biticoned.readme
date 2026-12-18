@@ -339,7 +339,8 @@ domain.
   FORM ICDP). 2.0 beta 1's .iconproject files still open.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
-  <file>`), with no start window.
+  <file>`), with no start window. A project file (name.icedp) opens its
+  project.
 - .iced files keep the layers and the whole icon: Save with layers
   and Save with layers as in the toolbar and the Icon menu, and Open
   opens them like icons (.iconproject files of beta 1 still open).

@@ -1797,13 +1797,16 @@ BOOL CGUI :: OpenPicture(const char *path, BOOL quiet)
 
 /* A Workbench object (started on it, or dropped on the window): its
    icon; for a picture, the picture too, in an image tab behind the
-   icon's tab. */
+   icon's tab; a project file (.icedp) opens its project, in place of
+   the one that is open. */
 BOOL CGUI :: OpenObject(const char *path, BOOL quiet)
 {
     char info[1024];
     BOOL ok = FALSE, picok, untouched;
     int old = m_curdoc;
 
+    if (HasSuffix(path, PROJECT_SUFFIX))
+        return OpenProjectFile(path);
     if (HasSuffix(path, ".info") || HasSuffix(path, LAYERS_SUFFIX) ||
         HasSuffix(path, OLDLAYERS_SUFFIX) || !IsPicture(path))
         return OpenPath(path, quiet);
