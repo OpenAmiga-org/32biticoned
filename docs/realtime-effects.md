@@ -1,4 +1,4 @@
-# Realtime effects (draft plan)
+# Realtime effects (plan)
 
 Status: agreed with the user (2026-12-18). Nothing is built yet.
 
@@ -122,6 +122,53 @@ matter of bounds, not a new algorithm.
   64, 128 and 256 pixels, with and without glow and shadow. The
   numbers decide whether the rectangle work is needed at once.
 
+### 3a. Timing results (step 1, 2026-12-18)
+
+`src/fxtime.cpp` times `FxApply` on the whole layer: a disc 70% of
+the icon's width, each case repeated for about 1.5 s or 2000 times,
+whichever comes first. It was run on the
+QEMU test guest (AmigaOne, perf run, nothing else running) and, for
+comparison, on the Linux build PC. Milliseconds per call:
+
+| Case                      |  64 x 64 | 128 x 128 | 256 x 256 |
+|---------------------------|---------:|----------:|----------:|
+| none (copy)               |     0.02 |      0.08 |      0.29 |
+| brightness                |     0.16 |      0.65 |      2.3  |
+| glow (default, 5)         |      6.3 |      20.4 |      74.8 |
+| shadow, sharp, 4,4        |      1.0 |       3.7 |      14.2 |
+| shadow, softness 4.0      |     11.6 |      46.2 |     173   |
+| brightness, glow, soft shadow | 18.6 |      68.4 |     258   |
+| size 90%                  |     66   |     254   |    1040   |
+
+The guest is about 65 times slower than the build PC (258 ms against
+4 ms for the full set at 256). Real AmigaOne hardware is likely
+faster than the emulated guest, but that is not measured; the guest is
+taken as the worst case.
+
+What this means:
+- **64 x 64:** the whole layer with every effect takes 19 ms, under
+  the 40 ms throttle. Working out the whole layer on each mouse move
+  is enough.
+- **128 x 128 and 256 x 256:** the whole layer takes 68 and 258 ms,
+  so the dirty rectangle (`FxApplyRect`) is needed from the start, in
+  step 4. With every effect, the pixels a stroke changes reach the
+  brush plus 2 x (5 + 14) + 4 pixels across. Working them out needs a
+  margin of the same size again around them, so about brush + 80
+  pixels across are processed: 85 to 90 pixels square for a small
+  brush, about twice the 64 x 64 area, so 35 to 45 ms. That is at the
+  40 ms throttle, which makes the faster blur below likely to be
+  needed.
+- **The soft shadow is the costliest effect.** Its blur works in
+  floating point with a kernel of 29 taps at softness 4.0. If step 4
+  is too slow, three box blurs in integers give nearly the same look
+  at a fraction of the cost. Step 4 measures painting on the guest
+  and decides.
+- **Size** costs a second at 256 x 256. It is now done once on Use
+  (4a), not live, so this does not matter for painting.
+- **The Effects window** redraws with every slider move at the whole
+  layer cost, as now: 258 ms at 256 x 256 with everything on. That is
+  how it already behaves, and it is not changed by this plan.
+
 ### 4. The Effects window becomes an editor
 
 - It works on the current image (normal or selected), as now, and
@@ -224,18 +271,17 @@ The user agreed to each of these.
 
 ## Steps
 
-1. **Timing:** time `FxApply` on the guest at 64, 128 and 256 pixels,
-   with and without glow and shadow. Write the numbers here.
+1. **Timing:** done; see 3a.
 2. **Data and file:** `LayerFx` in `IconLayer`, `.iced` version 3
    read and write, and the old versions still load. A round trip test
    in a small test program, as treetest does for the tree.
-3. **Drawing:** the effect cache in `CProject` and its dirty
+3. **Drawing:** the effect cache in `IconLayer` and its dirty
    rectangle, `Compose` using it, and the one-layer shortcut in
    `GetViewBitMap`. Effects are set only from code at this point.
    Check that Export and Build render them, with one layer and with
    several.
 4. **Painting:** dirty rectangles from the paint code, `FxApplyRect`,
-   and throttling if step 1 says it is needed.
+   and throttling (step 1 says both are needed above 64 x 64).
 5. **Effects window:** opens with the stored settings, on/off
    checkboxes, Use stores the settings (`OP_EFFECTS` and undo), and
    the Size warning (4a).

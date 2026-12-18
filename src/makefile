@@ -50,6 +50,13 @@ treetest : treetest.o treegadget.o
 treetest.o : treetest.cpp treegadget.h
 	$(CXX) treetest.cpp -c $(CXXFLAGS)
 
+# The effects timing (docs/realtime-effects.md, 3a); not part of the release.
+fxtime : fxtime.o effects.o
+	$(CXX) fxtime.o effects.o -lm -o fxtime
+
+fxtime.o : fxtime.cpp effects.h
+	$(CXX) fxtime.cpp -c $(CXXFLAGS)
+
 transpwin.o : transpwin.cpp gui.h project.h workspace.h
 	$(CXX) transpwin.cpp -c $(CXXFLAGS)
 
