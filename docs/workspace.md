@@ -557,7 +557,8 @@ Each step is useful on its own.
       art/explorer by tools/make_symbols.py; picture type by name
       ending), 22, 23. Part 3b (done): 16, 17, 25: the Edit menu's
       Cut (new, Amiga+X), Copy and Paste act on the entries while the
-      explorer has the focus; the Ctrl keys stay as extras (also for
+      explorer has the focus; the Ctrl keys stay as extras for now (user
+      2026-12-19: see how users react; also for
       entries); Copy Merged got Amiga+M. Cut entries are not marked.
       - In: a right-click selects at once (1); a right-click on a
         multi-selection keeps it, and the menu acts on all of it (2);
