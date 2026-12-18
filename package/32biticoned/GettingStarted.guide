@@ -484,6 +484,15 @@ and Copy it, then Paste it into an icon or paint with it as a brush.
 A picture larger than 4096 x 4096 pixels asks first, since it takes
 much memory.
 
+A picture with a palette (up to 256 colours, such as a GIF or an IFF
+picture) also opens the Transparency window: click colours in the
+palette or in the picture to make them transparent, and click again to
+make them opaque. OK uses the choice, None keeps the picture opaque. In
+a project the choice is kept, so the window does not come again. A
+picture that says itself which colour is transparent opens without the
+window. The Transparency button in the toolbar (or Transparency... in
+the explorer's menu) opens the window again to choose anew.
+
 Ctrl+click selects more than one entry, Shift+click a range. The
 cursor keys move through the explorer (Shift+up/down selects as it
 goes, Alt+up/down moves a page, left/right close and open drawers) and
@@ -499,7 +508,9 @@ under the pointer:
                     it goes into that drawer; below the last entry,
                     into the project's own drawer.
    New drawer...    Makes a drawer, without an icon.
-   Open             Opens the icon.
+   Open             Opens the icon or the picture.
+   Transparency...  For a picture with a palette: the Transparency
+                    window, to choose its transparent colours.
    Export           Writes the icon (name.info) from its visible
                     layers.
    Rename...        Renames the entry together with what belongs to it

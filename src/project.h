@@ -7,6 +7,8 @@
 #include <workbench/workbench.h>
 #include <graphics/gfx.h>
 #include <proto/graphics.h>
+#include <intuition/classusr.h>
+#include <datatypes/pictureclass.h>
 
 /* A bitmap that holds icon data: always 32-bit ARGB, whatever the
    screen's depth, so nothing is lost on a 16-bit screen. Only bitmaps
@@ -25,6 +27,12 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
    row length and offsets of the blits. */
 #define PICTURE_FITS(w, h) ((w) <= 16383 && (h) <= 32767 && (uint64)(w) * (h) <= 0x10000000 / 4)
 #define TOOLARGE -2     /* LoadPicture: more than maxpixels (size in GetWidth/GetHeight) */
+/* A palette picture's own transparency: none, one colour (GIF, IFF), or
+   an alpha channel from the datatype (PNG). */
+#define TRANSP_NONE     0
+#define TRANSP_COLOUR   1
+#define TRANSP_ALPHA    2
+#define MASKBIT(m, i)   (((m)[(i) >> 3] >> ((i) & 7)) & 1)
 
 #define MAXLAYERS 16
 #define LAYERNAMELEN 32
@@ -74,8 +82,16 @@ private:
         uint32 *m_viewbuf, *m_tmpbuf;           /* 256 x 256 ARGB each */
         char m_projname[1024];                   /* project file, "" if none */
         struct BitMap *m_imgbm;                 /* a picture (image tab), any size */
+        /* A palette picture: its colour per pixel and its palette, so the
+           transparent colours can be chosen again. */
+        uint8 *m_imgidx;                        /* NULL: no palette */
+        uint32 m_pal[256];                      /* 0x00RRGGBB */
+        int m_numcolors;
+        uint8 m_tmask[32];                      /* the transparent colours, a bit each */
+        int m_owntransp;                        /* TRANSP_... */
         int LoadIcon();
         BOOL Buffers();
+        void ReadPalette(Object *dto, struct BitMapHeader *bmh, uint32 *argb, uint32 alpha);
 public:
         CProject()
         {
@@ -89,6 +105,10 @@ public:
                 m_viewbuf = m_tmpbuf = NULL;
                 m_projname[0] = '\0';
                 m_imgbm = NULL;
+                m_imgidx = NULL;
+                m_numcolors = 0;
+                memset(m_tmask, 0, sizeof(m_tmask));
+                m_owntransp = TRANSP_NONE;
                 m_width = m_height = 0;
         }
         /* An image tab: a picture, read-only, at its own size. Its icon
@@ -97,6 +117,17 @@ public:
         int LoadPicture(const char *name, uint32 maxpixels);
         BOOL IsImage() { return m_imgbm != NULL; }
         struct BitMap *GetPicture() { return m_imgbm; }
+        /* Palette pictures. */
+        BOOL HasPalette() { return m_imgidx != NULL; }
+        int GetNumColors() { return m_numcolors; }
+        uint32 GetPaletteColor(int i) { return m_pal[i & 255]; }
+        const uint8 *GetIndexes() { return m_imgidx; }
+        /* The picture's own transparency (TRANSP_...), until one is chosen. */
+        int OwnTransparency() { return m_owntransp; }
+        void GetTransparent(uint8 *mask) { memcpy(mask, m_tmask, 32); }
+        /* Makes the colours in mask (a bit each) transparent and all the
+           others opaque. */
+        BOOL SetTransparent(const uint8 *mask);
         int LoadDefaultIcon(int type);
         int LoadDiskIcon(char *name);
         int LoadBitMappedIcon();

@@ -59,7 +59,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 16
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_NUMGADS};
 
 /* The menus (built by CGUI::BuildMenus in workspace.cpp). The Project
    menu's items vary with the recent projects: they carry a PCMD_ as
@@ -116,6 +116,11 @@ void FreeLayersUndo(CProject *proj);
 /* An entry of the project explorer (explorer.cpp): the user data of
    its tree node. */
 #define EXP_RELLEN 512
+struct PicSetting
+{
+    char rel[EXP_RELLEN];
+    uint8 mask[32];         /* the transparent colours, a bit each */
+};
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
 struct TreeNode;
 struct TreeEvent;
@@ -254,6 +259,16 @@ public:
         BOOL    SaveLayers(BOOL ask, const char *to = NULL);
         BOOL    OpenLayers(const char *path, BOOL quiet = FALSE);
         BOOL    OpenPath(const char *path, BOOL quiet);
+        /* transpwin.cpp */
+        BOOL    TransparencyWindow(CProject *p);
+        BOOL    PictureTransparency(CProject *p, BOOL quiet);
+        void    ChooseTransparency();
+        int     m_tpcount;              /* how often the window was opened */
+        /* workspace.cpp: per-picture settings of the project */
+        BOOL    GetPicSetting(const char *rel, uint8 *mask);
+        void    SetPicSetting(const char *rel, const uint8 *mask);
+        void    MovePicSettings(const char *oldrel, const char *newrel, BOOL drawer);
+        void    DeletePicSettings(const char *rel, BOOL drawer);
         /* workspace.cpp */
         void    StartWindow();
         BOOL    OpenArgs(int argc, char **argv);
@@ -261,6 +276,11 @@ private:
         char    m_projfile[1024];       /* the open project's file; "" in quick mode */
         char    m_projroot[1024];       /* its drawer */
         uint32  m_projflags;            /* PROJF_... */
+        /* The transparent colours chosen for the project's palette
+           pictures, by their name from the project's drawer. */
+        struct PicSetting *m_picset;
+        int     m_numpicset, m_maxpicset;
+        void    FreePicSettings();
         struct NewMenu m_newmenu[MAXMENU];
         char    m_recentlabel[MAXRECENT][80];
         struct Menu *m_menustrip;
@@ -327,6 +347,7 @@ private:
         void    ExplorerCommand(uint32 id, APTR context);
         struct ExpEntry *SelectedEntry();
         void    OpenEntry(struct ExpEntry *e);
+        void    PictureTransparencyEntry(struct ExpEntry *e);
         BOOL    ProjPath(const char *rel, const char *suffix, char *out, size_t size);
         int     FindTab(const char *rel, BOOL image = FALSE);
         BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL);
@@ -384,7 +405,7 @@ private:
         void    Zoom(int delta);
         void    Effects();
         void    ApplyImage(const uint32 *argb);
-        int     m_gadsoff;      /* UpdateGadgets: 0 icon, 1 none, 3 image tab; 2 forces */
+        int     m_gadsoff;      /* UpdateGadgets: 0 icon, 1 none, 3 image tab, 4 one with a palette; 2 forces */
         int     m_iconmode;     /* the icon tool while an image tab has Select (0: none) */
         void    UpdateTabs();
         void    SetTitle();
@@ -464,6 +485,9 @@ public:
                 m_iconmode = 0;
                 m_projfile[0] = m_projroot[0] = '\0';
                 m_projflags = 0;
+                m_picset = NULL;
+                m_tpcount = 0;
+                m_numpicset = m_maxpicset = 0;
                 m_menustrip = NULL;
                 m_vi = NULL;
                 m_appport = NULL;

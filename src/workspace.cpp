@@ -43,15 +43,19 @@ extern int icontypes[];
            (NUL-terminated, relative to the project's drawer).
      OPTS: uint32 flags (PROJF_...).
      EXPW: uint32 the explorer's share of the window's width, per mille
-           (50..600). */
+           (50..600).
+     TRNS: uint32 count, then count times: 32 bytes, the transparent
+           colours of a palette picture (bit i of byte i / 8 for colour
+           i), and the picture's name (NUL-terminated, relative). */
 
 #define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
 #define ICDP_MAGIC      ICDP_ID('I', 'C', 'D', 'P')
 #define ICDP_TABS       ICDP_ID('T', 'A', 'B', 'S')
 #define ICDP_OPTS       ICDP_ID('O', 'P', 'T', 'S')
 #define ICDP_EXPW       ICDP_ID('E', 'X', 'P', 'W')
+#define ICDP_TRNS       ICDP_ID('T', 'R', 'N', 'S')
 #define ICDP_VERSION    1
-#define ICDP_MAXSIZE    65536
+#define ICDP_MAXSIZE    (1024 * 1024)
 
 static char projdirs[1024] = "";       /* where New/Open project start */
 
@@ -74,6 +78,8 @@ struct ProjFile
     uint8 *data;
     const char *tabs[MAXDOCS];
     uint32 numtabs, current, flags, expwidth;
+    const uint8 *trns;          /* the TRNS chunk's data, or NULL */
+    uint32 trnssize;
 };
 
 /* Reads a project file; FALSE if it is not one. */
@@ -126,6 +132,11 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
             pf->flags = GetU32(pf->data + off + 8);
         else if (id == ICDP_EXPW && size >= 4)
             pf->expwidth = GetU32(pf->data + off + 8);
+        else if (id == ICDP_TRNS && size >= 4)
+        {
+            pf->trns = pf->data + off + 8;
+            pf->trnssize = size;
+        }
     }
     return TRUE;
 }
@@ -257,7 +268,7 @@ BOOL CGUI :: SaveSession()
         return TRUE;
     /* Header 8, TABS 16 + up to MAXDOCS names of at most 1022 bytes
        with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12. */
-    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024)) == NULL)
+    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024 + 12 + m_numpicset * (32 + EXP_RELLEN))) == NULL)
         return FALSE;
     StoreExplorerWidth();
     snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
@@ -290,11 +301,116 @@ BOOL CGUI :: SaveSession()
     PutU32(buf + len + 4, 4);
     PutU32(buf + len + 8, (uint32)m_expshare);
     len += 12;
+    if (m_numpicset > 0)
+    {
+        size_t at = len;
+
+        PutU32(buf + len, ICDP_TRNS);
+        PutU32(buf + len + 8, m_numpicset);
+        len += 12;
+        for (i = 0; i < m_numpicset; i++)
+        {
+            /* Within what ReadProjFile reads; the rest is not kept. */
+            if (len + 32 + strlen(m_picset[i].rel) + 1 >= ICDP_MAXSIZE - 1)
+            {
+                PutU32(buf + at + 8, i);
+                break;
+            }
+            memcpy(buf + len, m_picset[i].mask, 32);
+            strcpy((char *)buf + len + 32, m_picset[i].rel);
+            len += 32 + strlen(m_picset[i].rel) + 1;
+        }
+        PutU32(buf + at + 4, len - at - 8);
+    }
     ok = WriteSafely(m_projfile, buf, len);
     free(buf);
     if (!ok)
         Ask(MainWindow(), "Could not save the project file\n%s", "OK", m_projfile);
     return ok;
+}
+
+/* ---- Per-picture settings ------------------------------------------- */
+
+void CGUI :: FreePicSettings()
+{
+    free(m_picset);
+    m_picset = NULL;
+    m_numpicset = m_maxpicset = 0;
+}
+
+/* The transparent colours chosen for a palette picture of the project
+   (rel: its name from the project's drawer); FALSE when none were. */
+BOOL CGUI :: GetPicSetting(const char *rel, uint8 *mask)
+{
+    for (int i = 0; i < m_numpicset; i++)
+        if (strcasecmp(m_picset[i].rel, rel) == 0)
+        {
+            memcpy(mask, m_picset[i].mask, 32);
+            return TRUE;
+        }
+    return FALSE;
+}
+
+void CGUI :: SetPicSetting(const char *rel, const uint8 *mask)
+{
+    struct PicSetting *ps;
+    int i;
+
+    if (strlen(rel) >= EXP_RELLEN || rel[0] == '\0')
+        return;
+    for (i = 0; i < m_numpicset; i++)
+        if (strcasecmp(m_picset[i].rel, rel) == 0)
+            break;
+    if (i == m_numpicset)
+    {
+        if (m_numpicset == m_maxpicset)
+        {
+            if ((ps = (struct PicSetting *)realloc(m_picset, (m_maxpicset + 16) * sizeof(*ps))) == NULL)
+                return;
+            m_picset = ps;
+            m_maxpicset += 16;
+        }
+        strcpy(m_picset[i].rel, rel);
+        m_numpicset++;
+    }
+    memcpy(m_picset[i].mask, mask, 32);
+}
+
+/* A picture or drawer was moved or renamed: its settings (for a drawer,
+   those of the pictures in it) go with it. */
+void CGUI :: MovePicSettings(const char *oldrel, const char *newrel, BOOL drawer)
+{
+    size_t ol = strlen(oldrel);
+    char rel[EXP_RELLEN * 2];
+
+    /* Old settings under the new name (a file deleted outside iconed)
+       would hide the moved ones. */
+    if (strcasecmp(oldrel, newrel) != 0)
+        DeletePicSettings(newrel, drawer);
+    for (int i = 0; i < m_numpicset; i++)
+    {
+        if (strcasecmp(m_picset[i].rel, oldrel) == 0)
+            snprintf(rel, sizeof(rel), "%s", newrel);
+        else if (drawer && strncasecmp(m_picset[i].rel, oldrel, ol) == 0 && m_picset[i].rel[ol] == '/')
+            snprintf(rel, sizeof(rel), "%s%s", newrel, m_picset[i].rel + ol);
+        else
+            continue;
+        if (strlen(rel) < EXP_RELLEN)
+            strcpy(m_picset[i].rel, rel);
+    }
+}
+
+/* A picture or drawer was deleted: its settings go too. */
+void CGUI :: DeletePicSettings(const char *rel, BOOL drawer)
+{
+    size_t rl = strlen(rel);
+
+    for (int i = 0; i < m_numpicset; )
+        if (strcasecmp(m_picset[i].rel, rel) == 0 ||
+            (drawer && strncasecmp(m_picset[i].rel, rel, rl) == 0 && m_picset[i].rel[rl] == '/'))
+            m_picset[i] = m_picset[--m_numpicset];
+        else
+            i++;
 }
 
 /* Frees every tab: no icon is open afterwards. */
@@ -328,6 +444,7 @@ BOOL CGUI :: CloseAll()
         return FALSE;
     SaveSession();
     FreeAllDocs();
+    FreePicSettings();
     m_projfile[0] = m_projroot[0] = '\0';
     m_projflags = 0;
     ForgetExplorerState();
@@ -377,6 +494,21 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     m_projflags = pf.flags;
     m_expshare = pf.expwidth >= 50 && pf.expwidth <= 600 ? (int32)pf.expwidth : 150;
     m_expfresh = TRUE;      /* the window is built again with it */
+    if (pf.trns != NULL)
+    {
+        const uint8 *s = pf.trns + 4, *end = pf.trns + pf.trnssize;
+        uint32 n = GetU32(pf.trns);
+
+        for (i = 0; i < n && end - s > 32; i++)
+        {
+            const char *z = (const char *)memchr(s + 32, '\0', end - s - 32);
+
+            if (z == NULL)
+                break;
+            SetPicSetting((const char *)s + 32, s);
+            s = (const uint8 *)z + 1;
+        }
+    }
     /* CloseAll has emptied the tree; the new window fills it. */
     m_cfg->AddRecent(full);
     m_cfg->SaveConfig(this);

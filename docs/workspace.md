@@ -395,8 +395,7 @@ today). Image tabs are read-only, so they never get the mark.
     corner, the second stays empty.
   - Copy takes the selection (or the whole picture) at any size; Paste
     and the Brush in an icon tab use it as they use a copy from an icon.
-  - Palette pictures open as the datatype gives them (opaque unless it
-    gives an alpha channel) until the transparency window (step 8).
+  - Palette pictures: see the transparency window below.
 
 ### The transparency window (palette pictures)
 
@@ -419,6 +418,29 @@ today). Image tabs are read-only, so they never get the mark.
   colours selected; OK replaces the picture's own transparency
   (including the partial alpha of a PNG), Cancel keeps it. It is
   disabled for pictures without a palette.
+- As built (step 8):
+  - A palette picture is one the datatype gives with a depth of 8 or
+    less, its palette and its colour per pixel (HAM pictures are not
+    palette pictures). An 8-bit PNG with transparency comes from the
+    PNG datatype as a 32-bit picture with alpha: it keeps that alpha,
+    and the Transparency button stays off for it.
+  - The window: the palette as a grid of 16 per row (a transparent
+    colour shows a checkerboard inside a frame of its colour), and the
+    picture over a checkerboard, made to fit 320 x 320 or enlarged up
+    to 8x. A click in either turns a colour over. OK, None, Cancel;
+    Return is OK, Esc and the close gadget Cancel. The main window takes
+    no input meanwhile, and the window stays in front of it.
+  - It comes when a palette picture opens (a double-click, Open, the
+    Shell, a drop) and it has no choice in the project and no own
+    transparency. Opened again with a project (from its tab list), a
+    picture without a choice stays opaque without asking. Cancel the
+    first time leaves it opaque and asks again the next time.
+  - The choice of None is kept too, so the window does not come again.
+  - The project file's TRNS chunk holds the choices; Rename, Move and
+    Delete in the explorer take them along (a drawer's for the pictures
+    in it).
+  - The toolbar's Transparency button is beside the grid button. Until
+    its picture comes, it shows "T".
 
 ## New icon from an image or a selection
 
@@ -456,8 +478,8 @@ Each step is useful on its own.
    picks.
 7. (Done) Image tabs: read-only, up to 64 million pixels, zoom, scrolling, Select and
    Copy; everything 32-bit.
-8. The transparency window for palette pictures, with the Transparency
-   button and menu item to choose again.
+8. (Done) The transparency window for palette pictures, with the
+   Transparency button and menu item to choose again.
 9. New icon from an image or a selection, with the size window.
 10. Build and Rebuild all.
 11. Images in the explorer, scaled to the font height.

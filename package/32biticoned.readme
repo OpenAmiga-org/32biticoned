@@ -223,6 +223,11 @@ domain.
 - Image tabs: a picture (any datatype picture, up to 64 million pixels)
   opens read-only in its own tab, with zoom from 1x, scrolling, Select
   and Copy, to paste parts of it into icons.
+- The Transparency window: for a picture with a palette, click colours
+  in the palette or the picture to make them transparent. In a project
+  the choice is kept in the project file. Pictures that define their
+  own transparent colour (GIF, IFF) use it, and the Transparency button
+  chooses again.
 - Images are always held as 32-bit ARGB, whatever the screen's depth.
   A picture loaded into an icon keeps its full colours on a 16-bit
   screen; before, it was cut down to the screen's colours.

@@ -13,6 +13,8 @@
 #include <proto/dos.h>
 #include <proto/datatypes.h>
 #include <datatypes/pictureclass.h>
+#include <graphics/modeid.h>
+#include <graphics/displayinfo.h>
 
 
 void CProject :: FreeIcon()
@@ -56,13 +58,18 @@ void CProject :: FreeIcon()
     if (m_imgbm != NULL)
         IGraphics->FreeBitMap(m_imgbm);
     m_imgbm = NULL;
+    free(m_imgidx);
+    m_imgidx = NULL;
+    m_numcolors = 0;
+    memset(m_tmask, 0, sizeof(m_tmask));
+    m_owntransp = TRANSP_NONE;
 }
 
 /* Reads a picture at its full size for an image tab: 32-bit ARGB from
-   the datatype; without an alpha channel it is opaque. (Palette
-   pictures get the transparency window in step 8.) maxpixels (0: no
-   limit): a larger picture is not read, TOOLARGE, so the user can be
-   asked first. */
+   the datatype; without an alpha channel it is opaque. A palette picture
+   also keeps its colour per pixel and its palette, and its own
+   transparent colour (GIF, IFF) is applied. maxpixels (0: no limit): a
+   larger picture is not read, TOOLARGE, so the user can be asked first. */
 int CProject :: LoadPicture(const char *name, uint32 maxpixels)
 {
     Object *dto;
@@ -102,10 +109,11 @@ int CProject :: LoadPicture(const char *name, uint32 maxpixels)
         return FAILURE;
     }
     IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, w * 4, 0, 0, w, h);
-    IDataTypes->DisposeDTObject(dto);
     if (!alpha)
         for (i = 0; i < w * h; i++)
             argb[i] |= 0xFF000000;
+    ReadPalette(dto, bmh, argb, alpha);
+    IDataTypes->DisposeDTObject(dto);
     /* Kept out of video memory: it is only read from. */
     if ((m_imgbm = IGraphics->AllocBitMapTags(w, h, 32,
             BMATags_PixelFormat, PIXF_A8R8G8B8,
@@ -142,6 +150,83 @@ int CProject :: LoadPicture(const char *name, uint32 maxpixels)
     m_height = h;
     SetName(name);
     return SUCCESS;
+}
+
+/* For LoadPicture: a picture of up to 256 colours keeps its colour per
+   pixel and its palette. Its own transparency: an alpha channel from the
+   datatype (the colours with fully transparent pixels count as the
+   transparent ones), or one transparent colour, made transparent in argb
+   here. Without memory it is simply a picture without a palette. */
+void CProject :: ReadPalette(Object *dto, struct BitMapHeader *bmh, uint32 *argb, uint32 alpha)
+{
+    uint32 num = 0, *cregs = NULL, modeid = 0, w = bmh->bmh_Width, h = bmh->bmh_Height, i;
+
+    /* HAM pictures have a palette, but their pixels are not colours of it. */
+    IDataTypes->GetDTAttrs(dto, PDTA_ModeID, &modeid, TAG_DONE);
+    if (bmh->bmh_Depth > 8 || (modeid != INVALID_ID && (modeid & HAM_KEY) != 0) ||
+        IDataTypes->GetDTAttrs(dto, PDTA_NumColors, &num, PDTA_CRegs, &cregs, TAG_DONE) != 2 ||
+        num == 0 || num > 256 || cregs == NULL ||
+        (m_imgidx = (uint8 *)malloc(w * h)) == NULL)
+        return;
+    if (IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, m_imgidx, PBPAFMT_LUT8, w, 0, 0, w, h) == 0)
+    {
+        free(m_imgidx);
+        m_imgidx = NULL;
+        return;
+    }
+    m_numcolors = num;
+    for (i = 0; i < num; i++)
+        m_pal[i] = (cregs[i * 3] >> 24) << 16 | (cregs[i * 3 + 1] >> 24) << 8 | cregs[i * 3 + 2] >> 24;
+    for (; i < 256; i++)
+        m_pal[i] = 0;
+    memset(m_tmask, 0, sizeof(m_tmask));
+    if (alpha)
+    {
+        for (i = 0; i < w * h; i++)
+            if ((argb[i] >> 24) == 0)
+                m_tmask[m_imgidx[i] >> 3] |= 1 << (m_imgidx[i] & 7);
+        m_owntransp = TRANSP_ALPHA;
+    }
+    else if (bmh->bmh_Masking == mskHasTransparentColor && bmh->bmh_Transparent < num)
+    {
+        m_tmask[bmh->bmh_Transparent >> 3] |= 1 << (bmh->bmh_Transparent & 7);
+        for (i = 0; i < w * h; i++)
+            if (m_imgidx[i] == bmh->bmh_Transparent)
+                argb[i] &= 0x00FFFFFF;
+        m_owntransp = TRANSP_COLOUR;
+    }
+}
+
+/* A palette picture again from its colours: those in mask transparent,
+   the others opaque. Row by row, so no second copy of a large picture. */
+BOOL CProject :: SetTransparent(const uint8 *mask)
+{
+    uint32 *row, x, y, w = m_width;
+    const uint8 *idx;
+
+    if (m_imgidx == NULL || m_imgbm == NULL || (row = (uint32 *)malloc(w * 4)) == NULL)
+        return FALSE;
+    memcpy(m_tmask, mask, sizeof(m_tmask));
+    m_owntransp = TRANSP_NONE;
+    for (y = 0; y < m_height; y++)
+    {
+        idx = m_imgidx + y * w;
+        for (x = 0; x < w; x++)
+            row[x] = m_pal[idx[x]] | (MASKBIT(mask, idx[x]) ? 0 : 0xFF000000);
+        IGraphics->BltBitMapTags(
+            BLITA_Source, row,
+            BLITA_SrcType, BLITT_ARGB32,
+            BLITA_SrcBytesPerRow, w * 4,
+            BLITA_Dest, m_imgbm,
+            BLITA_DestType, BLITT_BITMAP,
+            BLITA_DestY, y,
+            BLITA_Width, w,
+            BLITA_Height, 1,
+            BLITA_UseSrcAlpha, FALSE,
+        TAG_DONE);
+    }
+    free(row);
+    return TRUE;
 }
 
 int CProject :: LoadDefaultIcon(int type)

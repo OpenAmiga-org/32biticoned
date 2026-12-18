@@ -33,7 +33,7 @@
 extern char defname[];
 
 /* Context menu items. */
-enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE};
+enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -720,7 +720,8 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
 {
     static const char *labels[] =
     {
-        "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete..."
+        "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
+        "Transparency..."
     };
     Object *strip, *title, *item;
     int i;
@@ -748,13 +749,13 @@ void CGUI :: CreateContextMenus()
     treeclass = InitTreeGadgetClass();
     static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 picture[] = {CTX_OPEN, CTX_RENAME, CTX_MOVE, CTX_DELETE};
+    static const uint32 picture[] = {CTX_OPEN, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER};
 
     m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 5, FALSE);
     m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 5, FALSE);
     m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 5, TRUE);
-    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 4, FALSE);
+    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 5, FALSE);
     m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 2, FALSE);
 }
 
@@ -842,6 +843,9 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
     case CTX_OPEN:
         OpenEntry(&copy);
         break;
+    case CTX_TRANSPARENCY:
+        PictureTransparencyEntry(&copy);
+        break;
     case CTX_EXPORT:
         if (ExportEntry(copy.rel))
             BuildExplorer(copy.rel, EXP_ICON);
@@ -873,6 +877,22 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         }
         break;
     }
+}
+
+/* Transparency... on a picture: its tab (opened if need be), then the
+   transparency window, unless opening it has just shown the window. */
+void CGUI :: PictureTransparencyEntry(struct ExpEntry *e)
+{
+    int shown = m_tpcount;
+
+    OpenEntry(e);
+    if (m_proj == NULL || !m_proj->IsImage() || FindTab(e->rel, TRUE) != m_curdoc)
+        return;             /* it did not open */
+    if (!m_proj->HasPalette())
+        Ask(MainWindow(), "%s\nhas no palette: its transparency\ncomes from the picture itself.", "OK",
+            (APTR)IDOS->FilePart(m_proj->GetName()));
+    else if (m_tpcount == shown)
+        ChooseTransparency();
 }
 
 /* ---- Small windows ---------------------------------------------------- */
@@ -1406,6 +1426,8 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
         if (p->GetProjName()[0] != '\0' && ProjPath(tabrel[i], LAYERS_SUFFIX, path, sizeof(path)))
             p->SetProjName(path);
     }
+    if (e->kind != EXP_ICON)
+        MovePicSettings(e->rel, newrel, e->kind == EXP_DRAWER);
     UpdateTabs();
     SetTitle();
     if (rebuild)
@@ -1672,6 +1694,8 @@ void CGUI :: ExpDelete(struct ExpEntry *list, int n)
             if (i == 0 && e->kind == EXP_DRAWER ? !DeleteTree(parts[i], 0) : !IDOS->Delete(parts[i]))
                 ok = FALSE;
         }
+        if (e->kind != EXP_ICON && !Exists(parts[0]))      /* gone indeed */
+            DeletePicSettings(e->rel, e->kind == EXP_DRAWER);
         if (!ok && failed++ == 0)
             snprintf(tabrel, sizeof(tabrel), "%s", e->rel);
     }

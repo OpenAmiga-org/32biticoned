@@ -1344,8 +1344,8 @@ void CGUI :: UpdateGadgets()
         GADID_ERASER, GADID_BRUSH
     };
     struct Window *win;
-    int state = m_proj == NULL ? 1 : m_proj->IsImage() ? 3 : 0;
-    BOOL off, image = state == 3;
+    int state = m_proj == NULL ? 1 : !m_proj->IsImage() ? 0 : m_proj->HasPalette() ? 4 : 3;
+    BOOL off, image = state >= 3;
     unsigned int i, j;
 
     if (state == m_gadsoff)
@@ -1367,6 +1367,8 @@ void CGUI :: UpdateGadgets()
     for (i = 0; i < sizeof(painttools) / sizeof(painttools[0]); i++)
         IIntuition->RefreshSetGadgetAttrs(m_gad[painttools[i]], win, NULL, GA_Disabled, image, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, state != 0, TAG_DONE);
+    /* Choosing transparent colours: palette pictures only. */
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PALTRANSP], win, NULL, GA_Disabled, state != 4, TAG_DONE);
     for (i = 0; i < sizeof(menus) / sizeof(menus[0]); i++)
     {
         off = state == 1 || (image && menus[i] != FULLMENUNUM(MENU_ICON, ITEM_CLOSE, NOSUB));
@@ -1422,6 +1424,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
         return FALSE;
     }
+    /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
     return !(id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
 
@@ -1584,6 +1587,9 @@ BOOL CGUI :: OpenPicture(const char *path, BOOL quiet)
         delete newproj;
         return FALSE;
     }
+    /* Its tab is the current one now: a palette picture's transparency. */
+    if (PictureTransparency(newproj, quiet) && m_win != NULL)
+        Redraw();
     return TRUE;
 }
 
@@ -1930,6 +1936,9 @@ int CGUI :: Handle()
                 m_alphamode = code;
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 break;
+            case GADID_PALTRANSP:
+                ChooseTransparency();
+                break;
             case GADID_GRID:
                 m_grid = code;
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -2191,15 +2200,22 @@ Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL pu
 {
         char selimage[32];
 
+        static char fallback[GADID_NUMGADS][4];     /* kept: the button points at it */
+        Object *img;
+
         strcpy(selimage, image);
         strcat(selimage, "_s");
+        img = MakeImage(TBImage(image), TBImage(selimage));
+        /* Without its picture a button shows the first letter of its hint. */
+        if (img == NULL && id < GADID_NUMGADS)
+                snprintf(fallback[id], sizeof(fallback[id]), " %c ", hint[0]);
         m_gad[id] = (struct Gadget *)ButtonObject,
                 GA_ID, id,
                 GA_HintInfo, hint,
                 GA_RelVerify, TRUE,
                 BUTTON_PushButton, push,
                 GA_Selected, selected,
-                GA_Image, MakeImage(TBImage(image), TBImage(selimage)),
+                img != NULL ? GA_Image : GA_Text, img != NULL ? (uint32)img : (uint32)fallback[id],
         EndObject;
         return (Object *)m_gad[id];
 }
@@ -2235,6 +2251,9 @@ Object *CGUI :: CreateToolbar()
                 LAYOUT_AddChild, ImageButton(GADID_TRANSPARENCY, "transparence", "Edit colours/alpha channel", TRUE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_GRID, "grid", "Grid on/off", TRUE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_PALTRANSP, "palettetransparency",
+                    "Transparent colours of a palette picture...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
                 CHILD_WeightedWidth, 0,
