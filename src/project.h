@@ -40,7 +40,8 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
 /* Shared layers: .iced files with one layer in the project's drawer
    SHARED_DIR; an icon's layer names one by its file's name there,
    without .iced. */
-#define SHARED_DIR "Shared"
+#define SHARED_DIR ".shared"        /* an unusual name: no clash with a drawer of the user's */
+#define SHARED_LABEL "Shared"       /* how the explorer shows it */
 #define SHAREDNAMELEN 256
 
 /* The icon's Workbench data, as Edit icon data shows it. */

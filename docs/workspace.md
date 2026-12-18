@@ -560,6 +560,11 @@ Each step is useful on its own.
       explorer has the focus; the Ctrl keys stay as extras for now (user
       2026-12-19: see how users react; also for
       entries); Copy Merged got Amiga+M. Cut entries are not marked.
+      After it (user 2026-12-19): the shared drawer is ".shared"
+      (SHARED_DIR, shown as SHARED_LABEL "Shared"), so a user's own
+      Shared drawer never becomes it; no record in the .icedp. Its
+      rename, move, cut and delete warn (with the count of icons using
+      shared layers) instead of refusing; a copy is an ordinary drawer.
       - In: a right-click selects at once (1); a right-click on a
         multi-selection keeps it, and the menu acts on all of it (2);
         a mark on the drawer under the pointer while dragging (3);

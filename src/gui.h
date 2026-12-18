@@ -434,6 +434,7 @@ private:
         uint8  *m_expclipkind;
         int     m_expclipn;
         BOOL    m_expclipcut;
+        BOOL    m_movecancel;           /* MoveEntry: the user said Cancel */
         char    m_expclipproj[1024];    /* the project they are in */
 public:
         BOOL    ExplorerEdit(int what);
@@ -645,6 +646,7 @@ public:
                 m_expclipkind = NULL;
                 m_expclipn = 0;
                 m_expclipcut = FALSE;
+                m_movecancel = FALSE;
                 m_expclipproj[0] = '\0';
                 m_ctxselnode = NULL;
                 m_ctxselgen = 0;

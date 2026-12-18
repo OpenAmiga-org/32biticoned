@@ -214,14 +214,15 @@ static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, c
         }
         else if (EXD_IS_FILE(ed) && HasSuffix(ed->Name, LAYERS_SUFFIX) &&
             (c = CProject::SharedRefs(child, oldname, newname)) > 0)
-            n += c;
+            n += oldname == NULL ? 1 : c;
     }
     IDOS->ReleaseDirContext(ctx);
     return n;
 }
 
-/* How many of the project's icons use the shared layer name; with
-   newname, it is renamed in them (and in the open tabs). */
+/* How many of the project's icons use the shared layer name (NULL: any
+   shared layer); with newname, it is renamed in them (and in the open
+   tabs). */
 int CGUI :: SharedUsers(const char *name, const char *newname)
 {
     char dir[1024];
@@ -229,8 +230,8 @@ int CGUI :: SharedUsers(const char *name, const char *newname)
 
     if (m_projfile[0] == '\0' || !ProjPath("", "", dir, sizeof(dir)))
         return 0;
-    n = RefsIn(dir, TRUE, 0, name, newname);
-    if (newname != NULL)
+    n = RefsIn(dir, TRUE, 0, name, name != NULL ? newname : NULL);
+    if (newname != NULL && name != NULL)
     {
         for (int i = 0; i < m_numdocs; i++)
         {

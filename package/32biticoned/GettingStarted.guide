@@ -543,8 +543,10 @@ A shared layer is one layer that many icons of a
 @{"project" LINK Projects} use, such as a common background or a
 frame. Change it once, and every icon that uses it shows the change.
 
-The shared layers are the icons in the drawer "Shared" at the top of
-the project (iconed makes it when it is needed). Each is an ordinary
+The shared layers are the icons in the drawer ".shared" at the top of
+the project, which the explorer shows as Shared (iconed makes it when
+it is needed; the unusual name keeps a drawer of your own called
+Shared from becoming it). Each is an ordinary
 .iced file with one layer, and you open and paint it like any other
 icon; it can't get more layers. Build leaves the drawer out.
 
@@ -585,6 +587,12 @@ many icons use it. In those icons the layer's name turns red and the
 layer shows nothing; Build fails such an icon ("missing shared layer
 <name>"), and Export asks before it writes it without the layer. To
 use another layer instead, remove the red one and add the other.
+
+The Shared drawer itself can be renamed, moved, cut or deleted too,
+after a warning that says how many icons use shared layers: elsewhere
+or renamed it is an ordinary drawer, and they show their shared layers
+as missing until it is back at the top as .shared. A copy of it is an
+ordinary drawer called Shared.
 
 Without a project open, an icon's shared layers are missing too.
 
@@ -667,7 +675,7 @@ in the Project menu, newest first.
 @{b}The project explorer@{ub}
 
 While a project is open, the explorer at the left of the window shows
-its drawers (not "build"; "Shared", the drawer of
+its drawers (not "build"; Shared (".shared" on disk), the drawer of
 @{"shared layers" LINK Shared}, comes first in bold), its icons and its
 pictures. Each icon shows
 its image (its layers as they are now), scaled down to the height of

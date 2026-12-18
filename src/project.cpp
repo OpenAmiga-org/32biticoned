@@ -1991,7 +1991,8 @@ int CProject :: SharedRefs(const char *path, const char *oldname, const char *ne
             }
             if (!ReadLayr(&in, &ld))
                 break;
-            if (!(ld.flags & LAYER_SHARED) || strcasecmp(ld.shared, oldname) != 0)
+            /* oldname NULL: any shared layer. */
+            if (!(ld.flags & LAYER_SHARED) || (oldname != NULL && strcasecmp(ld.shared, oldname) != 0))
                 continue;
             count++;
             if (newname == NULL)

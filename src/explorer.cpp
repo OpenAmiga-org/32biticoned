@@ -79,7 +79,8 @@ static BOOL GoodName(const char *name)
 }
 
 /* The project's drawer + rel + suffix. */
-/* The shared drawer itself (rel "Shared"), and an entry right in it. */
+/* The shared drawer itself (rel SHARED_DIR, shown as SHARED_LABEL), and
+   an entry right in it. */
 static BOOL IsSharedDrawer(const char *rel)
 {
     return strcasecmp(rel, SHARED_DIR) == 0;
@@ -417,7 +418,7 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
         e->next = m_expentries;
         m_expentries = e;
         /* logo.png and its icon: the icon as logo.png.info. */
-        snprintf(label, sizeof(label), "%s", items[i].name);
+        snprintf(label, sizeof(label), "%s", e->kind == EXP_DRAWER && IsSharedDrawer(e->rel) ? SHARED_LABEL : items[i].name);
         if (e->kind == EXP_ICON)
             for (j = 0; j < n; j++)
                 if (items[j].kind == EXP_PICTURE && strcasecmp(items[j].name, items[i].name) == 0)
@@ -1108,20 +1109,15 @@ void CGUI :: ExplorerOpenSelected()
     free(list);
 }
 
-/* Del: the selected entries, as Delete... in their menu (not the shared
-   drawer, which has no Delete). */
+/* Del: the selected entries, as Delete... in their menu. */
 void CGUI :: ExplorerDeleteSelected()
 {
     struct ExpEntry *e = KeyEntry(), *list;
-    int i, j, n;
+    int n;
 
     if (e == NULL || (n = CollectEntries(e, &list)) <= 0)
         return;
-    for (i = j = 0; i < n; i++)
-        if (!(list[i].kind == EXP_DRAWER && IsSharedDrawer(list[i].rel)))
-            list[j++] = list[i];
-    if (j > 0)
-        ExpDelete(list, j);
+    ExpDelete(list, n);
     free(list);
 }
 
@@ -1435,7 +1431,8 @@ void CGUI :: CreateContextMenus()
     static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
         CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_PASTE, CTX_BUILD, CTX_COLLAPSEALL};
-    static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
+        CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 sharedicon[] = {CTX_OPEN, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE, CTX_DELETE,
         CTX_SHOWWB, CTX_COPYPATH};
 
@@ -2134,7 +2131,8 @@ static void AddDrawers(struct List *list, const char *path, const char *rel, int
                 LBNA_Generation, gen,
                 LBNA_Flags, LBFLG_HASCHILDREN | LBFLG_SHOWCHILDREN,
                 LBNA_UserData, r,
-                LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, names[i],
+                LBNA_Column, 0, LBNCA_CopyText, TRUE,
+                LBNCA_Text, gen == 2 && IsSharedDrawer(names[i]) ? SHARED_LABEL : names[i],
                 TAG_DONE)) == NULL)
         {
             free(r);
@@ -2498,11 +2496,6 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
     if (strcmp(newrel, e->rel) == 0)
         return TRUE;
     same = strcasecmp(newrel, e->rel) == 0;     /* only the case changes */
-    if (e->kind == EXP_DRAWER && IsSharedDrawer(e->rel))
-    {
-        Say(rebuild, "The shared drawer stays where it is,\nwith its name: icons find their shared layers there.", "OK", NULL);
-        return FALSE;
-    }
     /* Into the shared drawer: icons with one layer of their own; an icon
        with only a .info becomes one. */
     if (InShared(newrel) && !InShared(e->rel))
@@ -2548,7 +2541,10 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
         snprintf(text, sizeof(text), "%ld icon(s) use the shared layer \"%s\".\n"
             "Out of the shared drawer it is missing in them.", (long)users, RelName(e->rel));
         if (users > 0 && Ask(MainWindow(), "%s", "Move|Cancel", text) == 0)
+        {
+            m_movecancel = TRUE;
             return FALSE;
+        }
     }
     if (e->kind == EXP_DRAWER && (strcasecmp(dirrel, e->rel) == 0 ||
         (strncasecmp(dirrel, e->rel, rl) == 0 && dirrel[rl] == '/')))
@@ -2573,6 +2569,22 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
     {
         Say(rebuild, "%s\nexists already.", "OK", path);
         return FALSE;
+    }
+    /* The shared drawer elsewhere or renamed: an ordinary drawer, and
+       the icons miss their shared layers. Asked even among several,
+       once nothing else stops it; Cancel is not a failure. */
+    if (e->kind == EXP_DRAWER && IsSharedDrawer(e->rel) && !same)
+    {
+        char text[200];
+        int users = SharedUsers(NULL, NULL);
+
+        snprintf(text, sizeof(text), "This is the shared drawer. Moved or renamed it is\n"
+            "an ordinary drawer, and %ld icon(s) that use its\nshared layers show them as missing.", (long)users);
+        if (Ask(MainWindow(), "%s", "Go ahead|Cancel", text) == 0)
+        {
+            m_movecancel = TRUE;
+            return FALSE;
+        }
     }
     /* The tabs, before the files move (InProject looks at the disk). */
     /* logo.png's icon (an icon entry) leaves logo.png's image tab alone. */
@@ -2627,6 +2639,9 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
     }
     else if (e->kind == EXP_ICON && InShared(newrel))
         SharedSaved(RelName(newrel));
+    /* The shared drawer gone, or a drawer that becomes it. */
+    if (e->kind == EXP_DRAWER && !same && (IsSharedDrawer(e->rel) || IsSharedDrawer(newrel)))
+        SharedSaved(NULL);
     UpdateTabs();
     SetTitle();
     if (rebuild)
@@ -2653,8 +2668,11 @@ void CGUI :: MoveEntries(struct ExpEntry *list, int n, const char *dirrel)
         RelParent(list[i].rel, dir, sizeof(dir));
         if (strcasecmp(dir, dirrel) == 0)
             continue;       /* there already */
+        m_movecancel = FALSE;
         if (MoveEntry(&list[i], dirrel, RelName(list[i].rel), FALSE))
             RelJoin(dirrel, RelName(list[i].rel), moved[m++], EXP_RELLEN);
+        else if (m_movecancel)
+            continue;
         else if (failed++ == 0)
             snprintf(firstfail, sizeof(firstfail), "%s", list[i].rel);
     }
@@ -2671,7 +2689,8 @@ void CGUI :: ExpRename(struct ExpEntry *e)
     char name[NAMELEN], dir[EXP_RELLEN], text[NAMELEN + 24];
 
     snprintf(name, sizeof(name), "%s", RelName(e->rel));
-    snprintf(text, sizeof(text), "New name for %s:", RelName(e->rel));
+    snprintf(text, sizeof(text), "New name for %s:",
+        e->kind == EXP_DRAWER && IsSharedDrawer(e->rel) ? SHARED_LABEL : RelName(e->rel));
     RelParent(e->rel, dir, sizeof(dir));
     for (;;)
     {
@@ -2693,7 +2712,8 @@ void CGUI :: ExpMove(struct ExpEntry *list, int n)
 
     RelParent(list[0].rel, dir, sizeof(dir));
     if (n == 1)
-        snprintf(title, sizeof(title), "Move %s to", RelName(list[0].rel));
+        snprintf(title, sizeof(title), "Move %s to",
+            list[0].kind == EXP_DRAWER && IsSharedDrawer(list[0].rel) ? SHARED_LABEL : RelName(list[0].rel));
     else
         snprintf(title, sizeof(title), "Move %ld entries to", (long)n);
     if (!PickDrawer(title, dir, to, sizeof(to)) || (n == 1 && strcasecmp(to, dir) == 0))
@@ -2848,7 +2868,7 @@ void CGUI :: ExpDelete(struct ExpEntry *list, int n)
     }
     else if (e->kind == EXP_DRAWER)
         snprintf(text, sizeof(text), "Delete the drawer \"%s\"\nwith the %ld file(s) in it?",
-            RelName(e->rel), (long)files);
+            IsSharedDrawer(e->rel) ? SHARED_LABEL : RelName(e->rel), (long)files);
     else if (e->kind == EXP_PICTURE)
     {
         ProjPath(e->rel, ".info", parts[1], sizeof(parts[1]));
@@ -2871,6 +2891,15 @@ void CGUI :: ExpDelete(struct ExpEntry *list, int n)
             snprintf(text + l, sizeof(text) - l, "\n%ld icon(s) use %s; they will show it as missing.",
                 (long)users, n > 1 ? "these shared layers" : "this shared layer");
         }
+        /* The shared drawer itself: every shared layer goes. */
+        for (j = 0; j < n; j++)
+            if (list[j].kind == EXP_DRAWER && IsSharedDrawer(list[j].rel) &&
+                (users = SharedUsers(NULL, NULL)) > 0)
+            {
+                l = strlen(text);
+                snprintf(text + l, sizeof(text) - l, "\nIt is the shared drawer: %ld icon(s) use its\n"
+                    "shared layers and will show them as missing.", (long)users);
+            }
     }
     if (changed > 0)
     {
@@ -3249,8 +3278,7 @@ BOOL CGUI :: ExplorerEdit(int what)
 }
 
 /* Copy or Cut: the entries (the selection with e in it, else e alone)
-   are kept to paste; the shared drawer itself stays out. Nothing on disk
-   changes until Paste. */
+   are kept to paste. Nothing on disk changes until Paste. */
 void CGUI :: ExpClipboard(struct ExpEntry *e, BOOL cut)
 {
     struct ExpEntry *list;
@@ -3270,18 +3298,11 @@ void CGUI :: ExpClipboard(struct ExpEntry *e, BOOL cut)
         return;
     }
     for (i = j = 0; i < n; i++)
-        if (!(list[i].kind == EXP_DRAWER && IsSharedDrawer(list[i].rel)))
-        {
-            strcpy(rels[j], list[i].rel);
-            kinds[j++] = list[i].kind;
-        }
-    free(list);
-    if (j == 0)
     {
-        free(rels);
-        free(kinds);
-        return;
+        strcpy(rels[j], list[i].rel);
+        kinds[j++] = list[i].kind;
     }
+    free(list);
     free(m_expclip);
     free(m_expclipkind);
     m_expclip = rels;
@@ -3371,7 +3392,8 @@ static BOOL CopyTree(const char *from, const char *to, int depth)
 BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newrel, BOOL loud)
 {
     char name[NAMELEN], from[1024], to[3][1024], path[1024];
-    const char *base = RelName(e->rel), *ext = "";
+    /* A copy of the shared drawer is an ordinary drawer, "Shared". */
+    const char *base = e->kind == EXP_DRAWER && IsSharedDrawer(e->rel) ? SHARED_LABEL : RelName(e->rel), *ext = "";
     size_t rl = strlen(e->rel), stem;
     BOOL has[3], toshared = IsSharedDrawer(dirrel), sh;
     int i, k, first = e->kind == EXP_ICON ? 1 : 0;
@@ -3455,6 +3477,9 @@ BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newre
         CopyPicSettings(e->rel, newrel, e->kind == EXP_DRAWER);
     if (toshared)
         SharedSaved(name);
+    /* A drawer that becomes the shared drawer: the icons read it. */
+    if (e->kind == EXP_DRAWER && IsSharedDrawer(newrel))
+        SharedSaved(NULL);
     return TRUE;
 }
 
