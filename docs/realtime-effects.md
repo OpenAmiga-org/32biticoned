@@ -6,8 +6,7 @@ Status: agreed with the user (2026-12-18). Nothing is built yet.
 
 Effects stop changing pixels. Each layer keeps its effect settings
 (brightness, glow, shadow), and iconed draws them live on top of the
-layer's own pixels, which are never changed by an effect. Size is the
-exception: it stays a change to the pixels (see 4a).
+layer's own pixels, which are never changed by an effect.
 - The settings can be changed at any time: move the shadow, turn the
   glow off and on again, change its width.
 - Painting on a layer shows its effects at once: a stroke on a layer
@@ -16,6 +15,12 @@ exception: it stays a change to the pixels (see 4a).
   Export and Build write the `.info` images with every layer's effects
   rendered in. The `.iced` file keeps the clean pixels and the
   settings.
+
+Changes that move pixels (size, the new rotation, and flips) are not
+effects. They leave the Effects window for a window of their own,
+Transform, which changes the layer's pixels (see 4a). So the Effects
+window has only live effects, and the Transform window only changes
+that are written into the pixels.
 
 ## What the code has now
 
@@ -62,8 +67,9 @@ struct LayerFx
 };
 ```
 
-`p.size` is always 100 in a stored `LayerFx`: Size is not a live
-effect (see 4a).
+`p.size` is always 100 in a stored `LayerFx`: Size is in the
+Transform window (4a). The field stays in `FxParams` only for
+`FxApply` and fxtime.
 
 The shadow colour is stored per layer and per image like the rest. The
 Effects window's current rule, one shadow colour for all layers, goes:
@@ -96,7 +102,8 @@ cache is always rebuilt from `LayerBitMap`.
 - These make the whole cache dirty: a change to the settings, an
   undo or redo, moving the image, Copy Image, Merge, the alpha-mode
   round trips (`CopyAlphaToARGB`, `CopyARGBToAlpha`), Apply Effects,
-  and loading a project. A new layer has no effects and so no cache.
+  loading a project, and Use in the Transform window. A new layer has
+  no effects and so no cache.
 - Hiding, removing, moving or renaming a layer changes no cache; the
   composite is redrawn as now.
 
@@ -163,14 +170,17 @@ What this means:
   is too slow, three box blurs in integers give nearly the same look
   at a fraction of the cost. Step 4 measures painting on the guest
   and decides.
-- **Size** costs a second at 256 x 256. It is now done once on Use
-  (4a), not live, so this does not matter for painting.
+- **Size** costs a second at 256 x 256. It is now done once, in the
+  Transform window (4a), not live, so this does not matter for
+  painting.
 - **The Effects window** redraws with every slider move at the whole
   layer cost, as now: 258 ms at 256 x 256 with everything on. That is
   how it already behaves, and it is not changed by this plan.
 
 ### 4. The Effects window becomes an editor
 
+- It loses the Size slider and its Default button, which move to the
+  Transform window (4a).
 - It works on the current image (normal or selected), as now, and
   opens with the chosen layer's stored settings for that image, not
   zeros.
@@ -179,37 +189,81 @@ What this means:
   undo while open.
 - Its preview keeps its own `FxCompose`, as now. `Compose` draws only
   stored settings, and the window's settings are not stored until
-  Use; the preview must also show a pending Size.
+  Use.
 - **Use** stores the settings in the layers: one main-window undo step
   per changed layer, a new `OP_EFFECTS` that holds the old and new
-  `LayerFx`. No pixels change, except for Size (4a).
+  `LayerFx`. No pixels change.
 - **Cancel** leaves the settings as they were.
 - It stays modal (the user's choice). A window that stays open beside
   the main window could come later.
 
-### 4a. Size changes the pixels, after a warning
+### 4a. The Transform window: changes written into the pixels
 
 A live Size would show the layer shrunk toward the middle while the
 stored pixels stay full size, so a brush stroke would land away from
 the pointer, more so near the edges. Lines, rectangles, Fill, brush
-grabs and the Pipette would be off the same way. Translating the
-pointer instead would leave gaps or doubled pixels in thin lines, since
-one screen pixel would cover more than one stored pixel. So Size stays
-a change to the pixels, as now:
-- The Size slider and its Default button (the room the glow needs)
-  stay in the Effects window, and the preview shows the result.
-- **Use** with Size other than 100% on any layer shows a warning
-  first: the named layers will be resized, and this replaces their
-  pixels. The choices are to resize or to cancel. Cancel goes back to
-  the Effects window with nothing changed.
-- On resize, each such layer's pixels are scaled once by `FxApply`
-  with only `size` set (or by `resize()`, made public), as an
-  `OP_IMAGE` undo step as now. Then the live settings are stored
-  (`OP_EFFECTS`). A resized layer so gets two undo steps; the others
-  one. Size goes back to 100% for those layers, so the window opens at
-  100% next time.
-- Scaling only once also avoids the softening that scaling the same
-  pixels again and again would give.
+grabs and the Pipette would be off the same way, and a live rotation
+the more so. Translating the pointer instead would leave gaps or
+doubled pixels in thin lines. So Size and rotation change the pixels,
+in a window of their own:
+- **Opening it:** a new Transform button on the layer buttons, after
+  Effects ("Size, rotation and flips of the layers..."). Its image is
+  AISS "transform" when AISS is installed. Without AISS, iconed uses
+  its own `Images/transform` and `transform_s` (24 x 24 PNG, asked of
+  the icon creation session on 2026-12-18); without either, the button
+  shows the hint's first letter, as other buttons do.
+- **It works on the current image** (normal or selected) only, like
+  the Effects window.
+- **Built like the Effects window:** modal, with the same layer
+  chooser (visible layers only, top first, starting at the current
+  layer), per-layer settings and undo while it is open, Use and
+  Cancel. There is no "all layers" choice: to turn the whole icon,
+  each visible layer gets the same setting, and hidden layers are
+  never changed.
+- **The preview** shows the whole icon with the pending change. Until
+  step 3 it shows the layers' plain pixels; from step 3 on, with every
+  layer's live effects. A Size or angle change at 256 x 256 costs
+  about a second (3a), so it redraws at most every 40 ms and only the
+  last change, like the Effects window's sliders.
+- **Its settings:**
+  - **Size**, in percent (50 to 150, as now), with its Default button:
+    the size that leaves room for the glow, a little smaller (90%)
+    when the glow fits already, as now. Until step 2 the glow width
+    is `fx_default_glow`. From step 2 on it is the layer's stored
+    glow width when its glow is on, else `fx_default_glow`.
+  - **Rotate**, one angle from -180 to 180 degrees, in whole degrees,
+    positive clockwise: a slider, and buttons that add a quarter turn
+    left or right or a half turn to it. A multiple of 90 moves pixels
+    exactly, without softening; any other angle resamples and softens
+    the picture a little.
+  - **Flip** horizontally and vertically (exact, no softening).
+- **How it is worked out:** flip first, exactly. Then rotation and
+  size together, as one resample (a generalised `resize()` built on
+  `sample()` in effects.cpp), so the picture is softened at most once.
+  Everything is about the middle of the icon.
+  - The icon keeps its size. Pixels that end up outside it are lost,
+    and areas nothing reaches become transparent. A 45 degree turn
+    loses the corners of a picture that fills the icon; Size above
+    100% loses the edges, as now.
+  - On an icon that is not square, a quarter turn so cuts off the long
+    sides and leaves transparent bars at the short ones. When the width
+    and the height differ in being odd or even, the middle falls on a
+    half pixel; the turn then rounds toward the top left, so it stays
+    exact.
+- **Use** first asks a general "are you sure": the change replaces
+  the pixels, and pixels moved outside the icon are lost (Undo takes
+  it back). It names no layers. The choices are to go on or to cancel;
+  Cancel goes back to the Transform window with nothing changed. On go
+  on, the pixels of each layer whose settings are not at their reset
+  values change, one `OP_IMAGE` undo step per layer. When memory runs
+  out on a layer, the layers before it stay changed and a request
+  names the layer, as the Effects window does now.
+- Nothing of it is stored: the window opens at 100%, no rotation and
+  no flip each time.
+- The layer's live effects follow at once: Use marks its cache dirty,
+  and they are worked out from the changed pixels.
+- Doing a change once also avoids the softening that scaling or
+  rotating the same pixels again and again would give.
 
 ### 5. Undo
 
@@ -272,6 +326,12 @@ The user agreed to each of these.
 ## Steps
 
 1. **Timing:** done; see 3a.
+1a. **Transform window (4a):** the new button and window, Size,
+   rotation and flips, the warning on Use, and Size taken out of the
+   Effects window. Done right after step 1: it only changes
+   pixels, as the Effects window does now, so it needs none of the
+   other steps, and the Effects window has no Size when its rework
+   starts.
 2. **Data and file:** `LayerFx` in `IconLayer`, `.iced` version 3
    read and write, and the old versions still load. A round trip test
    in a small test program, as treetest does for the tree.
@@ -283,14 +343,13 @@ The user agreed to each of these.
 4. **Painting:** dirty rectangles from the paint code, `FxApplyRect`,
    and throttling (step 1 says both are needed above 64 x 64).
 5. **Effects window:** opens with the stored settings, on/off
-   checkboxes, Use stores the settings (`OP_EFFECTS` and undo), and
-   the Size warning (4a).
+   checkboxes, and Use stores the settings (`OP_EFFECTS` and undo).
 6. **The rules in 7:** Apply Effects, Merge, Copy Image.
 7. **Docs and the guest test:**
    - update the guide, the readme and this file;
    - test on the guest: paint with a glow on, change the shadow later,
-     check undo of both, the Size warning (resize and cancel), the
-     Merge warning, a one-layer icon, save, load, and Export and
+     check undo of both, the Transform window and its warning (go on
+     and cancel), the Merge warning, a one-layer icon, save, load, and Export and
      Build output.
 
 Steps 2 and 3 can be one commit, and so can 4 and 5. Each step is
@@ -318,4 +377,12 @@ reviewed and tested on the guest before the next.
 4. An Apply Effects command: yes.
 5. The Effects window stays modal.
 6. Size changes the pixels, with a warning on Use that can be
-   cancelled (4a).
+   cancelled (now in the Transform window, answers 7 and 8).
+7. Size and rotation, which change the pixels, go to a window of
+   their own, apart from the live effects, with a button of its own
+   (4a).
+8. The Transform window has quarter and half turns, a free angle and
+   both flips; it works on the current image only; Use asks a general
+   "are you sure", without naming layers.
+9. The order is up to Claude: the Transform window is built first
+   (step 1a).
