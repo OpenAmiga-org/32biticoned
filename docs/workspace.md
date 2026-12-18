@@ -553,7 +553,19 @@ Each step is useful on its own.
       open tab's entry in the tree, and a mark on the drawer under the
       pointer while dragging. (Enter does not open: only a double-click
       does.) Waits for the user.
-    - 12d. A dark theme.
+    - 12d. (Done) A dark theme. AmigaOS 4 has no dark setting for one
+      program: GUI prefs sets the pens for every screen. So normal mode
+      follows the screen: everything iconed draws itself (the view, the
+      grid, the frame, the previews, the backgrounds of the Effects and
+      Transparency windows) takes the screen's DrawInfo pens through
+      UIPen(), the preview checkerboard has fixed greys (0x99/0xCC, as
+      in the other windows), the selection frame is black and white,
+      and the explorer's marks are lighter on a dark background. Dark
+      Mode (Settings, kept in the config's flags) opens the own screen
+      with iconed's own dark pens and first 16 colours (SA_Pens,
+      SA_Colors32); Own Screen is disabled while it is on. A new main
+      window now starts its scrollers' margins at 0, so the icon is not
+      out of view after a screen switch to a taller view.
     - 12e. (Done) A choice of background behind the icon previews:
       Settings > Preview Background, or a menu on a right-click over
       either preview: Checkered (the default), Grey, Black or White,

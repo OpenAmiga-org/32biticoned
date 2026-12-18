@@ -126,6 +126,7 @@ The OpenAmiga.org project page described the goal like this:
   - The view's bottom left corner shows the pixel under the pointer, and the start, end and size of a shape or selection while it is drawn.
   - iconed opens on Workbench, so icons can be dragged onto its window. Settings > Own Screen moves it to a 32-bit screen of its own and back, keeping the open icons. On a Workbench of 256 colours or fewer iconed always uses its own screen.
   - Settings > Preview Background, or a right-click on either preview, chooses what is shown behind the icon in the previews: checkered, grey, black or white.
+  - iconed takes its colours from the screen, as GUI prefs sets them. Settings > Dark Mode opens it on its own screen in dark colours.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.

@@ -67,7 +67,7 @@ static void DrawGrid(struct TpState *tp, struct RastPort *rp, struct IBox *box)
     int n = tp->p->GetNumColors(), w = TP_COLS * TP_CELL, h = tp->rows * TP_CELL, x, y, i, cx, cy;
     uint32 *buf, c;
 
-    IGraphics->SetAPen(rp, 0);
+    IGraphics->SetAPen(rp, UIPen(BACKGROUNDPEN));
     IGraphics->RectFill(rp, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
     if (w > box->Width) w = box->Width;
     if (h > box->Height) h = box->Height;
@@ -105,7 +105,7 @@ static void DrawPreview(struct TpState *tp, struct RastPort *rp, struct IBox *bo
     uint32 *buf;
     uint8 i;
 
-    IGraphics->SetAPen(rp, 0);
+    IGraphics->SetAPen(rp, UIPen(BACKGROUNDPEN));
     IGraphics->RectFill(rp, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
     PreviewOffset(tp, box, &ox, &oy);
     if (w > box->Width) w = box->Width;

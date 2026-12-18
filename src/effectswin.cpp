@@ -155,7 +155,7 @@ ULONG FxRenderFunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     if (h > box->Height) h = box->Height;
     ox = (box->Width - w) / 2;
     oy = (box->Height - h) / 2;
-    IGraphics->SetAPen(gpr->gpr_RPort, 0);
+    IGraphics->SetAPen(gpr->gpr_RPort, UIPen(BACKGROUNDPEN));
     IGraphics->RectFill(gpr->gpr_RPort, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
     if (w <= 0 || h <= 0 || (buf = (uint32 *)malloc(w * h * 4)) == NULL)
         return 0;

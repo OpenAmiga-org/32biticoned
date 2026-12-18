@@ -833,8 +833,9 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Apply Effects", 0, 0, 0, 0);
     ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);
+    /* Dark Mode needs the own screen: Workbench's colours are the system's. */
     ADDMENU(NM_ITEM, "Own Screen", 0, CHECKIT | MENUTOGGLE | (m_ownscreen ? CHECKED : 0) |
-        (m_screenforced ? NM_ITEMDISABLED : 0), 0, 0);
+        ((m_screenforced || m_cfg->GetDark()) ? NM_ITEMDISABLED : 0), 0, 0);
     ADDMENU(NM_ITEM, "Preview Background", 0, 0, 0, 0);
     {
         static const char *bgnames[PREVBG_NUM] = {"Checkered", "Grey", "Black", "White"};
@@ -843,6 +844,7 @@ struct Menu *CGUI :: BuildMenus()
         for (i = 0; i < PREVBG_NUM; i++)
             ADDMENU(NM_SUB, bgnames[i], 0, CHECKIT | (bg == i ? CHECKED : 0), ((1 << PREVBG_NUM) - 1) & ~(1 << i), 0);
     }
+    ADDMENU(NM_ITEM, "Dark Mode", 0, CHECKIT | MENUTOGGLE | (m_cfg->GetDark() ? CHECKED : 0), 0, 0);
     ADDMENU(NM_END, 0, 0, 0, 0, 0);
 
     if ((strip = IGadTools->CreateMenus(nm, TAG_DONE)) != NULL &&
@@ -1285,6 +1287,42 @@ enum {SWHY_NONE, SWHY_PALETTE, SWHY_PENS};
 extern struct BitMap *g_friendbm;
 extern char scrname[];
 
+static struct Screen *g_uiscreen;
+
+UWORD UIPen(int which)
+{
+    struct DrawInfo *dri;
+    UWORD pen = (which == TEXTPEN || which == SHADOWPEN) ? 1 : 0;
+
+    if (g_uiscreen != NULL && (dri = IIntuition->GetScreenDrawInfo(g_uiscreen)) != NULL)
+    {
+        if (which < (int)dri->dri_NumPens)
+            pen = dri->dri_Pens[which];
+        IIntuition->FreeScreenDrawInfo(g_uiscreen, dri);
+    }
+    return pen;
+}
+
+/* Dark Mode: the pens and the first 16 colours of iconed's own screen.
+   0 background, 1 text, 2 bright edge, 3 dark edge, 4 fill (selected),
+   5 text on fill, 6 inside of gadgets, 7 important text, 8 disabled
+   text, 9 menus and screen bar, 10 dark trim, 11 half bright, 12 the
+   inactive window, 13 inactive text, 14 half dark, 15 unused. */
+static const UWORD darkpens[NUMDRIPENS + 1] = {
+    0, 3, 1, 2, 3, 4, 5, 0, 7, 1, 9, 10,        /* DETAILPEN - BARTRIMPEN */
+    2, 6, 11, 3, 2, 3, 12, 13, 11, 3,           /* BARCONTOURPEN - INACTIVEFILLSHADOWPEN */
+    0, 8, 11, 14, 9, 1, 2, 3, 4, 5, 2, 3,       /* DISABLEDPEN - SELECTSHADOWPEN */
+    1, 4, 8, 0, 1, 7, 11, 14, 3, 3, 3,          /* GLYPHPEN - INACTIVEFILLFLATPEN */
+    (UWORD)~0};
+#define DK(c) ((ULONG)(c) * 0x01010101UL)
+#define DKRGB(r, g, b) DK(r), DK(g), DK(b)
+static const ULONG darkcolors[16 * 3 + 2] = {16 << 16 | 0,
+    DKRGB(0x2B, 0x2B, 0x2B), DKRGB(0xDD, 0xDD, 0xDD), DKRGB(0x55, 0x55, 0x55), DKRGB(0x12, 0x12, 0x12),
+    DKRGB(0x3A, 0x6E, 0xA5), DKRGB(0xFF, 0xFF, 0xFF), DKRGB(0x3C, 0x3C, 0x3C), DKRGB(0xFF, 0xB0, 0x40),
+    DKRGB(0x80, 0x80, 0x80), DKRGB(0x33, 0x33, 0x33), DKRGB(0x1C, 0x1C, 0x1C), DKRGB(0x44, 0x44, 0x44),
+    DKRGB(0x24, 0x24, 0x24), DKRGB(0x99, 0x99, 0x99), DKRGB(0x20, 0x20, 0x20), DKRGB(0x2B, 0x2B, 0x2B),
+    0};
+
 enum {SSET_OK, SSET_FAILED, SSET_NOPENS};
 
 /* Gets what iconed needs of m_s: the bitmap friend, the menus and the
@@ -1294,6 +1332,7 @@ int CGUI :: ScreenSetup()
     int result = SSET_FAILED;
 
     g_friendbm = m_s->RastPort.BitMap;
+    g_uiscreen = m_s;
     if ((m_vi = IGadTools->GetVisualInfo(m_s, TAG_DONE)) != NULL)
     {
         if ((m_menustrip = BuildMenus()) != NULL)
@@ -1308,6 +1347,7 @@ int CGUI :: ScreenSetup()
         m_vi = NULL;
     }
     g_friendbm = NULL;
+    g_uiscreen = NULL;
     return result;
 }
 
@@ -1321,6 +1361,7 @@ BOOL CGUI :: OpenScreenPart(BOOL own)
     struct Screen *wb;
     struct DimensionInfo dims;
     uint32 w = 0, h = 0, id = INVALID_ID, depth = 0, monitor = 0;
+    BOOL dark = m_cfg->GetDark();
     int i;
 
     m_screenforced = FALSE;
@@ -1376,11 +1417,15 @@ BOOL CGUI :: OpenScreenPart(BOOL own)
             SA_Width, w,
             SA_Height, h,
             SA_Title, scrname,
+            dark ? SA_Pens : TAG_IGNORE, darkpens,
+            dark ? SA_Colors32 : TAG_IGNORE, darkcolors,
         TAG_DONE);
     if (m_s == NULL)
         m_s = IIntuition->OpenScreenTags(NULL,
             SA_LikeWorkbench, TRUE,
             SA_Title, scrname,
+            dark ? SA_Pens : TAG_IGNORE, darkpens,
+            dark ? SA_Colors32 : TAG_IGNORE, darkcolors,
         TAG_DONE);
     if (wb != NULL)
         IIntuition->UnlockPubScreen(NULL, wb);
@@ -1418,6 +1463,7 @@ void CGUI :: CloseScreenPart()
         IIntuition->UnlockPubScreen(NULL, m_s);
     m_s = NULL;
     g_friendbm = NULL;
+    g_uiscreen = NULL;
 }
 
 /* Says once why iconed is not where it was asked to be, and when its
@@ -1457,9 +1503,12 @@ void CGUI :: ScreenNote()
    when no screen could be had (iconed quits then). */
 BOOL CGUI :: SwitchScreen()
 {
-    BOOL want = !m_ownscreen;
+    /* Dark Mode picked: the own screen opens again, in its colours. */
+    BOOL redo = m_switchdark;
+    BOOL want = redo ? (m_ownscreen || m_cfg->GetDark()) : !m_ownscreen;
 
-    if (m_screenforced)
+    m_switchdark = FALSE;
+    if (m_screenforced && !redo)
         return TRUE;
     /* Workbench first checked: closing iconed's screen and then not
        getting Workbench would leave no window. */
@@ -1525,6 +1574,14 @@ BOOL CGUI :: SwitchScreen()
     }
     if (m_ownscreen == want)
         m_cfg->SetOwnScreen(want);
+    /* Dark Mode without its screen: off again, and said why. */
+    if (m_cfg->GetDark() && !m_ownscreen)
+    {
+        m_cfg->SetDark(FALSE);
+        RefreshMenus();
+        Ask(MainWindow(), "iconed's own screen could not be opened,\n"
+            "so Dark Mode is off.", "OK", NULL);
+    }
     ScreenNote();
     m_cfg->SaveConfig(this);
     return TRUE;

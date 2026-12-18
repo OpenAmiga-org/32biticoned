@@ -299,6 +299,19 @@ void CGUI :: AddOpenDrawer(const char *rel)
    export): blue; both, the icon as new as the layers (exported): plain. */
 #define MARK_NEW        0x00005800      /* green, dark enough on grey */
 #define MARK_CHANGED    0x000040B0      /* blue */
+#define MARK_NEW_DARK   0x0060D060      /* the same on a dark background */
+#define MARK_CHANGED_DARK 0x0070A8FF
+
+/* TRUE when the screen's background is dark: the marks are lighter. */
+static BOOL DarkBackground(struct Screen *s)
+{
+    uint32 rgb[3];
+
+    if (s == NULL)
+        return FALSE;
+    IGraphics->GetRGB32(s->ViewPort.ColorMap, UIPen(BACKGROUNDPEN), 1, rgb);
+    return ((rgb[0] >> 24) * 3 + (rgb[1] >> 24) * 6 + (rgb[2] >> 24)) < 1280;
+}
 
 void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
 {
@@ -316,7 +329,7 @@ void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
     }
     if (!e->hasinfo)
     {
-        *color = MARK_NEW;
+        *color = DarkBackground(m_s) ? MARK_NEW_DARK : MARK_NEW;
         return;
     }
     if (!ProjPath(e->rel, ".info", info, sizeof(info)) || !ProjPath(e->rel, LAYERS_SUFFIX, iced, sizeof(iced)))
@@ -325,7 +338,7 @@ void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
     ec = IDOS->ExamineObjectTags(EX_StringNameInput, iced, TAG_DONE);
     /* CompareDates > 0: the second is the later one. */
     if (ei != NULL && ec != NULL && IDOS->CompareDates(&ei->Date, &ec->Date) > 0)
-        *color = MARK_CHANGED;
+        *color = DarkBackground(m_s) ? MARK_CHANGED_DARK : MARK_CHANGED;
     if (ei != NULL)
         IDOS->FreeDosObject(DOS_EXAMINEDATA, ei);
     if (ec != NULL)

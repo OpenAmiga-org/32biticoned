@@ -59,6 +59,11 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 16
 
+/* A pen of the screen iconed is on (a DrawInfo pen: TEXTPEN, ...), for
+   what iconed draws itself; so it follows the screen's colours, dark
+   ones too. */
+UWORD UIPen(int which);
+
 enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_NUMGADS};
 
 /* The menus (built by CGUI::BuildMenus in workspace.cpp). The Project
@@ -72,6 +77,7 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define MENU_SETTINGS 5
 #define ITEM_OWNSCREEN 0
 #define ITEM_PREVIEWBG 1        /* its subitems: PREVBG_... */
+#define ITEM_DARKMODE 2
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
 #define ITEM_OPEN 3
@@ -176,6 +182,7 @@ private:
         int m_screenwhy;        /* SWHY_: what to say about the screen */
         BOOL m_screensaid;      /* said once already */
         BOOL m_switchscreen;    /* Own Screen was picked: switch after the input */
+        BOOL m_switchdark;      /* Dark Mode was picked: the screen opens again */
         BOOL m_haspens;         /* m_pens are obtained on m_s */
         Object *m_win;
         struct MsgPort *m_port;
@@ -493,7 +500,7 @@ public:
                 m_coordtext[0] = '\0';
                 m_coordvx = m_coordvy = 0;
                 m_coordin = FALSE;
-                m_ownscreen = m_screenforced = m_screensaid = m_switchscreen = m_haspens = FALSE;
+                m_ownscreen = m_screenforced = m_screensaid = m_switchscreen = m_switchdark = m_haspens = FALSE;
                 m_screenwhy = 0;
                 m_win = NULL;
                 m_sigmask = 0;

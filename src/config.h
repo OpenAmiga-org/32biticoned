@@ -17,6 +17,7 @@ extern const UBYTE defaultpalette[];
 #define CFGF_PREVBG_SHIFT 1
 #define CFGF_PREVBG_MASK  (7 << CFGF_PREVBG_SHIFT)
 enum {PREVBG_CHECKERED, PREVBG_GREY, PREVBG_BLACK, PREVBG_WHITE, PREVBG_NUM};
+#define CFGF_DARK 16       /* Dark Mode: iconed's own screen, in dark colours */
 
 /* Version 4 (iconed 2.0 beta 2): adds the screen choice and the window
    on Workbench (winbox is the window on iconed's own screen). */
@@ -94,6 +95,14 @@ public:
         void SetOwnScreen(BOOL own)
         {
                 flags = own ? (flags | CFGF_OWNSCREEN) : (flags & ~CFGF_OWNSCREEN);
+        }
+        BOOL GetDark()
+        {
+                return (flags & CFGF_DARK) != 0;
+        }
+        void SetDark(BOOL dark)
+        {
+                flags = dark ? (flags | CFGF_DARK) : (flags & ~CFGF_DARK);
         }
         int GetPreviewBg()
         {

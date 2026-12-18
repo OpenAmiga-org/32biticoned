@@ -515,7 +515,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     if (m_grid)
     {
         rp.BitMap = bm2;
-        IGraphics->SetAPen(&rp, 1);
+        IGraphics->SetAPen(&rp, UIPen(SHADOWPEN));
         for (x = 0; x < width; x++)
         {
             IGraphics->Move(&rp, ((x + 1) * m_scale) - 1, 0);
@@ -597,9 +597,9 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         int32 len;
 
         IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
-        IGraphics->SetAPen(rport, 0);
+        IGraphics->SetAPen(rport, UIPen(BACKGROUNDPEN));
         IGraphics->RectFill(rport, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
-        IGraphics->SetAPen(rport, 1);
+        IGraphics->SetAPen(rport, UIPen(TEXTPEN));
         IGraphics->SetDrMd(rport, JAM1);
         len = IGraphics->TextLength(rport, text, sizeof(text) - 1);
         IGraphics->Move(rport, box->Left + (box->Width - len) / 2,
@@ -659,7 +659,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
             IGraphics->BitMapScale(&bsa);
             IGraphics->FreeBitMap(bm2);
             rp.BitMap = bm;
-            IGraphics->SetAPen(&rp, 1);
+            IGraphics->SetAPen(&rp, UIPen(SHADOWPEN));
             /* Below 4x the grid would hide the picture. */
             if (gui->GetGrid() && scale >= 4)
             {
@@ -677,7 +677,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         }
         /* A frame around the icon, so its edges show in the view. */
         rp.BitMap = bm;
-        IGraphics->SetAPen(&rp, 1);
+        IGraphics->SetAPen(&rp, UIPen(TEXTPEN));
         l = -xoffset * scale - 1;
         t = -yoffset * scale - 1;
         r = (iw - xoffset) * scale;
@@ -708,8 +708,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
             int32 r = (sx1 + 1 - (int32)xoffset) * scale - 1, b = (sy1 + 1 - (int32)yoffset) * scale - 1;
             int32 maxx = box->Width - 1, maxy = box->Height - 1;
             rp.BitMap = bm;
-            IGraphics->SetAPen(&rp, 1);
-            IGraphics->SetBPen(&rp, 2);
+            IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0xFF000000, RPTAG_BPenColor, 0xFFFFFFFF, TAG_DONE);
             IGraphics->SetDrMd(&rp, JAM2);
             SetDrPt(&rp, 0xF0F0);
             if (l <= maxx && t <= maxy && r >= 0 && b >= 0)
@@ -758,7 +757,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
     if ((proj = gui->GetProject()) == NULL)
     {
-        IGraphics->SetAPen(gpr->gpr_RPort, 0);
+        IGraphics->SetAPen(gpr->gpr_RPort, UIPen(BACKGROUNDPEN));
         IGraphics->RectFill(gpr->gpr_RPort, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
         return 0;
     }
@@ -768,7 +767,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         /* A picture has one image: its top left corner in the first. */
         if (state == 1)
         {
-            IGraphics->SetAPen(gpr->gpr_RPort, 0);
+            IGraphics->SetAPen(gpr->gpr_RPort, UIPen(BACKGROUNDPEN));
             IGraphics->RectFill(gpr->gpr_RPort, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
             return 0;
         }
@@ -786,7 +785,7 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         return 0;
     IGraphics->InitRastPort(&rp);
     rp.BitMap = bm2;
-    IGraphics->SetAPen(&rp, 0);
+    IGraphics->SetAPen(&rp, UIPen(BACKGROUNDPEN));
     IGraphics->RectFill(&rp, 0, 0, width - 1, height - 1);
     /* The background behind the image: Settings/Preview Background. */
     switch (gui->GetPreviewBg())
@@ -802,8 +801,8 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         }
         break;
     default:
-        IGraphics->SetAPen(&rp, 255);
-        IGraphics->SetBPen(&rp, 254);
+        /* The same greys as everywhere transparency is shown. */
+        IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, 0xFF999999, RPTAG_BPenColor, 0xFFCCCCCC, TAG_DONE);
         IGraphics->SetDrMd(&rp, JAM2);
         SetAfPt(&rp, areapt, 3);
         IGraphics->RectFill(&rp, ox, oy, ox + iw - 1, oy + ih - 1);
@@ -2255,6 +2254,14 @@ int CGUI :: Handle()
                     if (((item->Flags & CHECKED) != 0) != m_ownscreen)
                         m_switchscreen = TRUE;
                 }
+                else if (itemnum == ITEM_DARKMODE && item != NULL)
+                {
+                    if (((item->Flags & CHECKED) != 0) != m_cfg->GetDark())
+                    {
+                        m_cfg->SetDark((item->Flags & CHECKED) != 0);
+                        m_switchscreen = m_switchdark = TRUE;
+                    }
+                }
                 else if (itemnum == ITEM_PREVIEWBG)
                 {
                     struct MenuItem *sub;
@@ -2942,7 +2949,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         }
         m_proj  = proj;
         m_cfg   = cfg;
-        if (!OpenScreenPart(cfg->GetOwnScreen()))
+        if (!OpenScreenPart(cfg->GetOwnScreen() || cfg->GetDark()))
             return FAILURE;
         edithook.h_Data = this;
         ctxhook.h_Data = this;
@@ -3138,6 +3145,9 @@ BOOL CGUI :: OpenMainWindow()
             m_sigmask |= 1L << m_appport->mp_SigBit;
         m_gadsoff = 2;      /* a new menu strip: set its items */
         m_expfresh = FALSE;
+        /* New scrollers are at 0: the margins of the window before
+           would put the icon out of view. */
+        m_marginx = m_marginy = 0;
         ShowDoc();
         UpdatePenPanel();
         return TRUE;

@@ -288,6 +288,8 @@ domain.
 - Settings > Preview Background, or a right-click on either preview,
   chooses what is shown behind the icon in the previews: checkered,
   grey, black or white.
+- iconed takes its colours from the screen, as GUI prefs sets them.
+  Settings > Dark Mode opens it on its own screen in dark colours.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window.

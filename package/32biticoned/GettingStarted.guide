@@ -829,6 +829,8 @@ Load Image that of both images.
                                  iconed keeps the choice. A
                                  right-click on either preview
                                  offers the same choice.
+   Dark Mode                     Dark colours, on iconed's own
+                                 screen (see @{"Settings" LINK Settings}).
 
 @ENDNODE
 
@@ -876,6 +878,19 @@ happens when Workbench has no free colours for iconed's palette.
 
 Whatever the screen, iconed keeps and saves every icon in 32 bits: a
 16-bit screen only shows the colours less exactly.
+
+@{b}Colours and Dark Mode@{ub}
+
+iconed takes the colours of its window, its gadgets and the areas it
+draws itself (the view, the previews) from the screen, so it looks as
+GUI prefs has set up the system.
+
+@{b}Settings > Dark Mode@{ub} gives iconed dark colours of its own.
+Workbench's colours belong to the whole system, so Dark Mode opens
+iconed on its own screen, in dark colours; Own Screen can't be turned
+off while it is on. Turning Dark Mode off keeps iconed on its own
+screen, in the usual colours. iconed keeps the choice. The pop-up
+help texts keep the system's colours.
 
 @ENDNODE
 
