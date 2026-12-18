@@ -29,7 +29,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Effects            " LINK Effects}  Brightness, glow, shadow
-   @{" Transform          " LINK Transform}  Size, rotation, flips
+   @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Undo and redo      " LINK Undo}  Taking changes back
    @{" The menus          " LINK Menus}  Every menu item
    @{" Keyboard           " LINK Keys}  Shortcuts
@@ -370,7 +370,7 @@ The buttons above the list:
    @{b}Effects@{ub}     Opens the @{"Effects" LINK Effects} window for
                the current layer.
    @{b}Transform@{ub}   Opens the @{"Transform" LINK Transform} window:
-               size, rotation and flips of the layers.
+               size, rotation, flips and moves of the layers.
 
 The buttons below the list:
 
@@ -654,6 +654,12 @@ selected one). It shows the result zoomed and at its real size, with
 all the visible layers. Unlike the @{"effects" LINK Effects}, these
 changes are written into the layer's pixels when you click Use.
 
+The zoomed view shows a marker, a cross in a ring: the centre that the
+picture is sized, turned and flipped about. It starts in the middle of
+the icon. Drag it with the mouse to put it elsewhere, for example on
+the point of the picture that should stay where it is; it snaps to
+pixel middles and pixel corners.
+
    @{b}Layer@{ub}        The layer the settings work on; it starts at
                 the current layer. Each layer keeps its own
                 settings and its own Undo and Redo while the
@@ -662,11 +668,11 @@ changes are written into the layer's pixels when you click Use.
                 changed. To turn the whole icon, give each layer
                 the same setting.
    @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
-                about the centre of the icon, 50% to 150%. Its
+                about the marker, 50% to 150%. Its
                 @{b}Default@{ub} button shrinks the picture just
                 enough for a 5 pixel glow to fit, or to 90% when it
                 fits already.
-   @{b}Rotate@{ub}       Turns the picture about the centre of the icon,
+   @{b}Rotate@{ub}       Turns the picture about the marker,
                 clockwise to the right (-179 to 180 degrees).
                 @{b}Left@{ub} and @{b}Right@{ub} turn it a quarter
                 turn more, @{b}Half turn@{ub} half a turn more.
@@ -674,19 +680,25 @@ changes are written into the layer's pixels when you click Use.
                 pixels exactly; other angles and sizes soften the
                 picture a little.
    @{b}Flip@{ub}         @{b}Horizontally@{ub} mirrors the picture left
-                to right, @{b}Vertically@{ub} top to bottom.
+                to right, @{b}Vertically@{ub} top to bottom, about
+                the marker.
+   @{b}Move@{ub}         The arrow buttons move the picture one pixel
+                up, down, left or right, after the other changes;
+                the marker moves with it. @{b}Centre@{ub} puts the
+                marker back in the middle of the icon.
 
 The icon keeps its size: what is moved past its edges is lost, and
 what nothing covers any more becomes transparent. On an icon that is
-not square, a quarter turn cuts off the long sides. The picture is
-flipped first, then turned and sized in one go, so it is softened at
-most once.
+not square, a quarter turn about the middle cuts off the long sides.
+The picture is flipped first, then turned and sized in one go, so it
+is softened at most once, then moved.
 
 The buttons at the bottom:
 
    @{b}Undo, Redo@{ub}   Step through your changes to the chosen layer
                 in this window (keys u and o).
-   @{b}Reset@{ub}        Removes all changes from the chosen layer.
+   @{b}Reset@{ub}        Removes all changes from the chosen layer and
+                puts the marker back in the middle.
    @{b}Use@{ub}          Asks whether you are sure, then changes every
                 layer that has a change; the main Undo takes each
                 layer's back in one step (choose the layer in the

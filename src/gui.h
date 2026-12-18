@@ -222,7 +222,7 @@ private:
         BOOL    m_tabchanged;
         struct Gadget *m_tabsgad;
         Object *m_closeimage;
-        Object *m_fximage[2];                   /* Effects window: undo, redo */
+        Object *m_fximage[6];                   /* Effects and Transform windows: undo, redo, the four arrows */
         Object *m_images[MAXIMAGES];
         struct BitMap *m_imagebm[MAXIMAGES][2];
         int     m_numimages;
@@ -505,7 +505,7 @@ public:
                 m_curdoc = -1;
                 m_tabsgad = NULL;
                 m_closeimage = NULL;
-                m_fximage[0] = m_fximage[1] = NULL;
+                memset(m_fximage, 0, sizeof(m_fximage));
                 m_numimages = 0;
                 m_gadsoff = 0;
                 m_iconmode = 0;

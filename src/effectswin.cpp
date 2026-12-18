@@ -8,6 +8,7 @@
 #define ALL_REACTION_MACROS
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <reaction/reaction.h>
 #include <reaction/reaction_macros.h>
 #include <graphics/blitattr.h>
@@ -161,6 +162,36 @@ ULONG FxRenderFunc(struct Hook *hook, APTR space, struct gpRender *gpr)
             uint32 b = ((c & 0xFF) * a + bg * (255 - a)) / 255;
             buf[y * w + x] = 0xFF000000 | r << 16 | g << 8 | b;
         }
+    if (pv->marker && ((struct Gadget *)space)->GadgetID == FXPV_ZOOMED)
+    {
+        /* A cross with a ring: black under white, seen on any colour. */
+        int cx = pv->markx2 * zoom / 2, cy = pv->marky2 * zoom / 2, pass, t, dx2, dy2;
+
+        for (pass = 0; pass < 2; pass++)
+        {
+            uint32 c = pass ? 0xFFFFFFFF : 0xFF000000;
+            int wide = pass ? 0 : 1;
+
+            for (t = -9; t <= 9; t++)
+                for (dx2 = -wide; dx2 <= wide; dx2++)
+                {
+                    int px, py;
+                    if (t > -3 && t < 3)
+                        continue;   /* the middle stays clear */
+                    px = cx + t; py = cy + dx2;
+                    if (px >= 0 && px < w && py >= 0 && py < h) buf[py * w + px] = c;
+                    px = cx + dx2; py = cy + t;
+                    if (px >= 0 && px < w && py >= 0 && py < h) buf[py * w + px] = c;
+                }
+            for (dy2 = -6; dy2 <= 6; dy2++)
+                for (dx2 = -6; dx2 <= 6; dx2++)
+                {
+                    int d = dx2 * dx2 + dy2 * dy2, px = cx + dx2, py = cy + dy2;
+                    if ((pass ? (d >= 20 && d <= 26) : (d >= 16 && d <= 32)) && px >= 0 && px < w && py >= 0 && py < h)
+                        buf[py * w + px] = c;
+                }
+        }
+    }
     IGraphics->BltBitMapTags(
         BLITA_Source, buf,
         BLITA_SrcType, BLITT_ARGB32,
@@ -272,8 +303,43 @@ Object *FxImageButton(Object **gad, int id, Object *image, const char *text, con
         GA_ID, id,
         GA_RelVerify, TRUE,
         GA_Image, image,
-        GA_ActivateKey, key,
+        /* No key: the tag left out (button.gadget does not take NULL). */
+        key != NULL ? GA_ActivateKey : TAG_IGNORE, key,
     EndObject;
+}
+
+BOOL FxPreviewPoint(Object *space, const struct FxPreview *pv, int mx, int my, int *x2, int *y2)
+{
+    struct IBox *box;
+    int w = pv->w * pv->zoom, h = pv->h * pv->zoom, ox, oy;
+
+    IIntuition->GetAttr(SPACE_AreaBox, space, (uint32 *)&box);
+    if (w > box->Width) w = box->Width;
+    if (h > box->Height) h = box->Height;
+    ox = box->Left + (box->Width - w) / 2;
+    oy = box->Top + (box->Height - h) / 2;
+    if (mx < ox || my < oy || mx >= ox + w || my >= oy + h)
+        return FALSE;
+    {
+        /* The middle of the screen pixel, to the nearest pixel middle
+           or pixel corner (both odd or both even, so a quarter turn
+           about it moves pixels exactly). */
+        double fx = (2.0 * (mx - ox) + 1.0) / pv->zoom, fy = (2.0 * (my - oy) + 1.0) / pv->zoom;
+        int ax = 2 * (int)floor(fx / 2.0) + 1, ay = 2 * (int)floor(fy / 2.0) + 1;    /* pixel middle */
+        int bx = 2 * (int)floor(fx / 2.0 + 0.5), by = 2 * (int)floor(fy / 2.0 + 0.5);  /* corner */
+
+        if ((ax - fx) * (ax - fx) + (ay - fy) * (ay - fy) <= (bx - fx) * (bx - fx) + (by - fy) * (by - fy))
+        {
+            *x2 = ax;
+            *y2 = ay;
+        }
+        else
+        {
+            *x2 = bx;
+            *y2 = by;
+        }
+    }
+    return TRUE;
 }
 
 Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv)
@@ -281,6 +347,7 @@ Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *
     return HGroupObject,
         LAYOUT_AddChild, gad[FXPV_ZOOMED] = SpaceObject,
             GA_ID, FXPV_ZOOMED,
+            GA_ReadOnly, TRUE,
             SPACE_MinWidth, pv->w * pv->zoom,
             SPACE_MinHeight, pv->h * pv->zoom,
             SPACE_RenderHook, renderhook,
@@ -292,6 +359,7 @@ Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *
         LAYOUT_AddChild, VGroupObject,
             LAYOUT_AddChild, gad[FXPV_NATURAL] = SpaceObject,
                 GA_ID, FXPV_NATURAL,
+                GA_ReadOnly, TRUE,
                 SPACE_MinWidth, pv->w + 16,
                 SPACE_MinHeight, pv->h + 16,
                 SPACE_RenderHook, renderhook,

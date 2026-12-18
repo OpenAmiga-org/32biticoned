@@ -108,7 +108,7 @@ The OpenAmiga.org project page described the goal like this:
   - One window instead of five: the main toolbar at the top, the paint tools on the left, the zoomed image with its scrollers and the preview in the middle, the colours at the bottom.
   - Tabs: several icons can be open at the same time, each with its own undo. New and Open add a tab; Icon/Close Icon (Amiga+W) or the tab's close button closes one. Closing the last one leaves an empty view ("No icon loaded"); the buttons and menu items that need an icon are disabled until New or Open.
   - Effects window: brightness and glow of the image, shown live, with undo/redo; its Default buttons give the look of the AmigaOS 4 selected images; a Layer chooser gives each layer its own effects. Ctrl + mouse wheel zooms the image.
-  - Transform window: size, rotation (exact quarter and half turns, or any angle) and flips of the layers, shown live, written into the pixels on Use after an "are you sure".
+  - Transform window: size, rotation (exact quarter and half turns, or any angle), flips and moves of the layers about a centre marker that can be dragged, shown live, written into the pixels on Use after an "are you sure".
   - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
   - Filled ellipse tool.
   - Shadow effect in the current colour, with horizontal and vertical offset and softness, and a Colour button that opens a colour window; image buttons for Undo and Redo in the Effects window.

@@ -1,5 +1,6 @@
-/* The Transform window: size, rotation and flips of the layers of the
-   image you edit, shown live, with its own undo/redo. Modal to the main
+/* The Transform window: size, rotation, flips and moves of the layers of
+   the image you edit, about a centre shown as a marker that can be
+   dragged, shown live, with its own undo/redo. Modal to the main
    window. Unlike the effects, these are written into the pixels on Use,
    after an "are you sure". A chooser picks the layer (only the visible
    ones); each keeps its own settings and undo while the window is open. */
@@ -24,7 +25,7 @@
 enum
 {
     TFID_SIZE = FXPV_NATURAL + 1, TFID_SIZEDEF, TFID_ANGLE, TFID_LEFT, TFID_RIGHT, TFID_HALF,
-    TFID_FLIPX, TFID_FLIPY, TFID_UNDO, TFID_REDO, TFID_RESET, TFID_USE, TFID_CANCEL, TFID_LAYER,
+    TFID_FLIPX, TFID_FLIPY, TFID_UP, TFID_DOWN, TFID_MOVELEFT, TFID_MOVERIGHT, TFID_CENTRE, TFID_UNDO, TFID_REDO, TFID_RESET, TFID_USE, TFID_CANCEL, TFID_LAYER,
     TFID_COUNT
 };
 
@@ -48,14 +49,13 @@ struct TfState
     int nvis, vis[MAXLAYERS];   /* the visible layers, the top one first */
     uint32_t *below, *above;    /* the visible layers under and over the
                                chosen one */
+    struct FxXform cur;     /* the chosen layer's settings: the gadgets'
+                               values and the centre and move */
 };
 
 static BOOL TfChanged(const struct FxXform *t)
 {
-    struct FxXform r;
-
-    FxXformReset(&r);
-    return memcmp(t, &r, sizeof(r)) != 0;
+    return FxXformChanges(t) != 0;
 }
 
 static inline uint32_t TfPixel(const struct TfLayer *l, int k)
@@ -130,10 +130,12 @@ static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct FxXform *t
     return l->shown = TRUE;
 }
 
-static void TfGet(Object **gad, struct FxXform *t)
+/* The chosen layer's settings: the centre and move, and the gadgets. */
+static void TfGet(struct TfState *tf, Object **gad, struct FxXform *t)
 {
     uint32 v;
 
+    *t = tf->cur;
     IIntuition->GetAttr(SLIDER_Level, gad[TFID_SIZE], &v);
     t->size = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[TFID_ANGLE], &v);
@@ -144,8 +146,17 @@ static void TfGet(Object **gad, struct FxXform *t)
     t->flipy = v != 0;
 }
 
-static void TfSet(Object **gad, struct Window *win, const struct FxXform *t)
+/* The marker where the centre is after the move: the point that stays. */
+static void TfMarker(struct TfState *tf)
 {
+    tf->pv.markx2 = (tf->cur.cx2 == FX_MIDDLE ? tf->pv.w : tf->cur.cx2) + 2 * tf->cur.dx;
+    tf->pv.marky2 = (tf->cur.cy2 == FX_MIDDLE ? tf->pv.h : tf->cur.cy2) + 2 * tf->cur.dy;
+}
+
+static void TfSet(struct TfState *tf, Object **gad, struct Window *win, const struct FxXform *t)
+{
+    tf->cur = *t;
+    TfMarker(tf);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_SIZE], win, NULL, SLIDER_Level, t->size, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_ANGLE], win, NULL, SLIDER_Level, t->angle, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_FLIPX], win, NULL, GA_Selected, t->flipx, TAG_DONE);
@@ -158,7 +169,7 @@ static void TfShow(struct TfState *tf, Object **gad, struct Window *win)
 {
     struct FxXform t;
 
-    TfGet(gad, &t);
+    TfGet(tf, gad, &t);
     TfRun(tf, &tf->layer[tf->sel], &t);
     TfCompose(tf);
     IIntuition->RefreshGList((struct Gadget *)gad[FXPV_ZOOMED], win, NULL, 1);
@@ -171,7 +182,7 @@ static void TfPush(struct TfState *tf, Object **gad)
     struct TfLayer *l = &tf->layer[tf->sel];
     struct FxXform t;
 
-    TfGet(gad, &t);
+    TfGet(tf, gad, &t);
     if (memcmp(&t, &l->hist[l->pos], sizeof(t)) == 0)
         return;
     if (l->pos == TF_HISTORY - 1)
@@ -227,7 +238,8 @@ void CGUI :: Transform()
     BOOL done = FALSE;
     int i;
     STRPTR layernames[MAXLAYERS + 1];
-    int chosen = 0;
+    int chosen = 0, x2, y2;
+    BOOL dragging = FALSE;      /* the marker is being moved */
 
     if (m_proj == NULL || m_proj->GetNumLayers() == 0)
         return;
@@ -293,6 +305,9 @@ void CGUI :: Transform()
     layernames[tf->nvis] = NULL;
     if (tf->layer[tf->sel].hidden)
         tf->sel = tf->vis[0];
+    FxXformReset(&tf->cur);
+    tf->pv.marker = TRUE;
+    TfMarker(tf);
     TfStack(tf);
     TfCompose(tf);
     tf->pv.zoom = FX_VIEW / (tf->pv.w > tf->pv.h ? tf->pv.w : tf->pv.h);
@@ -310,7 +325,8 @@ void CGUI :: Transform()
         WA_DepthGadget, TRUE,
         WA_DragBar, TRUE,
         WA_Activate, TRUE,
-        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_INACTIVEWINDOW,
+        WA_ReportMouse, TRUE,
         WINDOW_IDCMPHook, &idcmphook,
         WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE,
         WINDOW_RefWindow, mainwin,
@@ -348,6 +364,20 @@ void CGUI :: Transform()
                     LAYOUT_AddChild, TfCheckBox(gad, TFID_FLIPY, "_Vertically"),
                 EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Flip", LabelEnd,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxImageButton(gad, TFID_UP, ToolbarImage(2), "Up", NULL),
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, FxImageButton(gad, TFID_DOWN, ToolbarImage(3), "Down", NULL),
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, FxImageButton(gad, TFID_MOVELEFT, ToolbarImage(4), "Left", NULL),
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, FxImageButton(gad, TFID_MOVERIGHT, ToolbarImage(5), "Right", NULL),
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, SpaceObject, EndObject,
+                    LAYOUT_AddChild, FxButton(gad, TFID_CENTRE, "Cen_tre"),
+                    CHILD_WeightedWidth, 0,
+                EndObject,
+                CHILD_Label, LabelObject, LABEL_Text, "Move", LabelEnd,
             EndObject,
             CHILD_WeightedHeight, 0,
             LAYOUT_AddChild, HGroupObject,
@@ -390,6 +420,48 @@ void CGUI :: Transform()
                 case WMHI_CLOSEWINDOW:
                     done = TRUE;
                     break;
+                case WMHI_INACTIVE:
+                    /* The button may be let go elsewhere: the drag ends. */
+                    if (dragging)
+                    {
+                        dragging = FALSE;
+                        TfPush(tf, gad);
+                        TfUndoButtons(tf, gad, win);
+                    }
+                    break;
+                case WMHI_MOUSEBUTTONS:
+                case WMHI_MOUSEMOVE:
+                    /* The marker follows the mouse while the button is
+                       held on the zoomed preview; letting go is one undo
+                       step. */
+                    if ((result & WMHI_CLASSMASK) == WMHI_MOUSEBUTTONS)
+                    {
+                        if (code == SELECTDOWN)
+                            dragging = FxPreviewPoint(gad[FXPV_ZOOMED], &tf->pv, win->MouseX, win->MouseY, &x2, &y2);
+                        else if (code == SELECTUP && dragging)
+                        {
+                            dragging = FALSE;
+                            TfPush(tf, gad);
+                            TfUndoButtons(tf, gad, win);
+                            break;
+                        }
+                    }
+                    if (dragging && FxPreviewPoint(gad[FXPV_ZOOMED], &tf->pv, win->MouseX, win->MouseY, &x2, &y2))
+                    {
+                        /* The centre is where the marker is before the move. */
+                        int cx2 = x2 - 2 * tf->cur.dx, cy2 = y2 - 2 * tf->cur.dy;
+
+                        if (cx2 == tf->pv.w) cx2 = FX_MIDDLE;
+                        if (cy2 == tf->pv.h) cy2 = FX_MIDDLE;
+                        if (cx2 != tf->cur.cx2 || cy2 != tf->cur.cy2)
+                        {
+                            tf->cur.cx2 = cx2;
+                            tf->cur.cy2 = cy2;
+                            TfMarker(tf);
+                            tf->pv.dirty = TRUE;
+                        }
+                    }
+                    break;
                 case WMHI_GADGETUP:
                     switch (result & WMHI_GADGETMASK)
                     {
@@ -403,11 +475,11 @@ void CGUI :: Transform()
                     case TFID_SIZEDEF:
                         /* Small enough for the glow to fit; a little
                            smaller when it fits already. */
-                        TfGet(gad, &t);
+                        TfGet(tf, gad, &t);
                         t.size = FxDefaultSize(l->src, tf->pv.w, tf->pv.h, 256, fx_default_glow);
                         if (t.size == 100)
                             t.size = 90;
-                        TfSet(gad, win, &t);
+                        TfSet(tf, gad, win, &t);
                         tf->pv.dirty = TRUE;
                         TfPush(tf, gad);
                         break;
@@ -417,24 +489,54 @@ void CGUI :: Transform()
                         {
                             uint32 id = result & WMHI_GADGETMASK;
 
-                            TfGet(gad, &t);
+                            TfGet(tf, gad, &t);
                             t.angle = TfTurn(t.angle, id == TFID_LEFT ? -90 : (id == TFID_RIGHT ? 90 : 180));
-                            TfSet(gad, win, &t);
+                            TfSet(tf, gad, win, &t);
                             tf->pv.dirty = TRUE;
                             TfPush(tf, gad);
                         }
                         break;
+                    case TFID_UP:
+                    case TFID_DOWN:
+                    case TFID_MOVELEFT:
+                    case TFID_MOVERIGHT:
+                        {
+                            /* One pixel; what leaves the icon is lost on Use. */
+                            uint32 id = result & WMHI_GADGETMASK;
+
+                            TfGet(tf, gad, &t);
+                            if (id == TFID_UP) t.dy--;
+                            else if (id == TFID_DOWN) t.dy++;
+                            else if (id == TFID_MOVELEFT) t.dx--;
+                            else t.dx++;
+                            if (t.dx >= -tf->pv.w && t.dx <= tf->pv.w && t.dy >= -tf->pv.h && t.dy <= tf->pv.h)
+                            {
+                                TfSet(tf, gad, win, &t);
+                                tf->pv.dirty = TRUE;
+                                TfPush(tf, gad);
+                            }
+                        }
+                        break;
+                    case TFID_CENTRE:
+                        /* The centre back in the middle of the icon. */
+                        TfGet(tf, gad, &t);
+                        t.cx2 = FX_MIDDLE;
+                        t.cy2 = FX_MIDDLE;
+                        TfSet(tf, gad, win, &t);
+                        tf->pv.dirty = TRUE;
+                        TfPush(tf, gad);
+                        break;
                     case TFID_UNDO:
                         if (l->pos > 0)
                         {
-                            TfSet(gad, win, &l->hist[--l->pos]);
+                            TfSet(tf, gad, win, &l->hist[--l->pos]);
                             tf->pv.dirty = TRUE;
                         }
                         break;
                     case TFID_REDO:
                         if (l->pos < l->top)
                         {
-                            TfSet(gad, win, &l->hist[++l->pos]);
+                            TfSet(tf, gad, win, &l->hist[++l->pos]);
                             tf->pv.dirty = TRUE;
                         }
                         break;
@@ -448,19 +550,19 @@ void CGUI :: Transform()
                                 /* The layer left: its gadgets into its
                                    history, its change in its dst. */
                                 TfPush(tf, gad);
-                                TfGet(gad, &l->hist[l->pos]);
+                                TfGet(tf, gad, &l->hist[l->pos]);
                                 TfRun(tf, l, &l->hist[l->pos]);
                                 tf->sel = tf->vis[k];
                                 TfStack(tf);
                                 l = &tf->layer[tf->sel];
-                                TfSet(gad, win, &l->hist[l->pos]);
+                                TfSet(tf, gad, win, &l->hist[l->pos]);
                                 tf->pv.dirty = TRUE;
                             }
                         }
                         break;
                     case TFID_RESET:
                         FxXformReset(&t);
-                        TfSet(gad, win, &t);
+                        TfSet(tf, gad, win, &t);
                         tf->pv.dirty = TRUE;
                         TfPush(tf, gad);
                         break;
@@ -468,7 +570,7 @@ void CGUI :: Transform()
                         {
                             BOOL any = FALSE;
 
-                            TfGet(gad, &l->hist[l->pos]);
+                            TfGet(tf, gad, &l->hist[l->pos]);
                             for (i = 0; i < tf->n; i++)
                                 if (!tf->layer[i].hidden && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
                                     any = TRUE;

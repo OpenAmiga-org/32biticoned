@@ -2703,7 +2703,11 @@ struct BitMap *CGUI :: ReadImage(const char *name, uint32 *width, uint32 *height
    kept until FreeImages(); NULL when there is none. */
 Object *CGUI :: ToolbarImage(int which)
 {
-    static const char *names[2][2] = {{"undo", "undo_s"}, {"redo", "redo_s"}};
+    static const char *names[6][2] =
+    {
+        {"undo", "undo_s"}, {"redo", "redo_s"}, {"arrowup", "arrowup_s"},
+        {"arrowdown", "arrowdown_s"}, {"arrowleft", "arrowleft_s"}, {"arrowright", "arrowright_s"}
+    };
 
     if (m_fximage[which] == NULL)
         m_fximage[which] = MakeImage(TBImage(names[which][0]), TBImage(names[which][1]));
@@ -2765,7 +2769,7 @@ void CGUI :: FreeImages()
             IGraphics->FreeBitMap(m_imagebm[m_numimages][1]);
     }
     m_closeimage = NULL;
-    m_fximage[0] = m_fximage[1] = NULL;
+    memset(m_fximage, 0, sizeof(m_fximage));
 }
 
 void CGUI :: FreeStateLabels()

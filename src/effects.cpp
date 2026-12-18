@@ -116,6 +116,15 @@ void FxXformReset(struct FxXform *t)
     t->angle = 0;
     t->flipx = 0;
     t->flipy = 0;
+    t->cx2 = FX_MIDDLE;
+    t->cy2 = FX_MIDDLE;
+    t->dx = 0;
+    t->dy = 0;
+}
+
+int FxXformChanges(const struct FxXform *t)
+{
+    return t->size != 100 || t->angle != 0 || t->flipx || t->flipy || t->dx != 0 || t->dy != 0;
 }
 
 /* v / 2, rounded down (toward the top left) also for odd negative v. */
@@ -127,17 +136,21 @@ static inline int half_down(int v)
 void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t)
 {
     int x, y;
+    /* The centre, doubled so that a pixel edge or middle is whole. */
+    int c2x = t->cx2 == FX_MIDDLE ? w : t->cx2, c2y = t->cy2 == FX_MIDDLE ? h : t->cy2;
 
     if (t->size == 100 && t->angle % 90 == 0)
     {
-        /* Exact: every pixel comes from one pixel. Offsets from the
-           middle are doubled so that they stay whole numbers. */
+        /* Exact: every pixel comes from one pixel. Offsets of pixel
+           middles from the centre are doubled so that they stay whole
+           numbers. */
         int q = ((t->angle / 90) % 4 + 4) % 4;  /* clockwise quarter turns */
 
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++)
             {
-                int ox = 2 * x - (w - 1), oy = 2 * y - (h - 1), sx2, sy2, sx, sy;
+                /* Back through the move first. */
+                int ox = 2 * (x - t->dx) + 1 - c2x, oy = 2 * (y - t->dy) + 1 - c2y, sx2, sy2, sx, sy;
 
                 /* Back through the turn: a quarter turn clockwise moves
                    (dx, dy) to (-dy, dx). */
@@ -148,13 +161,13 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
                 case 2: sx2 = -ox; sy2 = -oy; break;
                 default: sx2 = -oy; sy2 = ox; break;
                 }
-                sx = half_down(sx2 + (w - 1));
-                sy = half_down(sy2 + (h - 1));
-                /* Back through the flips. */
+                sx = half_down(sx2 + c2x - 1);
+                sy = half_down(sy2 + c2y - 1);
+                /* Back through the flips, about the centre too. */
                 if (t->flipx)
-                    sx = w - 1 - sx;
+                    sx = c2x - 1 - sx;
                 if (t->flipy)
-                    sy = h - 1 - sy;
+                    sy = c2y - 1 - sy;
                 dst[y * stride + x] = (sx >= 0 && sx < w && sy >= 0 && sy < h) ? src[sy * stride + sx] : 0;
             }
     }
@@ -164,7 +177,7 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
            size alone (the same result at angle 0 without flips). */
         double k = t->size / 100.0, a = t->angle * M_PI / 180.0;
         double ca = cos(a), sa = sin(a);
-        double cx = w / 2.0, cy = h / 2.0;
+        double cx = c2x / 2.0, cy = c2y / 2.0;
         int n = k < 1.0 ? (int)ceil(1.0 / k) + 1 : 1;   /* samples per axis */
         int i, j;
 
@@ -177,14 +190,15 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
                 for (j = 0; j < n; j++)
                     for (i = 0; i < n; i++)
                     {
-                        double dx = (x + (i + 0.5) / n - cx) / k, dy = (y + (j + 0.5) / n - cy) / k;
+                        /* Back through the move, then the size. */
+                        double dx = (x - t->dx + (i + 0.5) / n - cx) / k, dy = (y - t->dy + (j + 0.5) / n - cy) / k;
                         /* Back through the turn (clockwise on the screen,
                            where y grows downward), then the flips. */
                         double sx = cx + dx * ca + dy * sa, sy = cy - dx * sa + dy * ca;
                         if (t->flipx)
-                            sx = w - sx;
+                            sx = 2.0 * cx - sx;
                         if (t->flipy)
-                            sy = h - sy;
+                            sy = 2.0 * cy - sy;
                         sample(src, w, h, stride, sx - 0.5, sy - 0.5, acc);
                     }
                 if (acc[0] > 0.0)

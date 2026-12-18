@@ -21,6 +21,8 @@ struct FxPreview
     uint32_t *comp;         /* all layers put together, 256 per row */
     int w, h, zoom;
     BOOL dirty;             /* to be worked out and shown again */
+    BOOL marker;            /* a marker in the zoomed view, at: */
+    int markx2, marky2;     /* half pixels from the top left edge */
 };
 
 /* Draws comp over a grey checkerboard (zoom times enlarged in the
@@ -32,7 +34,12 @@ ULONG FxIdcmpFunc(struct Hook *hook, APTR window, struct IntuiMessage *msg);
 Object *FxSlider(Object **gad, int id, int min, int max, int level);
 Object *FxButton(Object **gad, int id, const char *text);
 Object *FxImageButton(Object **gad, int id, Object *image, const char *text, const char *key);
-/* The zoomed and natural-size previews side by side. */
+/* The point of the icon under window position (mx, my) in the zoomed
+   preview `space`, in half pixels (0 to 2w, 0 to 2h), on the nearest
+   pixel middle or pixel corner: FALSE when it is outside the picture. */
+BOOL FxPreviewPoint(Object *space, const struct FxPreview *pv, int mx, int my, int *x2, int *y2);
+/* The zoomed and natural-size previews side by side. Clicks on them go
+   to the window (IDCMP_MOUSEBUTTONS), not to the gadgets. */
 Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv);
 
 #endif

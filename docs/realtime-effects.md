@@ -238,10 +238,20 @@ in a window of their own:
     exactly, without softening; any other angle resamples and softens
     the picture a little.
   - **Flip** horizontally and vertically (exact, no softening).
+  - **The centre** (added 2026-12-18, the user's wish): a marker in
+    the zoomed preview, a cross in a ring, that the user drags; it
+    snaps to pixel middles and pixel corners, so quarter turns stay
+    exact.
+    Size, rotation and flips are about it. A Centre button puts it
+    back in the middle.
+  - **Move** (added 2026-12-18, the user's wish): four arrow buttons
+    in the Transform window (with the toolbar's arrow images), one
+    pixel per click, applied last; the marker
+    moves with the picture, so the point under the marker stays.
 - **How it is worked out:** flip first, exactly. Then rotation and
   size together, as one resample (a generalised `resize()` built on
   `sample()` in effects.cpp), so the picture is softened at most once.
-  Everything is about the middle of the icon.
+  Everything is about the centre (the marker), then the move.
   - The icon keeps its size. Pixels that end up outside it are lost,
     and areas nothing reaches become transparent. A 45 degree turn
     loses the corners of a picture that fills the icon; Size above
