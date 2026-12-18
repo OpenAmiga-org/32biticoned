@@ -614,8 +614,11 @@ Each step is useful on its own.
       An existing .info can be added: it is turned into such an .iced
       (its normal and selected images become the one layer; the .info
       is left alone). An .iced with more than one layer is refused with
-      the error "A shared layer must have only one defined layer". Still
-      to decide: renaming outside iconed, and how an icon takes one in.
+      the error "A shared layer must have only one defined layer". An
+      icon takes a shared layer in only through the Layers panel: a new
+      button beside Add layer. The layer list shows which layers are
+      shared. Still to decide: how the list shows it, and renaming
+      outside iconed.
     - 12j. A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
