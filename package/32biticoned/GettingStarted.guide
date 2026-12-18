@@ -478,7 +478,10 @@ drawer, or click its mark, to open or close it. Drag an entry onto a
 drawer to move it there (below the last entry: into the project's own
 drawer). The mouse wheel scrolls the explorer.
 
-Ctrl+click selects more than one entry, Shift+click a range. Dragging
+Ctrl+click selects more than one entry, Shift+click a range. The
+cursor keys move through the explorer (Shift+up/down selects as it
+goes, Alt+up/down moves a page, left/right close and open drawers) and
+Space adds or takes out an entry. Dragging
 a selected entry moves them all, and Move... and Delete... in the menu
 of a selected entry work on all of them.
 

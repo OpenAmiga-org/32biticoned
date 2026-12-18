@@ -1610,6 +1610,8 @@ int CGUI :: Handle()
             break;
         case WMHI_RAWKEY:
             IIntuition->GetAttr(WINDOW_InputEvent, m_win, (uint32 *)&ie);
+            if (ie == NULL || ExplorerKey(ie))
+                break;
             HandleKey(ie);
             break;
         case WMHI_MOUSEMOVE:

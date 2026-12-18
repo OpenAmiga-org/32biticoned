@@ -274,6 +274,12 @@ vary per entry.) What it offers depends on the entry:
   becomes the selection. Delete... asks once for all of them, and a
   move that fails for some says so once. Entries inside a selected
   drawer go with the drawer.
+- The keyboard: the cursor keys move the selection (Shift+up/down
+  extends it, Alt+up/down moves a page), left and right close and open
+  drawers or go to the parent and the first entry inside, and Space
+  adds or takes out the current entry. iconed passes these keys to the tree;
+  the edit view does not use them. Return does not open an entry: only a
+  double-click does.
 - Dragging an entry onto a drawer entry moves it there, as Move...
   does (a selected entry drags the whole selection); dropping it below
   the last entry moves it to the project's own drawer. The tree refuses

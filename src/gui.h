@@ -315,6 +315,7 @@ private:
         int     CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list);
         void    SelectMoved(char (*rels)[EXP_RELLEN], int n);
         void    ExplorerEvent();
+        BOOL    ExplorerKey(struct InputEvent *ie);
         void    ExplorerCommand(uint32 id, APTR context);
         struct ExpEntry *SelectedEntry();
         void    OpenEntry(struct ExpEntry *e);

@@ -619,6 +619,44 @@ void CGUI :: SelectMoved(char (*rels)[EXP_RELLEN], int n)
         }
 }
 
+/* The cursor keys and Space move and change the explorer's selection
+   (Shift+cursor extends it). The edit view does not use them. Return is
+   left out: only a double-click opens an entry. TRUE if the tree took
+   the key. */
+BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
+{
+    struct Window *win = MainWindow();
+    struct TreeNode *node = NULL;
+    struct ExpEntry *e;
+    uint32 ev;
+
+    if (m_expgad == NULL || !m_hasexplorer || m_projfile[0] == '\0' || win == NULL ||
+        (ie->ie_Code & IECODE_UP_PREFIX) != 0 ||
+        (ie->ie_Qualifier & (IEQUALIFIER_CONTROL | IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) != 0)
+        return FALSE;
+    switch (ie->ie_Code)
+    {
+    case 0x4C: case 0x4D: case 0x4E: case 0x4F:     /* cursor keys */
+    case 0x40:                                      /* Space */
+        break;
+    default:
+        return FALSE;
+    }
+    ev = TreeKey((Object *)m_expgad, win, ie->ie_Code, ie->ie_Qualifier);
+    if (ev == TREEV_EXPAND)
+    {
+        /* Right on a drawer not loaded yet: its entries now. */
+        IIntuition->GetAttr(TREEA_EventNode, (Object *)m_expgad, (uint32 *)&node);
+        if ((e = Entry(node)) != NULL)
+        {
+            IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
+            ScanInto(node, e->rel, win);
+            IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, FALSE, TAG_DONE);
+        }
+    }
+    return ev != TREEV_NONE;
+}
+
 /* The tree's events, after its WMHI_GADGETUP. */
 void CGUI :: ExplorerEvent()
 {
