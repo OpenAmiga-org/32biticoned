@@ -545,6 +545,26 @@ Each step is useful on its own.
       changed since the export.
     - 12b. Batch actions in the explorer, such as one effect on many
       icons.
+      Candidates (2026-12-19), to go over one by one with the user;
+      nothing decided yet. Already on the selection: Build, Move,
+      Delete, Open (Enter), Cut/Copy/Paste.
+      1. Export selected: each icon's .info from its layers, beside the
+         .iced (Build writes to build/).
+      2. New icons from pictures: each selected picture an icon, the
+         size asked once.
+      3. Make layered: icons with only a .info get a .iced.
+      4. Icon size for all, layers kept centred.
+      5. Icon data: ticked fields set in all (default tool, a tool type
+         added/changed/removed, icon type, position cleared).
+      6. Add or remove a shared layer in many icons.
+      7. Transparency: the same transparent colour for several palette
+         pictures.
+      8. Effects on many icons, as live effects (which layer: the top
+         one, a named one, or a new one).
+      9. Transform (scale, rotate, flip) many icons; overlaps 12m.
+      Open: undo per icon with open tabs updated, or only icons without
+      unsaved changes; a Batch submenu, or the items in the menu when
+      several entries are selected. Suggested first round: 1, 3, 5, 6.
     - 12c. The explorer working like IntelliJ IDEA's project tree.
       Decided item by item with the user (2026-12-18):
       Part 1 (done): 1, 2 (it was already so), 5, 8, 9 (already so),
