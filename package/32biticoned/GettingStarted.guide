@@ -478,6 +478,12 @@ drawer, or click its mark, to open or close it. Drag an entry onto a
 drawer to move it there (below the last entry: into the project's own
 drawer). The mouse wheel scrolls the explorer.
 
+Double-click a picture to open it in an image tab. A picture can't be
+changed there: zoom (1x to 16x), select an area with the Select tool
+and Copy it, then Paste it into an icon or paint with it as a brush.
+A picture larger than 4096 x 4096 pixels asks first, since it takes
+much memory.
+
 Ctrl+click selects more than one entry, Shift+click a range. The
 cursor keys move through the explorer (Shift+up/down selects as it
 goes, Alt+up/down moves a page, left/right close and open drawers) and

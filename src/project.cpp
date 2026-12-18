@@ -53,6 +53,95 @@ void CProject :: FreeIcon()
     free(m_viewbuf);
     free(m_tmpbuf);
     m_viewbuf = m_tmpbuf = NULL;
+    if (m_imgbm != NULL)
+        IGraphics->FreeBitMap(m_imgbm);
+    m_imgbm = NULL;
+}
+
+/* Reads a picture at its full size for an image tab: 32-bit ARGB from
+   the datatype; without an alpha channel it is opaque. (Palette
+   pictures get the transparency window in step 8.) maxpixels (0: no
+   limit): a larger picture is not read, TOOLARGE, so the user can be
+   asked first. */
+int CProject :: LoadPicture(const char *name, uint32 maxpixels)
+{
+    Object *dto;
+    struct BitMapHeader *bmh = NULL;
+    uint32 *argb, alpha = FALSE, w, h, i;
+    APTR oldwin;
+    int s;
+
+    oldwin = IDOS->SetProcWindow((APTR)-1);
+    dto = IDataTypes->NewDTObject((STRPTR)name,
+        DTA_GroupID, GID_PICTURE,
+        PDTA_DestMode, PMODE_V43,
+        PDTA_Remap, FALSE,
+    TAG_DONE);
+    IDOS->SetProcWindow(oldwin);
+    if (dto == NULL)
+        return FAILURE;
+    IDataTypes->GetDTAttrs(dto, PDTA_AlphaChannel, &alpha, TAG_DONE);
+    if (IDataTypes->GetDTAttrs(dto, PDTA_BitMapHeader, &bmh, TAG_DONE) == 1 && bmh != NULL &&
+        maxpixels != 0 && (uint64)bmh->bmh_Width * bmh->bmh_Height > maxpixels)
+    {
+        m_width = bmh->bmh_Width;
+        m_height = bmh->bmh_Height;
+        IDataTypes->DisposeDTObject(dto);
+        return TOOLARGE;
+    }
+    if (bmh != NULL)
+    {
+        m_width = bmh->bmh_Width;       /* for the message when too large */
+        m_height = bmh->bmh_Height;
+    }
+    if (bmh == NULL || (w = bmh->bmh_Width) == 0 || (h = bmh->bmh_Height) == 0 ||
+        !PICTURE_FITS(w, h) ||
+        (argb = (uint32 *)malloc(w * h * 4)) == NULL)
+    {
+        IDataTypes->DisposeDTObject(dto);
+        return FAILURE;
+    }
+    IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, w * 4, 0, 0, w, h);
+    IDataTypes->DisposeDTObject(dto);
+    if (!alpha)
+        for (i = 0; i < w * h; i++)
+            argb[i] |= 0xFF000000;
+    /* Kept out of video memory: it is only read from. */
+    if ((m_imgbm = IGraphics->AllocBitMapTags(w, h, 32,
+            BMATags_PixelFormat, PIXF_A8R8G8B8,
+            BMATags_UserPrivate, TRUE,
+        TAG_DONE)) == NULL)
+    {
+        free(argb);
+        return FAILURE;
+    }
+    IGraphics->BltBitMapTags(
+        BLITA_Source, argb,
+        BLITA_SrcType, BLITT_ARGB32,
+        BLITA_SrcBytesPerRow, w * 4,
+        BLITA_Dest, m_imgbm,
+        BLITA_DestType, BLITT_BITMAP,
+        BLITA_Width, w,
+        BLITA_Height, h,
+        BLITA_UseSrcAlpha, FALSE,
+    TAG_DONE);
+    free(argb);
+    /* The icon bitmaps that tab code expects, empty. */
+    for (s = 0; s < 2; s++)
+        if ((m_bm[s] = AllocARGB(256, 256)) == NULL || (m_alphabm[s] = AllocARGB(256, 256)) == NULL)
+        {
+            FreeIcon();
+            return FAILURE;
+        }
+    if (!InitLayers())
+    {
+        FreeIcon();
+        return FAILURE;
+    }
+    m_width = w;
+    m_height = h;
+    SetName(name);
+    return SUCCESS;
 }
 
 int CProject :: LoadDefaultIcon(int type)

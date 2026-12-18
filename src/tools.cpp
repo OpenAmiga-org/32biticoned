@@ -774,6 +774,30 @@ void CGUI :: Copy()
         x1 = m_proj->GetWidth() - 1;
         y1 = m_proj->GetHeight() - 1;
     }
+    if (m_proj->IsImage())
+    {
+        /* A picture: straight from it, at any size it can have. */
+        if ((clip = (uint32 *)malloc((x1 - x0 + 1) * (y1 - y0 + 1) * 4)) == NULL)
+            return;
+        IGraphics->BltBitMapTags(
+            BLITA_Source, m_proj->GetPicture(),
+            BLITA_SrcType, BLITT_BITMAP,
+            BLITA_SrcX, x0,
+            BLITA_SrcY, y0,
+            BLITA_Dest, clip,
+            BLITA_DestType, BLITT_ARGB32,
+            BLITA_DestBytesPerRow, (x1 - x0 + 1) * 4,
+            BLITA_Width, x1 - x0 + 1,
+            BLITA_Height, y1 - y0 + 1,
+        TAG_DONE);
+        free(g_clip);
+        g_clip = clip;
+        g_clipw = x1 - x0 + 1;
+        g_cliph = y1 - y0 + 1;
+        g_clipx = g_clipy = 0;     /* pasted into an icon: top left */
+        UpdateClipGadgets();
+        return;
+    }
     if ((buf = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
         return;
     if ((clip = (uint32 *)malloc((x1 - x0 + 1) * (y1 - y0 + 1) * 4)) == NULL)
@@ -867,8 +891,11 @@ void CGUI :: UpdateClipGadgets()
     if (m_win == NULL)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled, m_proj == NULL || g_clip == NULL, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled, g_clip == NULL, TAG_DONE);
+    /* An image tab is read-only: no Paste, no Brush. */
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled,
+        m_proj == NULL || g_clip == NULL || m_proj->IsImage(), TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled,
+        g_clip == NULL || (m_proj != NULL && m_proj->IsImage()), TAG_DONE);
 }
 
 /* The pen size and anti-alias are shown for the tools that use them. */

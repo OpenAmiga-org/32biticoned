@@ -524,6 +524,9 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     uint32 color;
     BOOL began;
 
+    /* A picture is read-only: only Select works on it. */
+    if (m_proj->IsImage() && m_mode != GADID_SELECT)
+        return;
     if (NewTool())
     {
         PaintNew(mx, my, selected, box);

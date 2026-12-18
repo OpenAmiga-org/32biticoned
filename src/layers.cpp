@@ -325,7 +325,8 @@ void CGUI :: UpdateLayerList()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->SetGadgetAttrs(m_layerlist, win, NULL, LISTBROWSER_Labels, ~0, TAG_DONE);
     IListBrowser->FreeListBrowserList(&m_layerlabels);
-    n = m_proj != NULL ? m_proj->GetNumLayers() : 0;
+    /* A picture (image tab) has no layers to show. */
+    n = m_proj != NULL && !m_proj->IsImage() ? m_proj->GetNumLayers() : 0;
     cur = m_proj != NULL ? m_proj->GetCurLayer() : 0;
     for (i = n - 1; i >= 0; i--)
         if (m_layercols == NULL)
@@ -351,7 +352,7 @@ void CGUI :: UpdateLayerList()
         GA_Disabled, n == 0,
     TAG_DONE);
     IIntuition->RefreshGList(m_layerlist, win, NULL, 1);
-    off = (m_proj == NULL || m_proj->GetNumLayers() == 0);
+    off = (m_proj == NULL || m_proj->GetNumLayers() == 0 || m_proj->IsImage());
     IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || n >= MAXLAYERS, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[1], win, NULL, GA_Disabled, off || n <= 1, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0 ||

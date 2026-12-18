@@ -21,6 +21,10 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
 
 #define SUCCESS 0
 #define FAILURE -1
+/* The largest picture iconed opens: 64 million pixels, and the 16-bit
+   row length and offsets of the blits. */
+#define PICTURE_FITS(w, h) ((w) <= 16383 && (h) <= 32767 && (uint64)(w) * (h) <= 0x10000000 / 4)
+#define TOOLARGE -2     /* LoadPicture: more than maxpixels (size in GetWidth/GetHeight) */
 
 #define MAXLAYERS 16
 #define LAYERNAMELEN 32
@@ -69,6 +73,7 @@ private:
         struct BitMap *m_viewbm[2];             /* all layers together */
         uint32 *m_viewbuf, *m_tmpbuf;           /* 256 x 256 ARGB each */
         char m_projname[1024];                   /* project file, "" if none */
+        struct BitMap *m_imgbm;                 /* a picture (image tab), any size */
         int LoadIcon();
         BOOL Buffers();
 public:
@@ -83,7 +88,15 @@ public:
                 m_viewbm[0] = m_viewbm[1] = NULL;
                 m_viewbuf = m_tmpbuf = NULL;
                 m_projname[0] = '\0';
+                m_imgbm = NULL;
+                m_width = m_height = 0;
         }
+        /* An image tab: a picture, read-only, at its own size. Its icon
+           bitmaps exist (256 x 256, empty) so that code meant for icons
+           finds them, but only m_imgbm is shown. */
+        int LoadPicture(const char *name, uint32 maxpixels);
+        BOOL IsImage() { return m_imgbm != NULL; }
+        struct BitMap *GetPicture() { return m_imgbm; }
         int LoadDefaultIcon(int type);
         int LoadDiskIcon(char *name);
         int LoadBitMappedIcon();
@@ -146,6 +159,8 @@ public:
         struct BitMap *GetViewBitMap(int state, int x0, int y0, int x1, int y1);
         struct BitMap *GetViewBitMap(int state)
         {
+            if (m_imgbm != NULL)
+                return m_imgbm;
             return GetViewBitMap(state, 0, 0, m_width - 1, m_height - 1);
         }
         int SaveProject(char *name);

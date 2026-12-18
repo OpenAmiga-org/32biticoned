@@ -69,7 +69,8 @@ iconed opens it at once without the start window. A project is a drawer
 of icons with a project file (name.icedp) in it, which remembers the
 icons that were open in tabs. While a project is open, the project
 explorer at the left of the window shows its drawers, icons and
-pictures: double-click an icon to open it, and use the right mouse
+pictures: double-click an icon to open it or a picture to view it (in
+a read-only image tab, to copy parts from), and use the right mouse
 button for New icon, New drawer, Rename, Move, Delete and Export; drag
 an entry onto a drawer to move it there. The main window has the main toolbar (new,
 open, save, save as, save with layers, save with layers as, zoom, image,
@@ -211,14 +212,17 @@ domain.
   projects, and the icon items are now in the Icon menu.
 - The project explorer: the project's drawers, icons (name.info and
   name.iced as one entry) and pictures in a tree at the left of the
-  window, with a bar to drag for its width. Double-click opens an icon;
-  drag an entry onto a drawer to move it. Ctrl+click and Shift+click
-  select several entries to move or delete together.
+  window, with a bar to drag for its width. Double-click opens an icon
+  or a picture; drag an entry onto a drawer to move it. Ctrl+click and
+  Shift+click select several entries to move or delete together.
   The right mouse button gives New icon, New drawer, Rename, Move,
   Delete and Export. In a project, Save writes the .iced file and
   Export writes the icon (.info), asking before it replaces one.
   Project > Add to Project copies an icon opened from elsewhere into a
   drawer of the project.
+- Image tabs: a picture (any datatype picture, up to 64 million pixels)
+  opens read-only in its own tab, with zoom from 1x, scrolling, Select
+  and Copy, to paste parts of it into icons.
 - Images are always held as 32-bit ARGB, whatever the screen's depth.
   A picture loaded into an icon keeps its full colours on a 16-bit
   screen; before, it was cut down to the screen's colours.

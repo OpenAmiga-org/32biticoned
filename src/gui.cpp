@@ -13,6 +13,7 @@
 #include <libraries/Picasso96.h>
 #include <intuition/menuclass.h>
 #include "gui.h"
+#include "workspace.h"
 #include "config.h"
 #include "project.h"
 #include <stdio.h>
@@ -516,7 +517,8 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         return 0;
     }
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
-    if ((alphamode = gui->GetAlphaMode()) == 0)
+    /* A picture has no alpha view: always shown as it looks. */
+    if ((alphamode = proj->IsImage() ? 0 : gui->GetAlphaMode()) == 0)
         friendbm = proj->GetViewBitMap(gui->GetState());
     else
         friendbm = proj->GetAlphaBitMap(gui->GetState());
@@ -567,7 +569,8 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
             IGraphics->FreeBitMap(bm2);
             rp.BitMap = bm;
             IGraphics->SetAPen(&rp, 1);
-            if (gui->GetGrid())
+            /* Below 4x the grid would hide the picture. */
+            if (gui->GetGrid() && scale >= 4)
             {
                 for (x = 0; x < w; x++)
                 {
@@ -588,7 +591,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         t = -yoffset * scale - 1;
         r = (iw - xoffset) * scale;
         b = (ih - yoffset) * scale;
-        if (gui->GetGrid())
+        if (gui->GetGrid() && scale >= 4)
         {
             r--;            /* on the last grid line */
             b--;
@@ -669,7 +672,17 @@ ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         return 0;
     }
     state = (((struct Gadget *)space)->GadgetID == GADID_PREVIEW1) ? 1 : 0;
-    if (gui->GetPreviewFlip() == state)
+    if (proj->IsImage())
+    {
+        /* A picture has one image: its top left corner in the first. */
+        if (state == 1)
+        {
+            IGraphics->SetAPen(gpr->gpr_RPort, 0);
+            IGraphics->RectFill(gpr->gpr_RPort, box->Left, box->Top, box->Left + box->Width - 1, box->Top + box->Height - 1);
+            return 0;
+        }
+    }
+    else if (gui->GetPreviewFlip() == state)
         state ^= 1;
     friendbm = proj->GetViewBitMap(state);
     width = box->Width;
@@ -850,7 +863,7 @@ void CGUI :: Zoom(int delta)
     struct Window *win;
     int scale = m_scale + delta;
 
-    if (m_proj == NULL || scale < 6 || scale > 16)
+    if (m_proj == NULL || scale < (m_proj->IsImage() ? 1 : 6) || scale > 16)
         return;
     m_scale = scale;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
@@ -972,6 +985,7 @@ void CGUI :: StoreDoc()
     d->currentop[0] = m_currentop[0];
     d->currentop[1] = m_currentop[1];
     d->changed = m_changed;
+    d->scale = m_scale;
 }
 
 void CGUI :: FetchDoc(int i)
@@ -988,6 +1002,8 @@ void CGUI :: FetchDoc(int i)
     m_currentop[0] = d->currentop[0];
     m_currentop[1] = d->currentop[1];
     m_changed = d->changed;
+    if (d->scale > 0)
+        m_scale = d->scale;
     m_begin = FALSE;
     if (m_alphamode)
         CopyARGBToAlpha();
@@ -1066,6 +1082,23 @@ BOOL CGUI :: AddDoc(CProject *proj)
     CopyBuffer(0);
     CopyBuffer(1);
     m_docs[m_curdoc].proj = proj;
+    /* An icon keeps the zoom of the tab before (at least 6); a picture
+       starts as large as fits in the view, from 1:1 up to 8. */
+    if (proj->IsImage())
+    {
+        struct IBox *box = NULL;
+
+        m_scale = 1;
+        if (m_spacegad != NULL)
+            IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
+        if (box != NULL && box->Width > 0 && box->Height > 0)
+            while (m_scale < 8 && proj->GetWidth() * (m_scale + 1) <= (uint32)box->Width &&
+                proj->GetHeight() * (m_scale + 1) <= (uint32)box->Height)
+                m_scale++;
+    }
+    else if (m_scale < 6)
+        m_scale = 8;
+    m_docs[m_curdoc].scale = m_scale;
     IExec->NewList(&m_docs[m_curdoc].undobuffer[0]);
     IExec->NewList(&m_docs[m_curdoc].undobuffer[1]);
     SetupLayers();
@@ -1130,6 +1163,8 @@ BOOL CGUI :: CloseDoc(BOOL ask)
    requester. */
 BOOL CGUI :: SaveDoc(BOOL ask)
 {
+    if (m_proj != NULL && m_proj->IsImage())
+        return TRUE;        /* read-only, never changed */
     struct Window *win;
     char *name, filename[256];
 
@@ -1237,10 +1272,20 @@ void CGUI :: UpdateTabs()
         IClickTab->FreeClickTabNode(node);
     for (i = 0; i < m_numdocs; i++)
     {
+        CProject *p = i == m_curdoc ? m_proj : m_docs[i].proj, *q;
+        const char *more = "";
+        int k;
+
+        /* logo.png's icon beside logo.png's picture: "logo.png.info". */
+        for (k = 0; k < m_numdocs && !p->IsImage(); k++)
+        {
+            q = k == m_curdoc ? m_proj : m_docs[k].proj;
+            if (k != i && q->IsImage() && strcasecmp(q->GetName(), p->GetName()) == 0)
+                more = ".info";
+        }
         changed = (i == m_curdoc) ? m_changed : m_docs[i].changed;
-        snprintf(m_tabtext[i], sizeof(m_tabtext[i]), "%s%s",
-            IDOS->FilePart(i == m_curdoc ? m_proj->GetName() : m_docs[i].proj->GetName()),
-            changed ? " *" : "");
+        snprintf(m_tabtext[i], sizeof(m_tabtext[i]), "%s%s%s",
+            IDOS->FilePart(p->GetName()), more, changed ? " *" : "");
         /* In a project, a tab from outside it in italics. */
         if ((node = IClickTab->AllocClickTabNode(
             TNA_Text, m_tabtext[i],
@@ -1289,24 +1334,95 @@ void CGUI :: UpdateGadgets()
         FULLMENUNUM(MENU_SKETCHBOARD, NOITEM, NOSUB),
         FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
     };
+    /* An image tab is read-only: of these only zoom, the grid, Copy and
+       Close; of the tools only Select. */
+    static const int imageon[] = {GADID_ZOOMIN, GADID_ZOOMOUT, GADID_GRID, GADID_COPY};
+    static const int painttools[] =
+    {
+        GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE,
+        GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE,
+        GADID_ERASER, GADID_BRUSH
+    };
     struct Window *win;
-    BOOL off = (m_proj == NULL);
-    unsigned int i;
+    int state = m_proj == NULL ? 1 : m_proj->IsImage() ? 3 : 0;
+    BOOL off, image = state == 3;
+    unsigned int i, j;
 
-    if (off == m_gadsoff)
+    if (state == m_gadsoff)
         return;
-    m_gadsoff = off;
+    m_gadsoff = state;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     for (i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)
+    {
+        off = state == 1;
+        if (image)
+        {
+            off = TRUE;
+            for (j = 0; j < sizeof(imageon) / sizeof(imageon[0]); j++)
+                if (ids[i] == imageon[j])
+                    off = FALSE;
+        }
         IIntuition->RefreshSetGadgetAttrs(m_gad[ids[i]], win, NULL, GA_Disabled, off, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, off, TAG_DONE);
+    }
+    for (i = 0; i < sizeof(painttools) / sizeof(painttools[0]); i++)
+        IIntuition->RefreshSetGadgetAttrs(m_gad[painttools[i]], win, NULL, GA_Disabled, image, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, state != 0, TAG_DONE);
     for (i = 0; i < sizeof(menus) / sizeof(menus[0]); i++)
     {
+        off = state == 1 || (image && menus[i] != FULLMENUNUM(MENU_ICON, ITEM_CLOSE, NOSUB));
         if (off)
             IIntuition->OffMenu(win, menus[i]);
         else
             IIntuition->OnMenu(win, menus[i]);
     }
+}
+
+/* An image tab has only the Select tool: the icon tool comes back with
+   the next icon tab. */
+void CGUI :: ImageTools()
+{
+    struct Window *win;
+    int mode = m_mode;
+
+    if (IsImageTab() && m_mode != GADID_SELECT)
+    {
+        m_iconmode = m_mode;
+        mode = GADID_SELECT;
+    }
+    else if (m_proj != NULL && !IsImageTab() && m_iconmode != 0)
+    {
+        if (m_mode == GADID_SELECT)
+            mode = m_iconmode;
+        m_iconmode = 0;
+    }
+    if (mode == m_mode)
+        return;
+    CancelStroke();
+    BrushPreview(FALSE, 0, 0);
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->RefreshSetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
+    m_mode = mode;
+    IIntuition->RefreshSetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
+    m_begin = FALSE;
+    m_polycount = 0;
+    UpdatePenPanel();
+}
+
+/* Gadgets that an image tab (read-only) takes. */
+static BOOL ImageGadget(uint32 id)
+{
+    switch (id)
+    {
+    case GADID_SAVE: case GADID_SAVEAS: case GADID_STATE: case GADID_TRANSPARENCY:
+    case GADID_ARROWUP: case GADID_ARROWDOWN: case GADID_ARROWLEFT: case GADID_ARROWRIGHT:
+    case GADID_FREEHAND: case GADID_POINTS: case GADID_LINE: case GADID_RECTANGLE:
+    case GADID_FILLED_RECTANGLE: case GADID_ELLIPSE: case GADID_FILLED_ELLIPSE:
+    case GADID_FILLED_POLYGON: case GADID_PIPETTE: case GADID_UNDO: case GADID_REDO:
+    case GADID_CLEAR: case GADID_EFFECTS: case GADID_ERASER: case GADID_BRUSH:
+    case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
+        return FALSE;
+    }
+    return !(id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
 
 /* Gadgets that do nothing without an icon. */
@@ -1325,6 +1441,7 @@ void CGUI :: ShowDoc()
     if (m_win == NULL)
         return;
     UpdateGadgets();
+    ImageTools();
     UpdateProjectItems();
     UpdateClipGadgets();
     UpdateLayerList();
@@ -1380,6 +1497,8 @@ BOOL CGUI :: OpenPath(const char *path, BOOL quiet)
 
     if (HasSuffix(path, LAYERS_SUFFIX) || HasSuffix(path, OLDLAYERS_SUFFIX))
         return OpenLayers(path, quiet);
+    if (!HasSuffix(path, ".info") && IsPicture(path))
+        return OpenPicture(path, quiet);
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     snprintf(name, sizeof(name), "%s", path);
     n = strlen(name);
@@ -1419,6 +1538,87 @@ BOOL CGUI :: OpenPath(const char *path, BOOL quiet)
         ShowDoc();
     }
     return TRUE;
+}
+
+/* A picture in a new image tab (read-only). A very large one asks first. */
+BOOL CGUI :: OpenPicture(const char *path, BOOL quiet)
+{
+    CProject *newproj;
+    struct Window *win = NULL;
+    int r;
+
+    if (m_win != NULL)
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    newproj = new CProject;
+    /* 4096 x 4096 takes 64 MB at 32 bits. */
+    if ((r = newproj->LoadPicture(path, 4096 * 4096)) == TOOLARGE &&
+        !PICTURE_FITS(newproj->GetWidth(), newproj->GetHeight()))
+        r = FAILURE;        /* too large to open at all: no question */
+    if (r == TOOLARGE)
+    {
+        char text[300];
+
+        snprintf(text, sizeof(text), "%s\nis %lu x %lu pixels: it takes %lu MB of memory.",
+            path, (unsigned long)newproj->GetWidth(), (unsigned long)newproj->GetHeight(),
+            (unsigned long)((uint64)newproj->GetWidth() * newproj->GetHeight() * 4 >> 20));
+        r = quiet ? FAILURE : (Ask(win, "%s", "Open|Cancel", text) != 0 ? newproj->LoadPicture(path, 0) : TOOLARGE);
+        if (r == TOOLARGE)
+        {
+            delete newproj;
+            return FALSE;
+        }
+    }
+    if (r != SUCCESS)
+    {
+        if (!quiet && newproj->GetWidth() != 0 && !PICTURE_FITS(newproj->GetWidth(), newproj->GetHeight()))
+            Ask(win, "%s\nis too large: iconed opens pictures of up to\n64 million pixels, 16383 wide and 32767 high.", "OK", (APTR)path);
+        else if (!quiet)
+            Ask(win, "Could not load the picture\n%s", "OK", (APTR)path);
+        newproj->FreeIcon();
+        delete newproj;
+        return FALSE;
+    }
+    if (!AddDoc(newproj))
+    {
+        newproj->FreeIcon();
+        delete newproj;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* A Workbench object (started on it, or dropped on the window): its
+   icon; for a picture, the picture too, in an image tab behind the
+   icon's tab. */
+BOOL CGUI :: OpenObject(const char *path, BOOL quiet)
+{
+    char info[1024];
+    BOOL ok = FALSE, picok, untouched;
+    int old = m_curdoc;
+
+    if (HasSuffix(path, ".info") || HasSuffix(path, LAYERS_SUFFIX) ||
+        HasSuffix(path, OLDLAYERS_SUFFIX) || !IsPicture(path))
+        return OpenPath(path, quiet);
+    /* An untouched "Unnamed" tab makes way, as for an icon. */
+    untouched = m_proj != NULL && !m_changed && strcmp(m_proj->GetName(), defname) == 0 &&
+        IsListEmpty(&m_undobuffer[0]) && IsListEmpty(&m_undobuffer[1]) && m_proj->GetNumLayers() <= 1;
+    ok = picok = OpenPicture(path, quiet);
+    /* The icon: its layers (.iced) when there are any, as in the explorer. */
+    snprintf(info, sizeof(info), "%s%s", path, LAYERS_SUFFIX);
+    if (!Exists(info))
+        snprintf(info, sizeof(info), "%s.info", path);
+    if (Exists(info) && OpenPath(info, quiet))
+        ok = TRUE;
+    /* Only when the picture opened: otherwise OpenPath has already let
+       the Unnamed tab go itself. */
+    if (picok && untouched && old >= 0 && old < m_numdocs && m_curdoc != old)
+    {
+        FreeDocAt(old);
+        if (m_curdoc > old)
+            m_curdoc--;
+        ShowDoc();
+    }
+    return ok;
 }
 
 /* A new icon of the type chosen in the Icon Type menu, in a new tab. */
@@ -1519,7 +1719,13 @@ void CGUI :: HandleKey(struct InputEvent *ie)
     if (!(ie->ie_Code & IECODE_UP_PREFIX))
     {
         //printf("%X\n", code);
-        if (ie->ie_Qualifier & IEQUALIFIER_CONTROL)
+        /* An image tab: Copy only. */
+        if ((ie->ie_Qualifier & IEQUALIFIER_CONTROL) && m_proj->IsImage())
+        {
+            if (ie->ie_Code == 0x33)
+                Copy();
+        }
+        else if (ie->ie_Qualifier & IEQUALIFIER_CONTROL)
         {
             if (ie->ie_Code == 0x31)
             {
@@ -1632,6 +1838,8 @@ int CGUI :: Handle()
             if (SetPreviewFlip(-1))
                 RedrawPreview();
             if (m_proj == NULL && NeedsIcon(result & WMHI_GADGETMASK))
+                break;
+            if (IsImageTab() && !ImageGadget(result & WMHI_GADGETMASK))
                 break;
             switch (result & WMHI_GADGETMASK)
             {

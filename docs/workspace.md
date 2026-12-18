@@ -359,7 +359,7 @@ today). Image tabs are read-only, so they never get the mark.
 
 ## Image tabs
 
-- A picture opens in an image tab: read-only, any size, with zoom,
+- A picture opens in an image tab: read-only, up to 64 million pixels, with zoom,
   scrolling, the Select tool and Copy. Copy and the Brush then work as
   between icon tabs.
 - Everything is 32-bit inside iconed:
@@ -369,8 +369,34 @@ today). Image tabs are read-only, so they never get the mark.
   - palette pictures go through the transparency window first (below),
     then become 32-bit.
 - Image tabs free their memory when they are closed. A picture of
-  4000 x 3000 pixels takes 48 MB at 32 bits, so a very large picture
-  should get a warning.
+  4000 x 3000 pixels takes 48 MB at 32 bits, so a picture of more than
+  4096 x 4096 pixels asks first (Open or Cancel); one of more than 64
+  million pixels, or wider than 16383 or higher than 32767, does not
+  open. When a project is opened again, a
+  picture over 4096 x 4096 in its tab list is left out without asking.
+  The picture's bitmap is kept out of video memory.
+- As built (step 7):
+  - A picture opens with a double-click in the explorer, Open in its
+    context menu, Open in the Icon menu (any file datatypes reads as a
+    picture), and from the project file's tab list. Started on a
+    picture, or with a picture dropped on the window, iconed opens the
+    picture and its icon (`logo.png.iced` if there is one, else
+    `logo.png.info`), the icon tab in front; an untouched Unnamed tab
+    makes way, as for an icon.
+  - The tab shows the picture's name (`logo.png`); the icon's tab beside
+    it shows `logo.png.info`.
+  - Zoom from 1x to 16x (icons stay 6x to 16x); each tab keeps its own
+    zoom. A picture opens at the largest zoom (up to 8x) at which it
+    fits. The grid shows from 4x.
+  - Only the Select tool, Copy (Ctrl+C), zoom, the grid and Close work.
+    The paint tools, Save, layers, effects, the normal/selected choice
+    and the alpha view are disabled; the icon's tool comes back in the
+    next icon tab. The first preview shows the picture's top left
+    corner, the second stays empty.
+  - Copy takes the selection (or the whole picture) at any size; Paste
+    and the Brush in an icon tab use it as they use a copy from an icon.
+  - Palette pictures open as the datatype gives them (opaque unless it
+    gives an alpha channel) until the transparency window (step 8).
 
 ### The transparency window (palette pictures)
 
@@ -428,8 +454,8 @@ Each step is useful on its own.
    between drawers (Move...). Add to
    project for an icon opened from outside it, into a drawer the user
    picks.
-7. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;
-   everything 32-bit.
+7. (Done) Image tabs: read-only, up to 64 million pixels, zoom, scrolling, Select and
+   Copy; everything 32-bit.
 8. The transparency window for palette pictures, with the Transparency
    button and menu item to choose again.
 9. New icon from an image or a selection, with the size window.
@@ -438,6 +464,14 @@ Each step is useful on its own.
 12. Later:
     - the explorer's state marks, and batch actions such as one effect
       on many icons;
+    - the explorer working like IntelliJ IDEA's project tree: a
+      right-click selects at once; moved or renamed drawers stay open;
+      keys (Delete, Shift+F6 rename, F6 move, Home/End, Page Up/Down);
+      typing a name jumps to it; then copy, cut and paste of entries,
+      the open drawers kept between sessions, collapse all, showing the
+      open tab's entry in the tree, and a mark on the drawer under the
+      pointer while dragging. (Enter does not open: only a double-click
+      does.) Waits for the user;
     - a dark theme;
     - a choice of background behind the icon previews;
     - menus: replace the Sketchboard menu, remove the Images menu, and

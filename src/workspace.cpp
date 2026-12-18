@@ -231,7 +231,9 @@ static BOOL TabFile(CProject *p, char *out, size_t size)
 {
     if (p == NULL)
         return FALSE;
-    if (p->GetProjName()[0] != '\0')
+    if (p->IsImage())
+        snprintf(out, size, "%s", p->GetName());    /* the picture itself */
+    else if (p->GetProjName()[0] != '\0')
         snprintf(out, size, "%s", p->GetProjName());
     else if (strcmp(p->GetName(), defname) != 0)
         snprintf(out, size, "%s.info", p->GetName());
@@ -652,6 +654,7 @@ void CGUI :: RefreshMenus()
     m_gadsoff = 2;
     UpdateGadgets();
     UpdateProjectItems();
+    UpdateClipGadgets();
 }
 
 /* Turns a Project menu item (found by its PCMD_) on or off. */
@@ -688,14 +691,15 @@ void CGUI :: UpdateProjectItems()
     if (win == NULL)
         return;
     inproj = InProject(m_proj, NULL, 0);
-    ProjectItem(PCMD_ADD, open && m_proj != NULL && !inproj);
+    ProjectItem(PCMD_ADD, open && m_proj != NULL && !inproj && !m_proj->IsImage());
     if (inproj && m_proj->GetProjName()[0] != '\0')
         IIntuition->OnMenu(win, FULLMENUNUM(MENU_ICON, ITEM_EXPORT, NOSUB));
     else
         IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_EXPORT, NOSUB));
     for (i = 0; i < sizeof(layerids) / sizeof(layerids[0]); i++)
-        IIntuition->RefreshSetGadgetAttrs(m_gad[layerids[i]], win, NULL, GA_Disabled, inproj || m_proj == NULL, TAG_DONE);
-    if (inproj || m_proj == NULL)
+        IIntuition->RefreshSetGadgetAttrs(m_gad[layerids[i]], win, NULL, GA_Disabled,
+            inproj || m_proj == NULL || m_proj->IsImage(), TAG_DONE);
+    if (inproj || m_proj == NULL || m_proj->IsImage())
     {
         IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB));
         IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB));
@@ -999,7 +1003,7 @@ BOOL CGUI :: OpenArgs(int argc, char **argv)
         /* sm_ArgList[0] is iconed itself. */
         for (i = 1; wbs != NULL && i < wbs->sm_NumArgs; i++)
             if (ArgPath(wbs->sm_ArgList[i].wa_Lock, wbs->sm_ArgList[i].wa_Name, path, sizeof(path)) &&
-                OpenPath(path, FALSE))
+                OpenObject(path, FALSE))
                 n++;
     }
     else
@@ -1007,7 +1011,7 @@ BOOL CGUI :: OpenArgs(int argc, char **argv)
         for (i = 1; i < argc; i++)
         {
             snprintf(path, sizeof(path), "%s", argv[i]);
-            if (OpenPath(path, FALSE))
+            if (OpenObject(path, FALSE))
                 n++;
         }
     }
@@ -1036,7 +1040,7 @@ void CGUI :: AppMessages()
                     n++;
         IExec->ReplyMsg((struct Message *)am);
         for (i = 0; i < n; i++)
-            OpenPath(paths[i], FALSE);
+            OpenObject(paths[i], FALSE);
         free(paths);
     }
 }

@@ -141,7 +141,11 @@ struct Document
     struct List undobuffer[2];
     struct Operation *currentop[2];
     BOOL changed;
+    int scale;                  /* its zoom */
 };
+
+/* Whether a file is a picture that datatypes can read (explorer.cpp). */
+BOOL IsPicture(const char *path);
 
 class CGUI
 {
@@ -314,13 +318,17 @@ private:
         void    DropEntry(const struct TreeEvent *ev);
         int     CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list);
         void    SelectMoved(char (*rels)[EXP_RELLEN], int n);
+        BOOL    IsImageTab() { return m_proj != NULL && m_proj->IsImage(); }
+        BOOL    OpenPicture(const char *path, BOOL quiet);
+        BOOL    OpenObject(const char *path, BOOL quiet);
+        void    ImageTools();
         void    ExplorerEvent();
         BOOL    ExplorerKey(struct InputEvent *ie);
         void    ExplorerCommand(uint32 id, APTR context);
         struct ExpEntry *SelectedEntry();
         void    OpenEntry(struct ExpEntry *e);
         BOOL    ProjPath(const char *rel, const char *suffix, char *out, size_t size);
-        int     FindTab(const char *rel);
+        int     FindTab(const char *rel, BOOL image = FALSE);
         BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL);
         BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h);
         BOOL    AskReplace(const char *name);
@@ -376,7 +384,8 @@ private:
         void    Zoom(int delta);
         void    Effects();
         void    ApplyImage(const uint32 *argb);
-        BOOL    m_gadsoff;
+        int     m_gadsoff;      /* UpdateGadgets: 0 icon, 1 none, 3 image tab; 2 forces */
+        int     m_iconmode;     /* the icon tool while an image tab has Select (0: none) */
         void    UpdateTabs();
         void    SetTitle();
         void    EndPolygon();
@@ -451,7 +460,8 @@ public:
                 m_closeimage = NULL;
                 m_fximage[0] = m_fximage[1] = NULL;
                 m_numimages = 0;
-                m_gadsoff = FALSE;
+                m_gadsoff = 0;
+                m_iconmode = 0;
                 m_projfile[0] = m_projroot[0] = '\0';
                 m_projflags = 0;
                 m_menustrip = NULL;

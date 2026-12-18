@@ -121,15 +121,20 @@ BOOL CGUI :: InProject(CProject *p, char *rel, size_t size)
     return TRUE;
 }
 
-/* The tab of a project icon, or -1. */
-int CGUI :: FindTab(const char *rel)
+/* The tab of a project icon (image: of a picture), or -1. logo.png's
+   picture and its icon have the same rel. */
+int CGUI :: FindTab(const char *rel, BOOL image)
 {
     char r[EXP_RELLEN];
+    CProject *p;
     int i;
 
     for (i = 0; i < m_numdocs; i++)
-        if (InProject(i == m_curdoc ? m_proj : m_docs[i].proj, r, sizeof(r)) && strcasecmp(r, rel) == 0)
+    {
+        p = i == m_curdoc ? m_proj : m_docs[i].proj;
+        if (p->IsImage() == image && InProject(p, r, sizeof(r)) && strcasecmp(r, rel) == 0)
             return i;
+    }
     return -1;
 }
 
@@ -156,7 +161,7 @@ static int CmpItems(const void *a, const void *b)
 }
 
 /* Whether datatypes reads a file as a picture. */
-static BOOL IsPicture(const char *path)
+BOOL IsPicture(const char *path)
 {
     BPTR lock;
     struct DataType *dt;
@@ -517,6 +522,19 @@ void CGUI :: OpenEntry(struct ExpEntry *e)
             OpenPath(path, FALSE);
         UpdateTabs();
     }
+    else if (e->kind == EXP_PICTURE)
+    {
+        /* An image tab, read-only. */
+        if ((i = FindTab(e->rel, TRUE)) >= 0)
+        {
+            SwitchDoc(i);
+            UpdateTabs();
+            return;
+        }
+        if (ProjPath(e->rel, "", path, sizeof(path)))
+            OpenPicture(path, FALSE);
+        UpdateTabs();
+    }
     else if (e->kind == EXP_DRAWER && e->node != NULL && m_expgad != NULL)
     {
         struct Window *win = MainWindow();
@@ -531,7 +549,6 @@ void CGUI :: OpenEntry(struct ExpEntry *e)
             TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE);
         }
     }
-    /* Pictures open in image tabs (step 7). */
 }
 
 /* Entries dragged onto a drawer (target NULL: the project's drawer): one,
@@ -731,13 +748,13 @@ void CGUI :: CreateContextMenus()
     treeclass = InitTreeGadgetClass();
     static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 picture[] = {CTX_RENAME, CTX_MOVE, CTX_DELETE};
+    static const uint32 picture[] = {CTX_OPEN, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER};
 
     m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 5, FALSE);
     m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 5, FALSE);
     m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 5, TRUE);
-    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 3, FALSE);
+    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 4, FALSE);
     m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 2, FALSE);
 }
 
@@ -1353,8 +1370,12 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
         return FALSE;
     }
     /* The tabs, before the files move (InProject looks at the disk). */
+    /* logo.png's icon (an icon entry) leaves logo.png's image tab alone. */
     for (i = 0; i < m_numdocs; i++)
-        tab[i] = InProject(i == m_curdoc ? m_proj : m_docs[i].proj, tabrel[i], sizeof(tabrel[i]));
+    {
+        p = i == m_curdoc ? m_proj : m_docs[i].proj;
+        tab[i] = !(e->kind == EXP_ICON && p->IsImage()) && InProject(p, tabrel[i], sizeof(tabrel[i]));
+    }
     for (i = first; i < 3; i++)
         if (has[i] && !IDOS->Rename(from[i], to[i]))
         {
@@ -1552,11 +1573,14 @@ static BOOL DeleteTree(const char *path, int depth)
     return ok && IDOS->Delete(path);
 }
 
-/* Whether the tab's file is the entry, or in it (a drawer). */
-static BOOL TabIn(const char *tabrel, const struct ExpEntry *e)
+/* Whether the tab's file is the entry, or in it (a drawer). An icon
+   entry is not its picture's image tab. */
+static BOOL TabIn(const char *tabrel, const struct ExpEntry *e, BOOL image)
 {
     size_t rl = strlen(e->rel);
 
+    if (e->kind == EXP_ICON && image)
+        return FALSE;
     return strcasecmp(tabrel, e->rel) == 0 ||
         (e->kind == EXP_DRAWER && strncasecmp(tabrel, e->rel, rl) == 0 && tabrel[rl] == '/');
 }
@@ -1587,7 +1611,7 @@ void CGUI :: ExpDelete(struct ExpEntry *list, int n)
         affected[i] = FALSE;
         if (InProject(i == m_curdoc ? m_proj : m_docs[i].proj, tabrel, sizeof(tabrel)))
             for (j = 0; j < n && !affected[i]; j++)
-                affected[i] = TabIn(tabrel, &list[j]);
+                affected[i] = TabIn(tabrel, &list[j], (i == m_curdoc ? m_proj : m_docs[i].proj)->IsImage());
         if (affected[i] && (i == m_curdoc ? m_changed : m_docs[i].changed))
             changed++;
     }
