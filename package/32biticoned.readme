@@ -67,7 +67,10 @@ No project (Esc) to work on single icons as before.
 Started on a file (`iconed <file>`, or as the default tool of an icon),
 iconed opens it at once without the start window. A project is a drawer
 of icons with a project file (name.icedp) in it, which remembers the
-icons that were open in tabs. The main window has the main toolbar (new,
+icons that were open in tabs. While a project is open, the project
+explorer at the left of the window shows its drawers, icons and
+pictures: double-click an icon to open it, and use the right mouse
+button for New icon, New drawer, Rename, Move, Delete and Export. The main window has the main toolbar (new,
 open, save, save as, save with layers, save with layers as, zoom, image,
 alpha channel, grid, move, copy, paste, effects) at the top, the paint
 tools on the left, the zoomed image with a preview of both icon images
@@ -205,6 +208,14 @@ domain.
   remembers the open tabs. A start window lists the last projects;
   the Project menu has New, Open and Close Project and the last ten
   projects, and the icon items are now in the Icon menu.
+- The project explorer: the project's drawers, icons (name.info and
+  name.iced as one entry) and pictures in a tree at the left of the
+  window, with a bar to drag for its width. Double-click opens an icon.
+  The right mouse button gives New icon, New drawer, Rename, Move,
+  Delete and Export. In a project, Save writes the .iced file and
+  Export writes the icon (.info), asking before it replaces one.
+  Project > Add to Project copies an icon opened from elsewhere into a
+  drawer of the project.
 - Images are always held as 32-bit ARGB, whatever the screen's depth.
   A picture loaded into an icon keeps its full colours on a 16-bit
   screen; before, it was cut down to the screen's colours.

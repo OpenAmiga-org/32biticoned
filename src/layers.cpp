@@ -404,9 +404,10 @@ void CGUI :: LayerClicked()
 /* ---- icons saved with layers (.iced) ------------------------------------ */
 
 /* Saves the current icon with its layers; ask (or no .iced file yet)
-   brings up the file requester. A file of 2.0 beta 1 (.iconproject) is
+   brings up the file requester; to: the file to write, without asking.
+   A file of 2.0 beta 1 (.iconproject) is
    saved as .iced beside it. */
-BOOL CGUI :: SaveLayers(BOOL ask)
+BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
 {
     struct Window *win;
     char *name, initial[256], path[1024];
@@ -422,7 +423,9 @@ BOOL CGUI :: SaveLayers(BOOL ask)
     else
         CopyAlphaToARGB();
     pn = m_proj->GetProjName();
-    if (ask || pn[0] == '\0')
+    if (to != NULL)
+        snprintf(path, sizeof(path), "%s", to);
+    else if (ask || pn[0] == '\0')
     {
         snprintf(initial, sizeof(initial), "%s" LAYERS_SUFFIX, IDOS->FilePart(m_proj->GetName()));
         if ((name = RequestLayersFile(win, projdrawer, initial)) == NULL)
@@ -456,6 +459,7 @@ BOOL CGUI :: SaveLayers(BOOL ask)
     }
     m_changed = FALSE;
     ShowDoc();
+    ExplorerSaved();
     return TRUE;
 }
 

@@ -37,6 +37,7 @@
 #define GADID_LAYERUP    113
 #define GADID_LAYERDOWN  114
 #define GADID_LAYERLIST  115
+#define GADID_EXPLORER   116   /* the project explorer */
 
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
@@ -78,7 +79,7 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define ITEM_SAVELAYERSAS 7
 #define ITEM_EXPORT 8
 #define ITEM_CLOSE 10
-enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
+enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
 #define ITEM_SET_SKETCHBOARD 0
@@ -111,6 +112,21 @@ void FreeClipboard();
 void MoveList(struct List *from, struct List *to);
 class CProject;
 void FreeLayersUndo(CProject *proj);
+
+/* An entry of the project explorer (explorer.cpp): the user data of
+   its list node. */
+#define EXP_RELLEN 512
+enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
+struct ExpEntry
+{
+    char rel[EXP_RELLEN];   /* from the project's drawer: "Gfx/foo"; "" is the root */
+    uint8 kind;             /* EXP_... */
+    uint8 hasinfo, hasiced; /* an icon: foo.info, foo.iced there */
+    uint8 scanned;          /* a drawer: its entries are in the list */
+};
+
+/* The explorer's context menus. */
+enum {CTXM_DRAWER, CTXM_ICON, CTXM_ICONNOEXPORT, CTXM_PICTURE, CTXM_ROOT, CTXM_NUM};
 
 /* An open icon that is not the current one. The current icon's state is
    in CGUI's own members (m_proj, m_undobm, ...), so the paint code works
@@ -228,7 +244,7 @@ public:
         void    MoveLayer(int dir);
         void    UpdateLayerList();
         void    LayerClicked();
-        BOOL    SaveLayers(BOOL ask);
+        BOOL    SaveLayers(BOOL ask, const char *to = NULL);
         BOOL    OpenLayers(const char *path, BOOL quiet = FALSE);
         BOOL    OpenPath(const char *path, BOOL quiet);
         /* workspace.cpp */
@@ -262,6 +278,58 @@ private:
         uint32  ScreenTag() { return m_ownscreen ? WA_CustomScreen : WA_PubScreen; }
         void    RefreshMenus();
         BOOL    ProjectMenu(uint32 cmd);
+        void    ProjectItem(uint32 cmd, BOOL on);
+        void    UpdateProjectItems();
+        /* explorer.cpp */
+        struct Gadget *m_expgad;
+        struct List m_explabels;
+        struct ExpEntry m_exproot;      /* the root, for its context menu */
+        BOOL    m_hasexplorer;          /* the window was built with the explorer */
+        BOOL    m_expbusy;              /* m_explabels is being changed */
+        int32   m_expshare;             /* the explorer's share of the width, per mille (the project's) */
+        BOOL    m_expfresh;             /* a project's m_expshare, not yet in the window */
+        struct Gadget *m_expwork;       /* the rest of the window, beside the explorer */
+        uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
+        Object *m_ctxmenu[CTXM_NUM];
+        Object *CreateExplorer();
+        void    CreateContextMenus();
+        void    FreeContextMenus();
+        void    FreeExplorerList();
+        void    ExpDetach();
+        void    ExpAttach(struct Node *sel, int32 top);
+        int     ScanInto(struct Node *parent, const char *rel, int gen);
+        void    ScanOpenDrawers();
+        void    ExplorerEvent();
+        void    ExplorerCommand(uint32 id, APTR context);
+        struct ExpEntry *SelectedEntry();
+        void    OpenEntry(struct ExpEntry *e);
+        BOOL    ProjPath(const char *rel, const char *suffix, char *out, size_t size);
+        int     FindTab(const char *rel);
+        BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL);
+        BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h);
+        BOOL    AskReplace(const char *name);
+        BOOL    PickDrawer(const char *title, const char *start, char *out, size_t size);
+        BOOL    IconExists(const char *rel);
+        void    ExpNewIcon(const char *dirrel);
+        void    ExpNewDrawer(const char *dirrel);
+        BOOL    MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name);
+        void    ExpRename(struct ExpEntry *e);
+        void    ExpMove(struct ExpEntry *e);
+        void    ExpDelete(struct ExpEntry *e);
+        BOOL    ExportEntry(const char *rel);
+        void    SyncCurrent();
+        BOOL    ReopenWindow();
+        void    StoreExplorerWidth();
+        void    ExplorerSaved();
+public:
+        BOOL    InProject(CProject *p, char *rel, size_t size);
+        void    BuildExplorer(const char *selrel, int selkind);
+        BOOL    SyncExplorer();
+        void    ExportCurrent();
+        void    AddToProject();
+        void    ProjectSettings();
+        void    ContextQuery(struct Window *win, struct ContextMenuMsg *msg);
+private:
 public:
         void    PreviewLost();
         void    BrushPreview(BOOL show, int32 wx, int32 wy);
@@ -372,6 +440,16 @@ public:
                 m_menustrip = NULL;
                 m_vi = NULL;
                 m_appport = NULL;
+                m_expgad = NULL;
+                IExec->NewList(&m_explabels);
+                memset(&m_exproot, 0, sizeof(m_exproot));
+                m_exproot.kind = EXP_DRAWER;
+                m_hasexplorer = m_expbusy = FALSE;
+                m_expshare = 150;
+                m_expwork = NULL;
+                m_expfresh = FALSE;
+                m_expgen = m_ctxgen = 0;
+                memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
                 m_pensize = 1;
                 m_antialias = FALSE;
                 m_pensizegad = m_antialiasgad = m_penpage = NULL;

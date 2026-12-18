@@ -27,6 +27,7 @@
 #include "gui.h"
 #include "config.h"
 #include "project.h"
+#include "workspace.h"
 
 extern char defname[];
 extern int icontypes[];
@@ -40,12 +41,15 @@ extern int icontypes[];
    chunks (window layout, per-file settings) without breaking this one.
      TABS: uint32 current tab, uint32 count, then count file names
            (NUL-terminated, relative to the project's drawer).
-     OPTS: uint32 flags (PROJF_...). */
+     OPTS: uint32 flags (PROJF_...).
+     EXPW: uint32 the explorer's share of the window's width, per mille
+           (50..600). */
 
 #define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
 #define ICDP_MAGIC      ICDP_ID('I', 'C', 'D', 'P')
 #define ICDP_TABS       ICDP_ID('T', 'A', 'B', 'S')
 #define ICDP_OPTS       ICDP_ID('O', 'P', 'T', 'S')
+#define ICDP_EXPW       ICDP_ID('E', 'X', 'P', 'W')
 #define ICDP_VERSION    1
 #define ICDP_MAXSIZE    65536
 
@@ -69,7 +73,7 @@ struct ProjFile
 {
     uint8 *data;
     const char *tabs[MAXDOCS];
-    uint32 numtabs, current, flags;
+    uint32 numtabs, current, flags, expwidth;
 };
 
 /* Reads a project file; FALSE if it is not one. */
@@ -120,14 +124,15 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
         }
         else if (id == ICDP_OPTS && size >= 4)
             pf->flags = GetU32(pf->data + off + 8);
+        else if (id == ICDP_EXPW && size >= 4)
+            pf->expwidth = GetU32(pf->data + off + 8);
     }
     return TRUE;
 }
 
-/* The full name of an existing file or drawer (assigns resolved). */
 /* Locks without "Please insert volume" requesters: a project on a disk
    that is not mounted is simply not found. */
-static BPTR QuietLock(const char *path)
+BPTR QuietLock(const char *path)
 {
     APTR oldwin = IDOS->SetProcWindow((APTR)-1);
     BPTR lock = IDOS->Lock(path, SHARED_LOCK);
@@ -137,7 +142,7 @@ static BPTR QuietLock(const char *path)
 }
 
 /* The full name of an existing file or drawer (assigns resolved). */
-static BOOL FullName(const char *path, char *out, int32 size)
+BOOL FullName(const char *path, char *out, int32 size)
 {
     BPTR lock;
     BOOL ok;
@@ -149,7 +154,7 @@ static BOOL FullName(const char *path, char *out, int32 size)
     return ok;
 }
 
-static BOOL Exists(const char *path)
+BOOL Exists(const char *path)
 {
     BPTR lock;
 
@@ -161,7 +166,7 @@ static BOOL Exists(const char *path)
 
 /* Writes a file through name.tmp, so a failed write leaves the old file
    as it was. */
-static BOOL WriteSafely(const char *path, const void *data, int32 len)
+BOOL WriteSafely(const char *path, const void *data, int32 len)
 {
     char tmp[1040];
     BPTR fh;
@@ -201,7 +206,7 @@ static void ProjName(const char *path, char *out, size_t size)
     out[n] = '\0';
 }
 
-static int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
+int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
 {
     struct EasyStruct es =
     {
@@ -249,9 +254,10 @@ BOOL CGUI :: SaveSession()
     if (m_projfile[0] == '\0')
         return TRUE;
     /* Header 8, TABS 16 + up to MAXDOCS names of at most 1022 bytes
-       with their NULs (the prefix has 2 or more), OPTS 12. */
-    if ((buf = (uint8 *)malloc(32 + MAXDOCS * 1024)) == NULL)
+       with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12. */
+    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024)) == NULL)
         return FALSE;
+    StoreExplorerWidth();
     snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
     plen = strlen(prefix);
     PutU32(buf, ICDP_MAGIC);
@@ -277,6 +283,10 @@ BOOL CGUI :: SaveSession()
     PutU32(buf + len, ICDP_OPTS);
     PutU32(buf + len + 4, 4);
     PutU32(buf + len + 8, m_projflags);
+    len += 12;
+    PutU32(buf + len, ICDP_EXPW);
+    PutU32(buf + len + 4, 4);
+    PutU32(buf + len + 8, (uint32)m_expshare);
     len += 12;
     ok = WriteSafely(m_projfile, buf, len);
     free(buf);
@@ -318,6 +328,7 @@ BOOL CGUI :: CloseAll()
     FreeAllDocs();
     m_projfile[0] = m_projroot[0] = '\0';
     m_projflags = 0;
+    BuildExplorer(NULL, -1);
     return TRUE;
 }
 
@@ -362,6 +373,9 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     strcpy(m_projroot, full);
     *IDOS->PathPart(m_projroot) = '\0';
     m_projflags = pf.flags;
+    m_expshare = pf.expwidth >= 50 && pf.expwidth <= 600 ? (int32)pf.expwidth : 150;
+    m_expfresh = TRUE;      /* the window is built again with it */
+    BuildExplorer(NULL, -1);
     m_cfg->AddRecent(full);
     m_cfg->SaveConfig(this);
     for (i = 0; i < pf.numtabs; i++)
@@ -556,6 +570,7 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "New Project...", 0, 0, 0, PCMD_NEW);
     ADDMENU(NM_ITEM, "Open Project...", 0, 0, 0, PCMD_OPEN);
     ADDMENU(NM_ITEM, "Close Project", 0, open ? 0 : NM_ITEMDISABLED, 0, PCMD_CLOSE);
+    ADDMENU(NM_ITEM, "Add to Project...", 0, NM_ITEMDISABLED, 0, PCMD_ADD);
     if (m_cfg->GetNumRecent() > 0)
     {
         ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
@@ -572,7 +587,7 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Build", 0, NM_ITEMDISABLED, 0, PCMD_BUILD);
     ADDMENU(NM_ITEM, "Rebuild All", 0, NM_ITEMDISABLED, 0, PCMD_REBUILD);
-    ADDMENU(NM_ITEM, "Project Settings...", 0, NM_ITEMDISABLED, 0, PCMD_SETTINGS);
+    ADDMENU(NM_ITEM, "Project Settings...", 0, open ? 0 : NM_ITEMDISABLED, 0, PCMD_SETTINGS);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Quit", "Q", 0, 0, PCMD_QUIT);
 
@@ -636,6 +651,60 @@ void CGUI :: RefreshMenus()
     /* The new strip has every icon item on: set them again. */
     m_gadsoff = 2;
     UpdateGadgets();
+    UpdateProjectItems();
+}
+
+/* Turns a Project menu item (found by its PCMD_) on or off. */
+void CGUI :: ProjectItem(uint32 cmd, BOOL on)
+{
+    struct Window *win = MainWindow();
+    struct MenuItem *item;
+    int i = 0;
+
+    if (win == NULL || m_menustrip == NULL)
+        return;
+    for (item = m_menustrip->FirstItem; item != NULL; item = item->NextItem, i++)
+        if ((uint32)GTMENUITEM_USERDATA(item) == cmd)
+        {
+            if (on)
+                IIntuition->OnMenu(win, FULLMENUNUM(MENU_PROJECT, i, NOSUB));
+            else
+                IIntuition->OffMenu(win, FULLMENUNUM(MENU_PROJECT, i, NOSUB));
+            return;
+        }
+}
+
+/* What depends on the project and the current tab: Add to project (a tab
+   from outside it), Export (a project icon with its .iced file), and
+   Save with layers (not needed for a project icon: Save writes its .iced
+   file; a tab from outside the project saves as in quick mode). */
+void CGUI :: UpdateProjectItems()
+{
+    static const int layerids[] = {GADID_SAVELAYERS, GADID_SAVELAYERSAS};
+    struct Window *win = MainWindow();
+    BOOL open = m_projfile[0] != '\0', inproj;
+    unsigned int i;
+
+    if (win == NULL)
+        return;
+    inproj = InProject(m_proj, NULL, 0);
+    ProjectItem(PCMD_ADD, open && m_proj != NULL && !inproj);
+    if (inproj && m_proj->GetProjName()[0] != '\0')
+        IIntuition->OnMenu(win, FULLMENUNUM(MENU_ICON, ITEM_EXPORT, NOSUB));
+    else
+        IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_EXPORT, NOSUB));
+    for (i = 0; i < sizeof(layerids) / sizeof(layerids[0]); i++)
+        IIntuition->RefreshSetGadgetAttrs(m_gad[layerids[i]], win, NULL, GA_Disabled, inproj || m_proj == NULL, TAG_DONE);
+    if (inproj || m_proj == NULL)
+    {
+        IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB));
+        IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB));
+    }
+    else
+    {
+        IIntuition->OnMenu(win, FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB));
+        IIntuition->OnMenu(win, FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB));
+    }
 }
 
 /* A pick in the Project menu; TRUE when iconed is to quit. */
@@ -653,6 +722,12 @@ BOOL CGUI :: ProjectMenu(uint32 cmd)
         break;
     case PCMD_CLOSE:
         CloseProject();
+        break;
+    case PCMD_ADD:
+        AddToProject();
+        break;
+    case PCMD_SETTINGS:
+        ProjectSettings();
         break;
     case PCMD_QUIT:
         if (ConfirmQuit())
@@ -1187,6 +1262,7 @@ BOOL CGUI :: SwitchScreen()
     CancelStroke();
     EndPolygon();
     m_bpvalid = FALSE;
+    StoreExplorerWidth();
     m_cfg->StoreWindow(this);
     if (m_win != NULL)
         IIntuition->DisposeObject(m_win);
@@ -1195,6 +1271,8 @@ BOOL CGUI :: SwitchScreen()
     m_stateradio = NULL;
     m_previewgad[0] = m_previewgad[1] = NULL;
     m_tabsgad = NULL;
+    m_expgad = NULL;
+    m_expwork = NULL;
     FreeImages();
     CloseScreenPart();
     m_screenwhy = SWHY_NONE;

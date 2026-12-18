@@ -1,7 +1,7 @@
 # iconed: projects and the project explorer (design)
 
 Status: agreed design (December 2026), for iconed 2.x on the
-`development` branch. Steps 1 to 5 of the order of work are built.
+`development` branch. Steps 1 to 6 of the order of work are built.
 
 ## Why
 
@@ -196,14 +196,13 @@ Images menus stay.
 - A drag bar between the explorer and the rest of the window (the
   toolbox and the tabs) lets the user make the explorer wider or
   narrower (a ReAction layout weight bar, `LAYOUT_WeightBar`). The
-  width is kept in the project file with the rest of the window layout.
-- The explorer has a vertical and a horizontal scroller, shown only
-  when the tree does not fit. They are the listbrowser's own scrollers
-  (`LISTBROWSER_VerticalProp`, `LISTBROWSER_HorizontalProp`, with
-  `LISTBROWSER_AutoVirtualWidth` for the width of the tree). The
-  listbrowser cannot hide them by itself, so iconed turns each one on or
-  off, and lays the window out again, when the tree changes (a drawer
-  opened or closed) or the explorer changes size.
+  explorer's share of the width is kept in the project file with the
+  rest of the window layout.
+- The explorer has the listbrowser's own vertical and horizontal
+  scrollers (`LISTBROWSER_AutoVirtualWidth` for the width of the tree).
+  For now both are always shown: turning them on and off at run time
+  left the window's layout cut off. Showing them only when the tree
+  does not fit waits for the tree gadget class.
 - Drawers give the structure. `build/` is left out.
 - What it lists:
   - Icons: `.info` and `.iced` files. `foo.info`, `foo.iced` or both
@@ -267,9 +266,9 @@ vary per entry.) What it offers depends on the entry:
   If the drawer already has an entry of that name, it says so and
   moves nothing. A drawer cannot be moved into itself or into one of
   its own drawers.
-- Dragging an entry onto a drawer in the tree (or onto the empty space,
-  for the root) moves it the same way, if the listbrowser allows drag
-  and drop well enough; otherwise Move... is the way.
+- Dragging an entry onto a drawer is not possible: the listbrowser
+  gadget has no drag and drop between its entries, so Move... is the
+  way.
 - **Delete...** always asks. For an icon it deletes both `foo.info` and
   `foo.iced`; a drawer or picture goes with its own icon; for a drawer
   it says how many files are in it. An open tab of a deleted file
@@ -406,11 +405,11 @@ Each step is useful on its own.
    Settings menu, always its own screen when Workbench has a palette,
    and every image held as 32-bit ARGB whatever the screen's depth.
 5. (Done) Coordinates while editing, in the view's bottom left corner.
-6. The project explorer: drawers, `.info` and `.iced` as one entry per
+6. (Done) The project explorer: drawers, `.info` and `.iced` as one entry per
    name, and pictures; double-click opens a tab. Save writes the `.iced`
    file; Export with its question. The context menu with Open, New
    icon, New folder, Rename, Move, Delete and Export; moving entries
-   between drawers (Move... and, if possible, drag and drop). Add to
+   between drawers (Move...). Add to
    project for an icon opened from outside it, into a drawer the user
    picks.
 7. Image tabs: read-only, any size, zoom, scrolling, Select and Copy;

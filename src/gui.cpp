@@ -11,6 +11,7 @@
 #include <gadgets/gradientslider.h>
 #include <gadgets/colorwheel.h>
 #include <libraries/Picasso96.h>
+#include <intuition/menuclass.h>
 #include "gui.h"
 #include "config.h"
 #include "project.h"
@@ -36,6 +37,8 @@
 
 ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr);
 ULONG previewfunc(struct Hook *hook, APTR space, struct gpRender *gpr);
+extern struct Hook ctxhook;
+
 ULONG idcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg);
 ULONG sliderdispfunc(struct Hook *hook, APTR slider, struct TagItem *tags);
 ULONG levelfunc(struct Hook *hook, APTR slider, struct TagItem *tags);
@@ -1132,6 +1135,16 @@ BOOL CGUI :: SaveDoc(BOOL ask)
 
     if (m_proj == NULL)
         return FALSE;
+    /* In a project, Save writes the .iced file; Export writes the icon. */
+    {
+        char rel[EXP_RELLEN], path[1024];
+
+        if (!ask && InProject(m_proj, rel, sizeof(rel)) && ProjPath(rel, LAYERS_SUFFIX, path, sizeof(path)))
+        {
+            /* SaveLayers updates the tree: the entry has its .iced now. */
+            return SaveLayers(FALSE, path);
+        }
+    }
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     EndPolygon();
     if (m_alphamode == 0)
@@ -1160,6 +1173,7 @@ BOOL CGUI :: SaveDoc(BOOL ask)
     if (m_proj->GetNumLayers() == 0 || (m_proj->GetNumLayers() == 1 && !m_proj->GetLayer(0)->hidden))
         m_changed = FALSE;
     ShowDoc();
+    ExplorerSaved();
     return TRUE;
 }
 
@@ -1227,19 +1241,31 @@ void CGUI :: UpdateTabs()
         snprintf(m_tabtext[i], sizeof(m_tabtext[i]), "%s%s",
             IDOS->FilePart(i == m_curdoc ? m_proj->GetName() : m_docs[i].proj->GetName()),
             changed ? " *" : "");
+        /* In a project, a tab from outside it in italics. */
         if ((node = IClickTab->AllocClickTabNode(
             TNA_Text, m_tabtext[i],
             TNA_Number, i,
             TNA_CloseGadget, TRUE,
+            TNA_SoftStyle, m_projfile[0] != '\0' &&
+                !InProject(i == m_curdoc ? m_proj : m_docs[i].proj, NULL, 0) ? FSF_ITALIC : FS_NORMAL,
         TAG_DONE)) != NULL)
             IExec->AddTail(&m_tablabels, node);
     }
     m_tabchanged = FALSE;
     if (m_tabsgad != NULL && win != NULL)
+    {
+        static int lasttabs = -1;
+
         IIntuition->RefreshSetGadgetAttrs(m_tabsgad, win, NULL,
             CLICKTAB_Labels, &m_tablabels,
             m_curdoc >= 0 ? CLICKTAB_Current : TAG_IGNORE, m_curdoc,
         TAG_DONE);
+        /* Beside the explorer, the column tops were left cut off when
+           tabs came or went: the window lays itself out again. */
+        if (m_hasexplorer && m_numdocs != lasttabs)
+            IIntuition->IDoMethod(m_win, WM_RETHINK);
+        lasttabs = m_numdocs;
+    }
 }
 
 /* The buttons and menu items that need an icon are disabled while no
@@ -1299,6 +1325,7 @@ void CGUI :: ShowDoc()
     if (m_win == NULL)
         return;
     UpdateGadgets();
+    UpdateProjectItems();
     UpdateClipGadgets();
     UpdateLayerList();
     SetTitle();
@@ -1532,6 +1559,13 @@ int CGUI :: Handle()
     int menu, menunum, itemnum;
     struct InputEvent *ie;
 
+    /* A project opened or closed: the window with or without the
+       explorer. */
+    if (!SyncExplorer())
+    {
+        SaveSession();
+        return CLOSE_APP;
+    }
     if (m_sigmask == 0)
         return 0;
     /* A modal window (colour, effects) may have taken the signal of
@@ -1640,6 +1674,9 @@ int CGUI :: Handle()
                 break;
             case GADID_LAYERLIST:
                 LayerClicked();
+                break;
+            case GADID_EXPLORER:
+                ExplorerEvent();
                 break;
             case GADID_TABS:
                 {
@@ -1806,6 +1843,24 @@ int CGUI :: Handle()
             }
             break;
         case WMHI_MENUPICK:
+            {
+                uint32 mtype = IMT_DEFAULT;
+
+                IIntuition->GetAttr(WINDOW_MenuType, m_win, &mtype);
+                if (mtype == IMT_CONTEXT_WINDOW)
+                {
+                    /* The explorer's context menu. */
+                    Object *strip = NULL;
+                    APTR context = NULL;
+                    uint32 id;
+
+                    IIntuition->GetAttr(WINDOW_MenuAddress, m_win, (uint32 *)&strip);
+                    IIntuition->GetAttr(WINDOW_MenuContext, m_win, (uint32 *)&context);
+                    if (strip != NULL && (id = IIntuition->IDoMethod(strip, MM_NEXTSELECT, 0, NO_MENU_ID)) != NO_MENU_ID)
+                        ExplorerCommand(id, context);
+                    break;
+                }
+            }
             menu = result & WMHI_MENUMASK;
             menunum = MENUNUM(menu);
             itemnum = ITEMNUM(menu);
@@ -1849,6 +1904,8 @@ int CGUI :: Handle()
                     SaveLayers(FALSE);
                 else if (itemnum == ITEM_SAVELAYERSAS)
                     SaveLayers(TRUE);
+                else if (itemnum == ITEM_EXPORT)
+                    ExportCurrent();
             }
             else if (menunum == MENU_ICONTYPE)
             {
@@ -2487,6 +2544,8 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         if (!OpenScreenPart(cfg->GetOwnScreen()))
             return FAILURE;
         edithook.h_Data = this;
+        ctxhook.h_Data = this;
+        CreateContextMenus();
         previewhook.h_Data = this;
         idcmphook.h_Data = this;
         sliderdisphook.h_Data = this;
@@ -2549,6 +2608,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);
         m_layercols = NULL;
+        FreeContextMenus();
         CloseScreenPart();
         return FAILURE;
 }
@@ -2560,6 +2620,7 @@ BOOL CGUI :: OpenMainWindow()
     struct Window *win;
     struct IBox box;
     uint32 sigmask;
+    Object *work, *body;
 
     box = *m_cfg->GetWinBox(m_ownscreen);
     if (box.Width == 0 || box.Height == 0)
@@ -2580,12 +2641,62 @@ BOOL CGUI :: OpenMainWindow()
         box.Top = m_s->Height - box.Height;
     /* The close button of the tabs: a black X. */
     m_closeimage = MakeImage("PROGDIR:Images/tabclose", "PROGDIR:Images/tabclose_s");
+    /* The toolbox, the tabs, the view and the colours. */
+    work = HGroupObject,
+        LAYOUT_AddChild, CreateToolbox(),
+        CHILD_WeightedWidth, 0,
+        LAYOUT_AddChild, VGroupObject,
+            LAYOUT_SpaceInner, FALSE,
+            LAYOUT_AddChild, m_tabsgad = (struct Gadget *)ClickTabObject,
+                GA_ID, GADID_TABS,
+                GA_RelVerify, TRUE,
+                CLICKTAB_Labels, &m_tablabels,
+                CLICKTAB_Current, m_curdoc,
+                CLICKTAB_LabelTruncate, TRUE,
+                CLICKTAB_AutoFit, TRUE,
+                CLICKTAB_CloseImage, m_closeimage,
+            EndObject,
+            CHILD_WeightedHeight, 0,
+            LAYOUT_AddChild, CreateView(),
+            LAYOUT_AddChild, CreateColors(m_gad),
+            CHILD_WeightedHeight, 0,
+            CHILD_MinHeight, 110,
+        EndGroup,
+    EndGroup;
+    /* With a project, the explorer at the left, and a bar to drag
+       between it and the rest. */
+    m_hasexplorer = m_projfile[0] != '\0';
+    m_expgad = NULL;
+    m_expwork = NULL;
+    if (m_hasexplorer && work != NULL)
+    {
+        /* Weights are percentages (layout.gadget takes no more than
+           100). Rounded, so the share measured back gives the same
+           weight and the width does not drift. */
+        int32 pct = (m_expshare + 5) / 10;
+
+        if (pct < 5)
+            pct = 5;
+        if (pct > 60)
+            pct = 60;
+        m_expwork = (struct Gadget *)work;
+        body = HGroupObject,
+            LAYOUT_AddChild, CreateExplorer(),
+            CHILD_WeightedWidth, pct,
+            CHILD_MinWidth, 60,
+            LAYOUT_WeightBar, TRUE,
+            LAYOUT_AddChild, work,
+            CHILD_WeightedWidth, 100 - pct,
+        EndGroup;
+    }
+    else
+        body = work;
     m_win = WindowObject,
         WA_Left,        box.Left,
         WA_Top,         box.Top,
         WA_Width,       box.Width,
         WA_Height,      box.Height,
-        WA_Title,       m_proj->GetName(),
+        WA_Title,       m_proj != NULL ? m_proj->GetName() : scrname,
         WA_ScreenTitle, scrname,
         WA_CloseGadget, TRUE,
         WA_DepthGadget, TRUE,
@@ -2601,31 +2712,12 @@ BOOL CGUI :: OpenMainWindow()
         WINDOW_MenuStrip,       m_menustrip,
         WINDOW_AppPort,         m_appport,
         WINDOW_AppWindow,       m_appport != NULL,
+        WA_ContextMenuHook,     &ctxhook,
         WINDOW_Layout, VGroupObject,
             LAYOUT_DeferLayout, TRUE,
             LAYOUT_AddChild, CreateToolbar(),
             CHILD_WeightedHeight, 0,
-            LAYOUT_AddChild, HGroupObject,
-                LAYOUT_AddChild, CreateToolbox(),
-                CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, VGroupObject,
-                    LAYOUT_SpaceInner, FALSE,
-                    LAYOUT_AddChild, m_tabsgad = (struct Gadget *)ClickTabObject,
-                        GA_ID, GADID_TABS,
-                        GA_RelVerify, TRUE,
-                        CLICKTAB_Labels, &m_tablabels,
-                        CLICKTAB_Current, m_curdoc,
-                        CLICKTAB_LabelTruncate, TRUE,
-                        CLICKTAB_AutoFit, TRUE,
-                        CLICKTAB_CloseImage, m_closeimage,
-                    EndObject,
-                    CHILD_WeightedHeight, 0,
-                    LAYOUT_AddChild, CreateView(),
-                    LAYOUT_AddChild, CreateColors(m_gad),
-                    CHILD_WeightedHeight, 0,
-                    CHILD_MinHeight, 110,
-                EndGroup,
-            EndGroup,
+            LAYOUT_AddChild, body,
         EndGroup,
     EndObject;
     if (m_win != NULL && (win = RA_OpenWindow(m_win)) != NULL)
@@ -2642,6 +2734,7 @@ BOOL CGUI :: OpenMainWindow()
         if (m_appport != NULL)
             m_sigmask |= 1L << m_appport->mp_SigBit;
         m_gadsoff = 2;      /* a new menu strip: set its items */
+        m_expfresh = FALSE;
         ShowDoc();
         UpdatePenPanel();
         return TRUE;
@@ -2652,6 +2745,8 @@ BOOL CGUI :: OpenMainWindow()
     m_stateradio = NULL;
     m_previewgad[0] = m_previewgad[1] = NULL;
     m_tabsgad = NULL;
+    m_expgad = NULL;
+    m_expwork = NULL;
     return FALSE;
 }
 
@@ -2664,6 +2759,10 @@ void CGUI :: Shutdown()
             IIntuition->DisposeObject(m_win);
         m_win = NULL;
         m_tabsgad = NULL;
+        m_expgad = NULL;
+        m_expwork = NULL;
+        FreeExplorerList();
+        FreeContextMenus();
         while ((node = IExec->RemHead(&m_tablabels)) != NULL)
             IClickTab->FreeClickTabNode(node);
         FreeImages();

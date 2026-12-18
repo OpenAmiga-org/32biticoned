@@ -463,6 +463,54 @@ one from elsewhere, is not kept.
 The window title shows the open project. The last ten projects are also
 in the Project menu, newest first.
 
+@{b}The project explorer@{ub}
+
+While a project is open, the explorer at the left of the window shows
+its drawers (not "build"), its icons and its pictures. An icon is one
+entry for its name, whether there is name.info, name.iced or both. A
+picture keeps its full name (logo.png); its icon is then shown as
+logo.png.info. Drag the bar beside the explorer to make it wider or
+narrower; the project remembers its width.
+
+Double-click an icon to open it in a tab (its .iced file if there is
+one, with its layers), or to bring its tab to the front. Double-click a
+drawer, or click its mark, to open or close it.
+
+The right mouse button over the explorer gives a menu for the entry
+under the pointer:
+
+   New icon...      Asks for a name and a size and opens the new icon
+                    (the Icon Type menu gives its type). Over a drawer
+                    it goes into that drawer; below the last entry,
+                    into the project's own drawer.
+   New drawer...    Makes a drawer, without an icon.
+   Open             Opens the icon.
+   Export           Writes the icon (name.info) from its visible
+                    layers.
+   Rename...        Renames the entry together with what belongs to it
+                    (name.info and name.iced; a drawer or picture with
+                    its icon). Open tabs follow.
+   Move...          Moves the entry to another drawer of the project,
+                    chosen from a list of the project's drawers.
+   Delete...        Asks first, then deletes the entry with what
+                    belongs to it, and closes its open tabs.
+
+@{b}Save and Export in a project@{ub}
+
+In a project, Save writes the icon's .iced file (with its layers);
+Save with Layers is not needed and is disabled. Export Icon (Icon menu,
+or Export in the explorer) writes the icon itself, name.info. When there
+is one already, iconed asks before it replaces it; tick "Don't ask
+again" to stop the question for this project. Project Settings turns
+it back on.
+
+@{b}Icons from elsewhere@{ub}
+
+You can open any icon while a project is open; its tab name is in
+italics and it is not part of the project. Project > Add to Project
+copies it into a drawer of the project that you choose (as name.iced,
+and name.info when it came from one); the tab then is the copy.
+
 @ENDNODE
 
 @NODE Effects "Effects"
@@ -550,9 +598,12 @@ Load Image that of both images.
    New Project...                Makes a @{"project" LINK Projects}.
    Open Project...               Opens a project.
    Close Project                 Closes the project and its tabs.
+   Add to Project...             Copies the icon of the current tab
+                                 into the project (see
+                                 @{"Projects" LINK Projects}).
    (the last projects)           Opens one of them.
    Build, Rebuild All            Not yet (a later version).
-   Project Settings...           Not yet.
+   Project Settings...           Turns the Export question on or off.
    Quit                Amiga+Q   Quits iconed.
 
 @{b}Icon@{ub} (the icon in the current tab)
@@ -560,12 +611,14 @@ Load Image that of both images.
    New Icon            Amiga+N   A new icon in a new tab.
    Open...             Amiga+O   Opens an icon or an .iced file in a
                                  new tab.
-   Save Icon           Amiga+S   Saves the icon.
+   Save Icon           Amiga+S   Saves the icon (in a project: its
+                                 .iced file).
    Save Icon as...     Amiga+A   Saves it under a new name.
    Save with Layers    Amiga+L   Saves the icon with its layers
                                  (@{".iced" LINK SaveLayers}).
    Save with Layers as...        The same, under a new name.
-   Export Icon...                Not yet (a later version).
+   Export Icon...                In a project: writes the icon
+                                 (.info) of the current tab.
    Close Icon          Amiga+W   Closes the icon in the current tab.
 
 @{b}Icon Type@{ub}

@@ -154,6 +154,11 @@ public:
         int ReadProject(char *name);
     public:
         char *GetProjName() { return m_projname; }
+        void SetProjName(const char *name)
+        {
+                strncpy(m_projname, name, sizeof(m_projname) - 1);
+                m_projname[sizeof(m_projname) - 1] = '\0';
+        }
 };
 
 #endif

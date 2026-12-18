@@ -1,0 +1,15 @@
+#ifndef WORKSPACE_H
+#define WORKSPACE_H
+
+/* Helpers shared by workspace.cpp and explorer.cpp. */
+
+#include <intuition/intuition.h>
+#include <dos/dos.h>
+
+int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg);
+BPTR QuietLock(const char *path);
+BOOL FullName(const char *path, char *out, int32 size);
+BOOL Exists(const char *path);
+BOOL WriteSafely(const char *path, const void *data, int32 len);
+
+#endif
