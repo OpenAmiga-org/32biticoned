@@ -800,10 +800,10 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
                     break;
                 case DLG_STRING:
                     /* The key that ended the editing: Return confirms,
-                       Esc (from eschook) cancels. */
+                       Esc (from eschook) cancels, Tab only moves on. */
                     if (code == 0x1b)
                         done = TRUE;
-                    else
+                    else if (code != 0x09)
                         done = ok = TRUE;
                     break;
                 case DLG_LIST:
@@ -1576,7 +1576,7 @@ void CGUI :: ProjectSettings()
 }
 
 /* After a save: a file written into the project shows in the tree. */
-void CGUI :: ExplorerSaved()
+void CGUI :: ExplorerSaved(BOOL iced)
 {
     char rel[EXP_RELLEN];
     struct Node *node;
@@ -1584,11 +1584,11 @@ void CGUI :: ExplorerSaved()
 
     if (m_projfile[0] == '\0' || m_proj == NULL || !InProject(m_proj, rel, sizeof(rel)))
         return;
-    /* Nothing to show when the entry has both files already. */
+    /* Nothing to show when the entry had the file just written. */
     for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
         if ((e = Entry(node)) != NULL && e->kind == EXP_ICON && strcasecmp(e->rel, rel) == 0)
         {
-            if (e->hasinfo && e->hasiced)
+            if (iced ? e->hasiced : e->hasinfo)
                 return;
             break;
         }

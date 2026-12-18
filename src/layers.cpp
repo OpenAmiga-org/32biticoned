@@ -459,7 +459,7 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
     }
     m_changed = FALSE;
     ShowDoc();
-    ExplorerSaved();
+    ExplorerSaved(TRUE);
     return TRUE;
 }
 

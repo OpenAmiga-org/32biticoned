@@ -320,7 +320,7 @@ private:
         void    SyncCurrent();
         BOOL    ReopenWindow();
         void    StoreExplorerWidth();
-        void    ExplorerSaved();
+        void    ExplorerSaved(BOOL iced);
 public:
         BOOL    InProject(CProject *p, char *rel, size_t size);
         void    BuildExplorer(const char *selrel, int selkind);
