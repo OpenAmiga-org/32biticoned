@@ -5,6 +5,10 @@
 #include <math.h>
 #include "effects.h"
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 /* The stock AmigaOS 4 selected images, measured on the icons in SYS:
    (darkness on about 420 of 550 icons, the glow fitted on the icons
    whose selected image has the same shape as the normal one):
@@ -102,6 +106,99 @@ static void resize(const uint32_t *src, uint32_t *dst, int w, int h, int stride,
             }
             dst[y * stride + x] = out;
         }
+}
+
+/* ---- transform ---------------------------------------------------- */
+
+void FxXformReset(struct FxXform *t)
+{
+    t->size = 100;
+    t->angle = 0;
+    t->flipx = 0;
+    t->flipy = 0;
+}
+
+/* v / 2, rounded down (toward the top left) also for odd negative v. */
+static inline int half_down(int v)
+{
+    return v >= 0 ? v / 2 : -((1 - v) / 2);
+}
+
+void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t)
+{
+    int x, y;
+
+    if (t->size == 100 && t->angle % 90 == 0)
+    {
+        /* Exact: every pixel comes from one pixel. Offsets from the
+           middle are doubled so that they stay whole numbers. */
+        int q = ((t->angle / 90) % 4 + 4) % 4;  /* clockwise quarter turns */
+
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+            {
+                int ox = 2 * x - (w - 1), oy = 2 * y - (h - 1), sx2, sy2, sx, sy;
+
+                /* Back through the turn: a quarter turn clockwise moves
+                   (dx, dy) to (-dy, dx). */
+                switch (q)
+                {
+                case 0: sx2 = ox; sy2 = oy; break;
+                case 1: sx2 = oy; sy2 = -ox; break;
+                case 2: sx2 = -ox; sy2 = -oy; break;
+                default: sx2 = -oy; sy2 = ox; break;
+                }
+                sx = half_down(sx2 + (w - 1));
+                sy = half_down(sy2 + (h - 1));
+                /* Back through the flips. */
+                if (t->flipx)
+                    sx = w - 1 - sx;
+                if (t->flipy)
+                    sy = h - 1 - sy;
+                dst[y * stride + x] = (sx >= 0 && sx < w && sy >= 0 && sy < h) ? src[sy * stride + sx] : 0;
+            }
+    }
+    else
+    {
+        /* One resample for rotation and size, as resize() does for the
+           size alone (the same result at angle 0 without flips). */
+        double k = t->size / 100.0, a = t->angle * M_PI / 180.0;
+        double ca = cos(a), sa = sin(a);
+        double cx = w / 2.0, cy = h / 2.0;
+        int n = k < 1.0 ? (int)ceil(1.0 / k) + 1 : 1;   /* samples per axis */
+        int i, j;
+
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+            {
+                double acc[4] = {0, 0, 0, 0};
+                uint32_t out = 0;
+
+                for (j = 0; j < n; j++)
+                    for (i = 0; i < n; i++)
+                    {
+                        double dx = (x + (i + 0.5) / n - cx) / k, dy = (y + (j + 0.5) / n - cy) / k;
+                        /* Back through the turn (clockwise on the screen,
+                           where y grows downward), then the flips. */
+                        double sx = cx + dx * ca + dy * sa, sy = cy - dx * sa + dy * ca;
+                        if (t->flipx)
+                            sx = w - sx;
+                        if (t->flipy)
+                            sy = h - sy;
+                        sample(src, w, h, stride, sx - 0.5, sy - 0.5, acc);
+                    }
+                if (acc[0] > 0.0)
+                {
+                    int al = clamp255((int)(acc[0] / (n * n) + 0.5));
+                    if (al != 0)
+                        out = (uint32_t)al << 24 |
+                            (uint32_t)clamp255((int)(acc[1] / acc[0] + 0.5)) << 16 |
+                            (uint32_t)clamp255((int)(acc[2] / acc[0] + 0.5)) << 8 |
+                            (uint32_t)clamp255((int)(acc[3] / acc[0] + 0.5));
+                }
+                dst[y * stride + x] = out;
+            }
+    }
 }
 
 /* From premultiplied sums (alpha sum a over weight total) to a pixel. */

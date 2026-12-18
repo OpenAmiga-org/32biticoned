@@ -151,10 +151,6 @@ out: they are not shown, offered or changed.
   the left end. Its Default button sets the glow and the darkness of
   the AmigaOS 4 selected images (every colour 84 darker, a 5 pixel
   glow), measured on the icons that come with AmigaOS 4.
-- Size: shrinks (left) or enlarges (right) the picture about the
-  centre of the icon; the icon keeps its size, and what grows past its
-  edges is cut off. Its Default button shrinks the picture just enough
-  for the glow to fit.
 - Shadow: a half transparent copy of the picture behind it, in the
   current colour. Horizontal moves it left or right, Vertical up or
   down (up to 16 pixels); both start in the middle, 0. Softness (0.0
@@ -166,12 +162,21 @@ out: they are not shown, offered or changed.
   too. Its Default button sets the three sliders back to 0, which is
   no shadow.
 
-The effects are applied in that order (size, brightness, glow, shadow),
+The effects are applied in that order (brightness, glow, shadow),
 so the brightness does not change the glow, and the glow casts a shadow
 too. The Undo and Redo buttons (the same images as in the toolbox) step
 through your changes to the chosen layer, Reset removes its effects,
 Use puts the effects into every layer that has some (one step of the
 main Undo for each layer) and Cancel leaves the image as it was.
+
+The Transform button, next to Effects, opens the Transform window: the
+size (50% to 150%, with a Default button that makes room for the
+glow), rotation (any angle, and Left, Right and Half turn buttons for
+exact quarter and half turns) and flips of the layers, with the same
+Layer chooser, previews, Undo, Redo and Reset. Use asks whether you are
+sure, then writes the changes into the layers' pixels (one step of the
+main Undo for each layer). The icon keeps its size: what moves past
+its edges is lost.
 
 iconed keeps the window position and the palette in
 `ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
@@ -196,10 +201,13 @@ domain.
   tab's close button closes one. Closing the last one leaves an empty
   view ("No icon loaded"); the buttons and menu items that need an
   icon are disabled until New or Open.
-- Effects window: brightness, glow and size of the image, shown live,
-  with undo/redo; its Default buttons give the look of the AmigaOS 4
+- Effects window: brightness and glow of the image, shown live, with
+  undo/redo; its Default buttons give the look of the AmigaOS 4
   selected images; a Layer chooser gives each layer its own effects.
   Ctrl + mouse wheel zooms the image.
+- Transform window: size, rotation (exact quarter and half turns, or
+  any angle) and flips of the layers, shown live, written into the
+  pixels on Use after an "are you sure".
 - Select, Copy, Paste (between icons too), Brush (paints with the
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.

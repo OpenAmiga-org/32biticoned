@@ -28,7 +28,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Alpha channel      " LINK Alpha}  Editing the transparency
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
-   @{" Effects            " LINK Effects}  Brightness, glow, size, shadow
+   @{" Effects            " LINK Effects}  Brightness, glow, shadow
+   @{" Transform          " LINK Transform}  Size, rotation, flips
    @{" Undo and redo      " LINK Undo}  Taking changes back
    @{" The menus          " LINK Menus}  Every menu item
    @{" Keyboard           " LINK Keys}  Shortcuts
@@ -130,7 +131,8 @@ From left to right:
 
    @{b}Copy, Paste@{ub}         See @{"Select and copy" LINK Copy}.
 
-The Effects button is with the @{"layer buttons" LINK Layers}.
+The Effects and Transform buttons are with the
+@{"layer buttons" LINK Layers}.
 
 Buttons that need an icon are disabled while no icon is open.
 
@@ -367,6 +369,8 @@ The buttons above the list:
    @{b}Rename@{ub}      Gives the current layer a new name.
    @{b}Effects@{ub}     Opens the @{"Effects" LINK Effects} window for
                the current layer.
+   @{b}Transform@{ub}   Opens the @{"Transform" LINK Transform} window:
+               size, rotation and flips of the layers.
 
 The buttons below the list:
 
@@ -588,9 +592,6 @@ sliders, with all the visible layers.
    @{b}Brightness@{ub}   Left darker, right brighter.
    @{b}Glow@{ub}         A yellow glow around the picture, wider to
                 the right; off at the left end.
-   @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
-                about the centre of the icon. The icon keeps its
-                size; what grows past its edges is cut off.
    @{b}Shadow@{ub}       A half transparent copy of the picture behind
                 it, in the current @{"colour" LINK Colours}.
                 @{b}Horizontal@{ub} moves it left or right,
@@ -614,12 +615,10 @@ Each effect has a @{b}Default@{ub} button:
    - Glow: the look of the AmigaOS 4 selected images (every colour
      84 darker and a 5 pixel glow), measured on the icons that come
      with AmigaOS 4.
-   - Size: shrinks the picture just enough for the glow (or the
-     default 5 pixel glow) to fit, or to 90% when it fits already.
    - Shadow: the three sliders back to 0, no shadow (the colour
      stays).
 
-The effects are applied in that order: size, brightness, glow, shadow.
+The effects are applied in that order: brightness, glow, shadow.
 So the brightness does not change the glow, and the glow casts a
 shadow too.
 
@@ -636,7 +635,64 @@ The buttons at the bottom:
 
 @{b}A selected image in two clicks:@{ub} choose the selected image,
 use Images/Copy Image from the normal one if it is empty, open Effects
-and click the Glow and Size Default buttons, then Use.
+and click the Glow Default button, then Use. When the glow is cut off
+at the edges of the icon, make room for it first: open
+@{"Transform" LINK Transform} and click the Size Default button.
+
+Size, rotation and flips are in the @{"Transform" LINK Transform}
+window.
+
+@ENDNODE
+
+@NODE Transform "Transform"
+
+@{b}The Transform window@{ub}
+
+The Transform button, with the @{"layer buttons" LINK Layers}, opens
+the Transform window for the image you edit (the normal or the
+selected one). It shows the result zoomed and at its real size, with
+all the visible layers. Unlike the @{"effects" LINK Effects}, these
+changes are written into the layer's pixels when you click Use.
+
+   @{b}Layer@{ub}        The layer the settings work on; it starts at
+                the current layer. Each layer keeps its own
+                settings and its own Undo and Redo while the
+                window is open. Only the visible layers are
+                offered: hidden layers are not shown and not
+                changed. To turn the whole icon, give each layer
+                the same setting.
+   @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
+                about the centre of the icon, 50% to 150%. Its
+                @{b}Default@{ub} button shrinks the picture just
+                enough for a 5 pixel glow to fit, or to 90% when it
+                fits already.
+   @{b}Rotate@{ub}       Turns the picture about the centre of the icon,
+                clockwise to the right (-179 to 180 degrees).
+                @{b}Left@{ub} and @{b}Right@{ub} turn it a quarter
+                turn more, @{b}Half turn@{ub} half a turn more.
+                At 100% size, quarter and half turns move the
+                pixels exactly; other angles and sizes soften the
+                picture a little.
+   @{b}Flip@{ub}         @{b}Horizontally@{ub} mirrors the picture left
+                to right, @{b}Vertically@{ub} top to bottom.
+
+The icon keeps its size: what is moved past its edges is lost, and
+what nothing covers any more becomes transparent. On an icon that is
+not square, a quarter turn cuts off the long sides. The picture is
+flipped first, then turned and sized in one go, so it is softened at
+most once.
+
+The buttons at the bottom:
+
+   @{b}Undo, Redo@{ub}   Step through your changes to the chosen layer
+                in this window (keys u and o).
+   @{b}Reset@{ub}        Removes all changes from the chosen layer.
+   @{b}Use@{ub}          Asks whether you are sure, then changes every
+                layer that has a change; the main Undo takes each
+                layer's back in one step (choose the layer in the
+                Layers panel first).
+   @{b}Cancel@{ub}       Closes the window and leaves the image as it
+                was.
 
 @ENDNODE
 
@@ -734,7 +790,7 @@ Load Image that of both images.
 
    The menu shortcuts are listed in @{"The menus" LINK Menus}.
 
-In the Effects window, u and o are Undo and Redo.
+In the Effects and Transform windows, u and o are Undo and Redo.
 
 @ENDNODE
 
@@ -819,15 +875,18 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
    @{"Previews          " LINK Images}
+   @{"Rotate            " LINK Transform}
    @{"Projects          " LINK Projects}
    @{"Start window      " LINK Projects}
    @{"Saving with layers" LINK SaveLayers}
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}
    @{"Shadow            " LINK Effects}
+   @{"Size              " LINK Transform}
    @{"Sketchboard       " LINK View}
    @{"Tabs              " LINK Tabs}
    @{"Toolbar images    " LINK TBImages}
+   @{"Transform         " LINK Transform}
    @{"Undo and redo     " LINK Undo}
    @{"Zoom              " LINK View}
 

@@ -1338,7 +1338,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
-        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS,
+        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS, GADID_TRANSFORM,
         GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS
     };
     static const uint32 menus[] =
@@ -1442,7 +1442,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_FREEHAND: case GADID_POINTS: case GADID_LINE: case GADID_RECTANGLE:
     case GADID_FILLED_RECTANGLE: case GADID_ELLIPSE: case GADID_FILLED_ELLIPSE:
     case GADID_FILLED_POLYGON: case GADID_PIPETTE: case GADID_UNDO: case GADID_REDO:
-    case GADID_CLEAR: case GADID_EFFECTS: case GADID_ERASER: case GADID_BRUSH:
+    case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
         return FALSE;
     }
@@ -1454,7 +1454,7 @@ static BOOL ImageGadget(uint32 id)
 static BOOL NeedsIcon(uint32 id)
 {
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
-        id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS ||
+        id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
         (id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
@@ -1936,6 +1936,9 @@ int CGUI :: Handle()
                 break;
             case GADID_EFFECTS:
                 Effects();
+                break;
+            case GADID_TRANSFORM:
+                Transform();
                 break;
             case GADID_ZOOMIN:
                 Zoom(1);
@@ -2473,8 +2476,9 @@ Object *CGUI :: CreateView()
                                         LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
                                         LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
                                         LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Renames the current layer"),
-                                        /* Effects work on the current layer: with the layer buttons. */
+                                        /* Effects and Transform work on the layers: with the layer buttons. */
                                         LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Opens the effects for the current layer...", FALSE, FALSE),
+                                        LAYOUT_AddChild, ImageButton(GADID_TRANSFORM, "transform", "Size, rotation and flips of the layers...", FALSE, FALSE),
                                 EndGroup,
                                 CHILD_WeightedHeight, 0,
                                 LAYOUT_AddChild, m_layerlist = (struct Gadget *)ListBrowserObject,

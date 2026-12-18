@@ -40,6 +40,27 @@ int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int glow);
    overlap. Returns 0 when out of memory (dst then has no glow). */
 int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p);
 
+/* The Transform window's changes, which are written into the pixels:
+   flips, then rotation and size about the middle of the picture. */
+#define FX_ANGLE_MAX    180 /* degrees, -179 to 180, positive clockwise */
+
+struct FxXform
+{
+    int size;       /* percent, 100 = unchanged */
+    int angle;      /* degrees clockwise */
+    int flipx, flipy;   /* mirrored left to right, top to bottom */
+};
+
+void FxXformReset(struct FxXform *t);
+
+/* src and dst are w x h with `stride` pixels per row and must not
+   overlap; the picture keeps its size. Flips and quarter turns at 100%
+   move pixels exactly (on a picture that is not square, or whose width
+   and height differ in being odd or even, rounding toward the top
+   left); any other angle or size resamples once. Pixels moved outside
+   are lost; areas nothing reaches become transparent. */
+void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t);
+
 /* Scales src (sw x sh, sstride pixels per row) to dst (dw x dh, dstride
    pixels per row): the average of the pixels each one covers when it
    gets smaller, bilinear when it gets larger in both directions. Alpha

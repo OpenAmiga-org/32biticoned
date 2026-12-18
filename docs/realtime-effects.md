@@ -223,15 +223,16 @@ in a window of their own:
 - **The preview** shows the whole icon with the pending change. Until
   step 3 it shows the layers' plain pixels; from step 3 on, with every
   layer's live effects. A Size or angle change at 256 x 256 costs
-  about a second (3a), so it redraws at most every 40 ms and only the
-  last change, like the Effects window's sliders.
+  about a second (3a). Like the Effects window, it redraws once for
+  each batch of input messages, so a slow redraw skips the slider
+  positions passed meanwhile and shows the last one.
 - **Its settings:**
   - **Size**, in percent (50 to 150, as now), with its Default button:
     the size that leaves room for the glow, a little smaller (90%)
     when the glow fits already, as now. Until step 2 the glow width
     is `fx_default_glow`. From step 2 on it is the layer's stored
     glow width when its glow is on, else `fx_default_glow`.
-  - **Rotate**, one angle from -180 to 180 degrees, in whole degrees,
+  - **Rotate**, one angle from -179 to 180 degrees, in whole degrees,
     positive clockwise: a slider, and buttons that add a quarter turn
     left or right or a half turn to it. A multiple of 90 moves pixels
     exactly, without softening; any other angle resamples and softens

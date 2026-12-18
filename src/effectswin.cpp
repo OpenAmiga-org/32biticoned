@@ -1,4 +1,4 @@
-/* The Effects window: brightness, glow, size and shadow of the image you
+/* The Effects window: brightness, glow and shadow of the image you
    edit, shown live, with its own undo/redo. Modal to the main window. A
    chooser picks the layer the sliders work on (only the visible layers:
    hidden ones are neither shown nor changed); each layer keeps its own
@@ -22,16 +22,16 @@
 #include "gui.h"
 #include "project.h"
 #include "effects.h"
+#include "fxwin.h"
 
 enum
 {
-    FXID_ZOOMED = 1, FXID_NATURAL, FXID_BRIGHT, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF, FXID_SIZE, FXID_SIZEDEF,
+    FXID_BRIGHT = FXPV_NATURAL + 1, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF,
     FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_LAYER, FXID_COUNT
 };
 
 #define FX_HISTORY 64
-#define FX_VIEW 320     /* largest size of the zoomed view */
 #define CHECK 8         /* checkerboard square */
 
 /* One layer in the window: its image and its effects. */
@@ -47,16 +47,14 @@ struct FxLayer
 
 struct FxState
 {
+    struct FxPreview pv;    /* first: the hooks' h_Data */
     struct FxLayer *layer;  /* bottom first */
     int n, sel;             /* layers; the one the sliders work on */
     int nvis, vis[MAXLAYERS];   /* the visible layers, the top one first
                                (the chooser's entries) */
-    uint32_t *comp;         /* all layers put together, 256 per row */
     uint32_t *below, *above;    /* the visible layers under and over the
                                chosen one, with their effects */
-    int w, h, zoom;
     uint32_t shadowcolor;   /* the current colour when the window opened */
-    BOOL dirty;
 };
 
 /* TRUE when the layer has effects to apply. */
@@ -81,8 +79,8 @@ static void FxStack(struct FxState *fx)
 {
     int x, y, i;
 
-    for (y = 0; y < fx->h; y++)
-        for (x = 0; x < fx->w; x++)
+    for (y = 0; y < fx->pv.h; y++)
+        for (x = 0; x < fx->pv.w; x++)
         {
             int k = y * 256 + x;
             uint32_t b = 0, a = 0;
@@ -106,12 +104,12 @@ static void FxCompose(struct FxState *fx)
 {
     int x, y;
 
-    for (y = 0; y < fx->h; y++)
-        for (x = 0; x < fx->w; x++)
+    for (y = 0; y < fx->pv.h; y++)
+        for (x = 0; x < fx->pv.w; x++)
         {
             int k = y * 256 + x;
 
-            fx->comp[k] = OverPixel(OverPixel(fx->below[k], FxPixel(&fx->layer[fx->sel], k)), fx->above[k]);
+            fx->pv.comp[k] = OverPixel(OverPixel(fx->below[k], FxPixel(&fx->layer[fx->sel], k)), fx->above[k]);
         }
 }
 
@@ -126,24 +124,23 @@ static void FxFree(struct FxState *fx)
             free(fx->layer[i].dst);
         }
     free(fx->layer);
-    free(fx->comp);
+    free(fx->pv.comp);
     free(fx->below);
     free(fx->above);
     free(fx);
 }
 
-/* Draws dst over a grey checkerboard, `zoom` times enlarged. */
-static ULONG fxrenderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
+ULONG FxRenderFunc(struct Hook *hook, APTR space, struct gpRender *gpr)
 {
-    struct FxState *fx = (struct FxState *)hook->h_Data;
+    struct FxPreview *pv = (struct FxPreview *)hook->h_Data;
     struct IBox *box;
     int zoom, w, h, ox, oy, x, y;
     uint32 *buf;
 
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)space, (uint32 *)&box);
-    zoom = (((struct Gadget *)space)->GadgetID == FXID_ZOOMED) ? fx->zoom : 1;
-    w = fx->w * zoom;
-    h = fx->h * zoom;
+    zoom = (((struct Gadget *)space)->GadgetID == FXPV_ZOOMED) ? pv->zoom : 1;
+    w = pv->w * zoom;
+    h = pv->h * zoom;
     if (w > box->Width) w = box->Width;
     if (h > box->Height) h = box->Height;
     ox = (box->Width - w) / 2;
@@ -156,7 +153,7 @@ static ULONG fxrenderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         for (x = 0; x < w; x++)
         {
             int i = (y / zoom) * 256 + x / zoom;
-            uint32_t c = fx->comp[i];
+            uint32_t c = pv->comp[i];
             uint32 bg = (((x / CHECK) ^ (y / CHECK)) & 1) ? 0x99 : 0xCC;
             uint32 a = c >> 24;
             uint32 r = (((c >> 16) & 0xFF) * a + bg * (255 - a)) / 255;
@@ -179,15 +176,14 @@ static ULONG fxrenderfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     return 0;
 }
 
-/* A slider is being dragged: show it at once. */
-static ULONG fxidcmpfunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
+ULONG FxIdcmpFunc(struct Hook *hook, APTR window, struct IntuiMessage *msg)
 {
     if (msg->Class == IDCMP_IDCMPUPDATE)
-        ((struct FxState *)hook->h_Data)->dirty = TRUE;
+        ((struct FxPreview *)hook->h_Data)->dirty = TRUE;
     return 0;
 }
 
-static Object *FxSlider(Object **gad, int id, int min, int max, int level)
+Object *FxSlider(Object **gad, int id, int min, int max, int level)
 {
     return gad[id] = SliderObject,
         GA_ID, id,
@@ -257,7 +253,7 @@ static Object *FxColourButton(Object **gad, int id, LONG pen)
     EndObject;
 }
 
-static Object *FxButton(Object **gad, int id, const char *text)
+Object *FxButton(Object **gad, int id, const char *text)
 {
     return gad[id] = ButtonObject,
         GA_ID, id,
@@ -268,7 +264,7 @@ static Object *FxButton(Object **gad, int id, const char *text)
 
 /* An image button with the text's underlined key as its shortcut; the
    text itself when there is no image. */
-static Object *FxImageButton(Object **gad, int id, Object *image, const char *text, const char *key)
+Object *FxImageButton(Object **gad, int id, Object *image, const char *text, const char *key)
 {
     if (image == NULL)
         return FxButton(gad, id, text);
@@ -280,6 +276,36 @@ static Object *FxImageButton(Object **gad, int id, Object *image, const char *te
     EndObject;
 }
 
+Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv)
+{
+    return HGroupObject,
+        LAYOUT_AddChild, gad[FXPV_ZOOMED] = SpaceObject,
+            GA_ID, FXPV_ZOOMED,
+            SPACE_MinWidth, pv->w * pv->zoom,
+            SPACE_MinHeight, pv->h * pv->zoom,
+            SPACE_RenderHook, renderhook,
+            SPACE_BevelStyle, BVS_BOX,
+            SPACE_DomainBevel, TRUE,
+        EndObject,
+        CHILD_WeightedWidth, 0,
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, VGroupObject,
+            LAYOUT_AddChild, gad[FXPV_NATURAL] = SpaceObject,
+                GA_ID, FXPV_NATURAL,
+                SPACE_MinWidth, pv->w + 16,
+                SPACE_MinHeight, pv->h + 16,
+                SPACE_RenderHook, renderhook,
+                SPACE_BevelStyle, BVS_BOX,
+                SPACE_DomainBevel, TRUE,
+            EndObject,
+            CHILD_WeightedWidth, 0,
+            CHILD_WeightedHeight, 0,
+            LAYOUT_AddChild, SpaceObject, EndObject,
+        EndObject,
+        CHILD_WeightedWidth, 0,
+    EndObject;
+}
+
 static void FxGet(struct FxState *fx, Object **gad, struct FxParams *p)
 {
     uint32 v;
@@ -288,8 +314,7 @@ static void FxGet(struct FxState *fx, Object **gad, struct FxParams *p)
     p->brightness = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_GLOW], &v);
     p->glow = (int32)v;
-    IIntuition->GetAttr(SLIDER_Level, gad[FXID_SIZE], &v);
-    p->size = (int32)v;
+    p->size = 100;  /* in the Transform window */
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWX], &v);
     p->shadowx = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWY], &v);
@@ -303,7 +328,6 @@ static void FxSet(Object **gad, struct Window *win, const struct FxParams *p)
 {
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_BRIGHT], win, NULL, SLIDER_Level, p->brightness, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_GLOW], win, NULL, SLIDER_Level, p->glow, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SIZE], win, NULL, SLIDER_Level, p->size, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWX], win, NULL, SLIDER_Level, p->shadowx, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWY], win, NULL, SLIDER_Level, p->shadowy, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWSOFT], win, NULL, SLIDER_Level, p->shadowsoft, TAG_DONE);
@@ -315,7 +339,7 @@ static BOOL FxRun(struct FxState *fx, struct FxLayer *l, const struct FxParams *
 {
     if (l->dst == NULL && (l->dst = (uint32_t *)calloc(256 * 256, 4)) == NULL)
         return l->ok = FALSE;
-    return l->ok = FxApply(l->src, l->dst, fx->w, fx->h, 256, p) != 0;
+    return l->ok = FxApply(l->src, l->dst, fx->pv.w, fx->pv.h, 256, p) != 0;
 }
 
 static void FxShow(struct FxState *fx, Object **gad, struct Window *win)
@@ -325,8 +349,8 @@ static void FxShow(struct FxState *fx, Object **gad, struct Window *win)
     FxGet(fx, gad, &p);
     FxRun(fx, &fx->layer[fx->sel], &p);
     FxCompose(fx);
-    IIntuition->RefreshGList((struct Gadget *)gad[FXID_ZOOMED], win, NULL, 1);
-    IIntuition->RefreshGList((struct Gadget *)gad[FXID_NATURAL], win, NULL, 1);
+    IIntuition->RefreshGList((struct Gadget *)gad[FXPV_ZOOMED], win, NULL, 1);
+    IIntuition->RefreshGList((struct Gadget *)gad[FXPV_NATURAL], win, NULL, 1);
 }
 
 /* Remembers the sliders' values as a new undo step. */
@@ -357,8 +381,8 @@ static void FxUndoButtons(struct FxState *fx, Object **gad, struct Window *win)
 
 void CGUI :: Effects()
 {
-    struct Hook renderhook = {{NULL, NULL}, (HOOKFUNC)fxrenderfunc, NULL, NULL};
-    struct Hook fxidcmphook = {{NULL, NULL}, (HOOKFUNC)fxidcmpfunc, NULL, NULL};
+    struct Hook renderhook = {{NULL, NULL}, (HOOKFUNC)FxRenderFunc, NULL, NULL};
+    struct Hook fxidcmphook = {{NULL, NULL}, (HOOKFUNC)FxIdcmpFunc, NULL, NULL};
     struct RenderInfo ri = {NULL, 256 * 4, 0, RGBFB_A8R8G8B8};
     struct RastPort rp;
     struct FxState *fx;
@@ -368,7 +392,7 @@ void CGUI :: Effects()
     uint32 sigmask, result, use = FALSE;
     uint16 code;
     BOOL done = FALSE;
-    int vw, vh, i;
+    int i;
     /* The chooser's labels: the layer names, the top layer first. */
     STRPTR layernames[MAXLAYERS + 1];
     int chosen = 0;
@@ -395,10 +419,10 @@ void CGUI :: Effects()
     fx->n = m_proj->GetNumLayers();
     fx->sel = m_proj->GetCurLayer();
     fx->layer = (struct FxLayer *)calloc(fx->n, sizeof(struct FxLayer));
-    fx->comp = (uint32_t *)calloc(256 * 256, 4);
+    fx->pv.comp = (uint32_t *)calloc(256 * 256, 4);
     fx->below = (uint32_t *)calloc(256 * 256, 4);
     fx->above = (uint32_t *)calloc(256 * 256, 4);
-    if (fx->layer == NULL || fx->comp == NULL || fx->below == NULL || fx->above == NULL)
+    if (fx->layer == NULL || fx->pv.comp == NULL || fx->below == NULL || fx->above == NULL)
     {
         FxFree(fx);
         return;
@@ -412,8 +436,8 @@ void CGUI :: Effects()
     EndPolygon();
     if (m_alphamode)
         CopyAlphaToARGB();
-    fx->w = m_proj->GetWidth();
-    fx->h = m_proj->GetHeight();
+    fx->pv.w = m_proj->GetWidth();
+    fx->pv.h = m_proj->GetHeight();
     fx->shadowcolor = (uint32_t)(m_red & 0xFF) << 16 | (uint32_t)(m_green & 0xFF) << 8 | (uint32_t)(m_blue & 0xFF);
     IGraphics->InitRastPort(&rp);
     for (i = 0; i < fx->n; i++)
@@ -442,11 +466,9 @@ void CGUI :: Effects()
         fx->sel = fx->vis[0];
     FxStack(fx);
     FxCompose(fx);
-    fx->zoom = FX_VIEW / (fx->w > fx->h ? fx->w : fx->h);
-    if (fx->zoom < 1)
-        fx->zoom = 1;
-    vw = fx->w * fx->zoom;
-    vh = fx->h * fx->zoom;
+    fx->pv.zoom = FX_VIEW / (fx->pv.w > fx->pv.h ? fx->pv.w : fx->pv.h);
+    if (fx->pv.zoom < 1)
+        fx->pv.zoom = 1;
     renderhook.h_Data = fx;
     fxidcmphook.h_Data = fx;
     memset(gad, 0, sizeof(gad));
@@ -466,32 +488,7 @@ void CGUI :: Effects()
         WINDOW_RefWindow, mainwin,
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddChild, HGroupObject,
-                LAYOUT_AddChild, gad[FXID_ZOOMED] = SpaceObject,
-                    GA_ID, FXID_ZOOMED,
-                    SPACE_MinWidth, vw,
-                    SPACE_MinHeight, vh,
-                    SPACE_RenderHook, &renderhook,
-                    SPACE_BevelStyle, BVS_BOX,
-                    SPACE_DomainBevel, TRUE,
-                EndObject,
-                CHILD_WeightedWidth, 0,
-                CHILD_WeightedHeight, 0,
-                LAYOUT_AddChild, VGroupObject,
-                    LAYOUT_AddChild, gad[FXID_NATURAL] = SpaceObject,
-                        GA_ID, FXID_NATURAL,
-                        SPACE_MinWidth, fx->w + 16,
-                        SPACE_MinHeight, fx->h + 16,
-                        SPACE_RenderHook, &renderhook,
-                        SPACE_BevelStyle, BVS_BOX,
-                        SPACE_DomainBevel, TRUE,
-                    EndObject,
-                    CHILD_WeightedWidth, 0,
-                    CHILD_WeightedHeight, 0,
-                    LAYOUT_AddChild, SpaceObject, EndObject,
-                EndObject,
-                CHILD_WeightedWidth, 0,
-            EndObject,
+            LAYOUT_AddChild, FxPreviewGroup(gad, &renderhook, &fx->pv),
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
                 LAYOUT_AddChild, gad[FXID_LAYER] = ChooserObject,
@@ -514,12 +511,6 @@ void CGUI :: Effects()
                     CHILD_WeightedWidth, 0,
                 EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Glow", LabelEnd,
-                LAYOUT_AddChild, HGroupObject,
-                    LAYOUT_AddChild, FxSlider(gad, FXID_SIZE, FX_SIZE_MIN, FX_SIZE_MAX, 100),
-                    LAYOUT_AddChild, FxButton(gad, FXID_SIZEDEF, "D_efault"),
-                    CHILD_WeightedWidth, 0,
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Size", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
                     LAYOUT_AddChild, VGroupObject,
                         LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWX, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
@@ -583,18 +574,17 @@ void CGUI :: Effects()
                     {
                     case FXID_BRIGHT:
                     case FXID_GLOW:
-                    case FXID_SIZE:
                     case FXID_SHADOWX:
                     case FXID_SHADOWY:
                     case FXID_SHADOWSOFT:
-                        fx->dirty = TRUE;
+                        fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_BRIGHTDEF:
                         FxGet(fx, gad, &p);
                         p.brightness = 0;
                         FxSet(gad, win, &p);
-                        fx->dirty = TRUE;
+                        fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_GLOWDEF:
@@ -603,18 +593,7 @@ void CGUI :: Effects()
                         p.brightness = fx_default_brightness;
                         p.glow = fx_default_glow;
                         FxSet(gad, win, &p);
-                        fx->dirty = TRUE;
-                        FxPush(fx, gad, win);
-                        break;
-                    case FXID_SIZEDEF:
-                        /* Small enough for the glow to fit; a little
-                           smaller when it fits already. */
-                        FxGet(fx, gad, &p);
-                        p.size = FxDefaultSize(fx->layer[fx->sel].src, fx->w, fx->h, 256, p.glow > 0 ? p.glow : fx_default_glow);
-                        if (p.size == 100)
-                            p.size = 90;
-                        FxSet(gad, win, &p);
-                        fx->dirty = TRUE;
+                        fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_SHADOWCOLOUR:
@@ -639,7 +618,7 @@ void CGUI :: Effects()
                             FxStack(fx);
                             IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWCOLOUR], win, NULL,
                                 BUTTON_BackgroundPen, m_pens[m_activepen], BUTTON_FillPen, m_pens[m_activepen], TAG_DONE);
-                            fx->dirty = TRUE;
+                            fx->pv.dirty = TRUE;
                         }
                         break;
                     case FXID_SHADOWDEF:
@@ -649,7 +628,7 @@ void CGUI :: Effects()
                         p.shadowy = 0;
                         p.shadowsoft = 0;
                         FxSet(gad, win, &p);
-                        fx->dirty = TRUE;
+                        fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_UNDO:
@@ -659,7 +638,7 @@ void CGUI :: Effects()
                             if (l->pos > 0)
                             {
                                 FxSet(gad, win, &l->hist[--l->pos]);
-                                fx->dirty = TRUE;
+                                fx->pv.dirty = TRUE;
                             }
                         }
                         break;
@@ -670,7 +649,7 @@ void CGUI :: Effects()
                             if (l->pos < l->top)
                             {
                                 FxSet(gad, win, &l->hist[++l->pos]);
-                                fx->dirty = TRUE;
+                                fx->pv.dirty = TRUE;
                             }
                         }
                         break;
@@ -693,14 +672,14 @@ void CGUI :: Effects()
                                 FxStack(fx);
                                 l = &fx->layer[fx->sel];
                                 FxSet(gad, win, &l->hist[l->pos]);
-                                fx->dirty = TRUE;
+                                fx->pv.dirty = TRUE;
                             }
                         }
                         break;
                     case FXID_RESET:
                         FxReset(&p);
                         FxSet(gad, win, &p);
-                        fx->dirty = TRUE;
+                        fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_USE:
@@ -715,9 +694,9 @@ void CGUI :: Effects()
                     break;
                 }
             }
-            if (fx->dirty && !done)
+            if (fx->pv.dirty && !done)
             {
-                fx->dirty = FALSE;
+                fx->pv.dirty = FALSE;
                 FxShow(fx, gad, win);
             }
         }
