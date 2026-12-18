@@ -116,8 +116,10 @@ void CGUI :: SelectLayer(int i)
 void CGUI :: LayersChanged()
 {
     UpdateLayerList();
-    /* A shared layer is read-only here: the tools follow. */
+    /* A shared layer is read-only here: the tools follow (Paste and
+       Brush also need something copied). */
     UpdateGadgets();
+    UpdateClipGadgets();
     ImageTools();
     Redraw();
     RedrawPreview();
