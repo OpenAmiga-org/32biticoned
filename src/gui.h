@@ -222,7 +222,8 @@ private:
         BOOL    m_tabchanged;
         struct Gadget *m_tabsgad;
         Object *m_closeimage;
-        Object *m_fximage[6];                   /* Effects and Transform windows: undo, redo, the four arrows */
+        Object *m_fximage[10];                  /* Effects and Transform windows: undo, redo, the four arrows,
+                                                   turn left, right, half, centre */
         Object *m_images[MAXIMAGES];
         struct BitMap *m_imagebm[MAXIMAGES][2];
         int     m_numimages;

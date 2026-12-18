@@ -171,12 +171,12 @@ main Undo for each layer) and Cancel leaves the image as it was.
 
 The Transform button, next to Effects, opens the Transform window: the
 size (50% to 150%, with a Default button that makes room for the
-glow), rotation (any angle, and Left, Right and Half turn buttons for
-exact quarter and half turns), flips and moves (arrow buttons) of the
+glow), rotation (any angle, and buttons for exact quarter and half
+turns), flips and moves (arrow buttons) of the
 layers, with the same Layer chooser, previews, Undo, Redo and Reset.
 A marker in the zoomed view shows the centre for the size, rotation
-and flips; drag it to move the centre, Centre puts it back in the
-middle. Use asks whether you are
+and flips; drag it to move the centre, the centre button puts it back
+in the middle. Use asks whether you are
 sure, then writes the changes into the layers' pixels (one step of the
 main Undo for each layer). The icon keeps its size: what moves past
 its edges is lost.

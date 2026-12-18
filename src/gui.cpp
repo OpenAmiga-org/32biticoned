@@ -2699,14 +2699,18 @@ struct BitMap *CGUI :: ReadImage(const char *name, uint32 *width, uint32 *height
     return bm;
 }
 
-/* The Undo (0) and Redo (1) images for the Effects window, made once and
-   kept until FreeImages(); NULL when there is none. */
+/* The images for the Effects and Transform windows: Undo (0), Redo (1),
+   the arrows up, down, left, right (2-5), turn left, right, half (6-8)
+   and the centre (9); made once and kept until FreeImages(); NULL when
+   there is none. */
 Object *CGUI :: ToolbarImage(int which)
 {
-    static const char *names[6][2] =
+    static const char *names[10][2] =
     {
         {"undo", "undo_s"}, {"redo", "redo_s"}, {"arrowup", "arrowup_s"},
-        {"arrowdown", "arrowdown_s"}, {"arrowleft", "arrowleft_s"}, {"arrowright", "arrowright_s"}
+        {"arrowdown", "arrowdown_s"}, {"arrowleft", "arrowleft_s"}, {"arrowright", "arrowright_s"},
+        {"rotateleft", "rotateleft_s"}, {"rotateright", "rotateright_s"},
+        {"rotatehalf", "rotatehalf_s"}, {"transformcentre", "transformcentre_s"}
     };
 
     if (m_fximage[which] == NULL)

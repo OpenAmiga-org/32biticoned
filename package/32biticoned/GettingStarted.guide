@@ -674,8 +674,9 @@ pixel middles and pixel corners.
                 fits already.
    @{b}Rotate@{ub}       Turns the picture about the marker,
                 clockwise to the right (-179 to 180 degrees).
-                @{b}Left@{ub} and @{b}Right@{ub} turn it a quarter
-                turn more, @{b}Half turn@{ub} half a turn more.
+                The turn buttons under the slider turn it a
+                quarter turn more to the left (key l) or right
+                (key i), or half a turn more (key h).
                 At 100% size, quarter and half turns move the
                 pixels exactly; other angles and sizes soften the
                 picture a little.
@@ -684,8 +685,9 @@ pixel middles and pixel corners.
                 the marker.
    @{b}Move@{ub}         The arrow buttons move the picture one pixel
                 up, down, left or right, after the other changes;
-                the marker moves with it. @{b}Centre@{ub} puts the
-                marker back in the middle of the icon.
+                the marker moves with it. The button with the
+                marker on it (key t) puts the marker back in the
+                middle of the icon.
 
 The icon keeps its size: what is moved past its edges is lost, and
 what nothing covers any more becomes transparent. On an icon that is
