@@ -454,6 +454,25 @@ today). Image tabs are read-only, so they never get the mark.
   (`sample()` in `src/effects.cpp`), with a new function that scales
   from the selection's size to the icon size (the Size effect itself
   keeps the canvas size).
+- As built (step 9):
+  - Icon > New Icon from Picture... (on in image tabs only) takes the
+    selection, or the whole picture; the explorer's New icon from
+    image... on a picture opens its tab and takes the whole picture.
+  - The size window: width and height (16 to 256) and Scale to fit,
+    Scale to fill (crop) or 1:1 (cut out); 1:1 cuts the middle of the
+    selection out, and both it and Scale to fit leave the rest of the
+    icon transparent, the picture in the middle.
+  - `FxScale()` in `src/effects.cpp` scales: the average of the pixels
+    each icon pixel covers when it gets smaller, bilinear when it gets
+    larger, alpha respected. A selection larger than 2048 pixels a side
+    is first reduced by a whole factor, a row at a time, so a large
+    picture needs no second copy in memory.
+  - Both images of the new icon (normal and selected) get the picture;
+    it opens as an Unnamed icon of the current Icon Type, changed, to be
+    saved as any new icon.
+  - The window starts with the last choice for that picture (in a
+    project, kept in the project file's ISIZ chunk, following the
+    picture as its transparent colours do), else the last one made.
 
 ## Order of work
 
@@ -480,7 +499,7 @@ Each step is useful on its own.
    Copy; everything 32-bit.
 8. (Done) The transparency window for palette pictures, with the
    Transparency button and menu item to choose again.
-9. New icon from an image or a selection, with the size window.
+9. (Done) New icon from an image or a selection, with the size window.
 10. Build and Rebuild all.
 11. Images in the explorer, scaled to the font height.
 12. Later:

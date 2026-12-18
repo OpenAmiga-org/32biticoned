@@ -607,6 +607,33 @@ int CProject :: LoadImage(char *name, int state)
     return result;
 }
 
+BOOL CProject :: SetImageARGB(const uint32 *argb, int w, int h, int state)
+{
+    struct RenderInfo ri = {NULL, 0, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 *grey;
+    int i;
+
+    if (w < 1 || h < 1 || w > 256 || h > 256 || (grey = (uint32 *)malloc(w * h * 4)) == NULL)
+        return FALSE;
+    for (i = 0; i < w * h; i++)
+        grey[i] = (argb[i] >> 24) * 0x00010101;
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = m_bm[state];
+    IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
+    ri.Memory = (APTR)argb;
+    ri.BytesPerRow = w * 4;
+    IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, w, h);
+    rp.BitMap = m_alphabm[state];
+    IP96->p96RectFill(&rp, 0, 0, 255, 255, 0x00000000);
+    ri.Memory = grey;
+    IP96->p96WritePixelArray(&ri, 0, 0, &rp, 0, 0, w, h);
+    free(grey);
+    m_width = w;
+    m_height = h;
+    return TRUE;
+}
+
 void CProject :: CopyImage(int state)
 {
     IGraphics->BltBitMap(m_bm[state], 0, 0, m_bm[state ^ 1], 0, 0, 256, 256, 0xC0, 0xFF, NULL);

@@ -104,6 +104,72 @@ static void resize(const uint32_t *src, uint32_t *dst, int w, int h, int stride,
         }
 }
 
+/* From premultiplied sums (alpha sum a over weight total) to a pixel. */
+static uint32_t unpremul(const double acc[4], double total)
+{
+    int a;
+
+    if (acc[0] <= 0.0 || total <= 0.0)
+        return 0;
+    a = clamp255((int)(acc[0] / total + 0.5));
+    if (a == 0)
+        return 0;
+    return (uint32_t)a << 24 |
+        (uint32_t)clamp255((int)(acc[1] / acc[0] + 0.5)) << 16 |
+        (uint32_t)clamp255((int)(acc[2] / acc[0] + 0.5)) << 8 |
+        (uint32_t)clamp255((int)(acc[3] / acc[0] + 0.5));
+}
+
+void FxScale(const uint32_t *src, int sw, int sh, int sstride, uint32_t *dst, int dw, int dh, int dstride)
+{
+    double kx = (double)sw / dw, ky = (double)sh / dh;
+    int x, y, sx, sy;
+
+    for (y = 0; y < dh; y++)
+        for (x = 0; x < dw; x++)
+        {
+            double acc[4] = {0, 0, 0, 0}, total = 0.0;
+
+            if (kx <= 1.0 && ky <= 1.0)
+            {
+                /* Larger: bilinear at the pixel's centre, clamped to the
+                   picture's edge pixels. */
+                double cx = (x + 0.5) * kx - 0.5, cy = (y + 0.5) * ky - 0.5;
+
+                if (cx < 0.0) cx = 0.0;
+                if (cy < 0.0) cy = 0.0;
+                if (cx > sw - 1) cx = sw - 1;
+                if (cy > sh - 1) cy = sh - 1;
+                sample(src, sw, sh, sstride, cx, cy, acc);
+                total = 1.0;
+            }
+            else
+            {
+                /* The area the pixel covers in src, edge pixels in part. */
+                double fx0 = x * kx, fx1 = (x + 1) * kx, fy0 = y * ky, fy1 = (y + 1) * ky;
+
+                for (sy = (int)fy0; sy < sh && sy < fy1; sy++)
+                {
+                    double wy = (sy + 1 < fy1 ? sy + 1 : fy1) - (sy > fy0 ? sy : fy0);
+
+                    for (sx = (int)fx0; sx < sw && sx < fx1; sx++)
+                    {
+                        double wt = wy * ((sx + 1 < fx1 ? sx + 1 : fx1) - (sx > fx0 ? sx : fx0));
+                        uint32_t c = src[sy * sstride + sx];
+                        double a = (c >> 24) * wt;
+
+                        acc[0] += a;
+                        acc[1] += ((c >> 16) & 0xFF) * a;
+                        acc[2] += ((c >> 8) & 0xFF) * a;
+                        acc[3] += (c & 0xFF) * a;
+                        total += wt;
+                    }
+                }
+            }
+            dst[y * dstride + x] = unpremul(acc, total);
+        }
+}
+
 /* ---- glow ---------------------------------------------------------- */
 
 #define INF 1e20

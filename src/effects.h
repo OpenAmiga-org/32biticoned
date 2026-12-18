@@ -40,4 +40,10 @@ int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int glow);
    overlap. Returns 0 when out of memory (dst then has no glow). */
 int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p);
 
+/* Scales src (sw x sh, sstride pixels per row) to dst (dw x dh, dstride
+   pixels per row): the average of the pixels each one covers when it
+   gets smaller, bilinear when it gets larger in both directions. Alpha
+   is respected (transparent pixels do not darken their neighbours). */
+void FxScale(const uint32_t *src, int sw, int sh, int sstride, uint32_t *dst, int dw, int dh, int dstride);
+
 #endif

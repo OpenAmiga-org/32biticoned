@@ -72,13 +72,14 @@ enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMO
 #define MENU_SETTINGS 5
 #define ITEM_OWNSCREEN 0
 #define ITEM_NEW 0
-#define ITEM_OPEN 2
-#define ITEM_SAVE 4
-#define ITEM_SAVEAS 5
-#define ITEM_SAVELAYERS 6
-#define ITEM_SAVELAYERSAS 7
-#define ITEM_EXPORT 8
-#define ITEM_CLOSE 10
+#define ITEM_NEWFROMPIC 1
+#define ITEM_OPEN 3
+#define ITEM_SAVE 5
+#define ITEM_SAVEAS 6
+#define ITEM_SAVELAYERS 7
+#define ITEM_SAVELAYERSAS 8
+#define ITEM_EXPORT 9
+#define ITEM_CLOSE 11
 enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
@@ -116,11 +117,19 @@ void FreeLayersUndo(CProject *proj);
 /* An entry of the project explorer (explorer.cpp): the user data of
    its tree node. */
 #define EXP_RELLEN 512
+#define PSF_MASK    1       /* the transparent colours were chosen */
+#define PSF_SIZE    2       /* an icon was made from it */
 struct PicSetting
 {
     char rel[EXP_RELLEN];
+    uint32 flags;           /* PSF_... */
     uint8 mask[32];         /* the transparent colours, a bit each */
+    int32 iw, ih, fit;      /* the last icon made from it: size, FIT_... */
 };
+/* How a picture becomes an icon (New icon from picture). */
+#define FIT_FIT     0       /* all of it, as large as fits */
+#define FIT_FILL    1       /* filling the icon, cropped */
+#define FIT_ONE     2       /* at the real size, cut out */
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
 struct TreeNode;
 struct TreeEvent;
@@ -268,6 +277,12 @@ public:
         BOOL    GetPicSetting(const char *rel, uint8 *mask);
         void    SetPicSetting(const char *rel, const uint8 *mask);
         void    MovePicSettings(const char *oldrel, const char *newrel, BOOL drawer);
+        BOOL    GetPicSize(const char *rel, int32 *w, int32 *h, int32 *fit);
+        void    SetPicSize(const char *rel, int32 w, int32 h, int32 fit);
+        struct PicSetting *PicEntry(const char *rel, BOOL add);
+        /* newfrompic.cpp */
+        BOOL    AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit);
+        void    NewIconFromPicture(BOOL whole);
         void    DeletePicSettings(const char *rel, BOOL drawer);
         /* workspace.cpp */
         void    StartWindow();

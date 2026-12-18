@@ -33,7 +33,7 @@
 extern char defname[];
 
 /* Context menu items. */
-enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY};
+enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -721,7 +721,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     static const char *labels[] =
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
-        "Transparency..."
+        "Transparency...", "New icon from image..."
     };
     Object *strip, *title, *item;
     int i;
@@ -749,13 +749,13 @@ void CGUI :: CreateContextMenus()
     treeclass = InitTreeGadgetClass();
     static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 picture[] = {CTX_OPEN, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE};
+    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER};
 
     m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 5, FALSE);
     m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 5, FALSE);
     m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 5, TRUE);
-    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 5, FALSE);
+    m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 6, FALSE);
     m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 2, FALSE);
 }
 
@@ -845,6 +845,12 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         break;
     case CTX_TRANSPARENCY:
         PictureTransparencyEntry(&copy);
+        break;
+    case CTX_NEWFROMPIC:
+        /* The picture's tab (opened if need be), then all of it. */
+        OpenEntry(&copy);
+        if (m_proj != NULL && m_proj->IsImage() && FindTab(copy.rel, TRUE) == m_curdoc)
+            NewIconFromPicture(TRUE);
         break;
     case CTX_EXPORT:
         if (ExportEntry(copy.rel))

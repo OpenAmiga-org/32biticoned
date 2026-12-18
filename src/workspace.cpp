@@ -46,7 +46,10 @@ extern int icontypes[];
            (50..600).
      TRNS: uint32 count, then count times: 32 bytes, the transparent
            colours of a palette picture (bit i of byte i / 8 for colour
-           i), and the picture's name (NUL-terminated, relative). */
+           i), and the picture's name (NUL-terminated, relative).
+     ISIZ: uint32 count, then count times: uint32 width, height and fit
+           (FIT_...) of the last icon made from a picture, and the
+           picture's name. */
 
 #define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
 #define ICDP_MAGIC      ICDP_ID('I', 'C', 'D', 'P')
@@ -54,6 +57,7 @@ extern int icontypes[];
 #define ICDP_OPTS       ICDP_ID('O', 'P', 'T', 'S')
 #define ICDP_EXPW       ICDP_ID('E', 'X', 'P', 'W')
 #define ICDP_TRNS       ICDP_ID('T', 'R', 'N', 'S')
+#define ICDP_ISIZ       ICDP_ID('I', 'S', 'I', 'Z')
 #define ICDP_VERSION    1
 #define ICDP_MAXSIZE    (1024 * 1024)
 
@@ -80,6 +84,8 @@ struct ProjFile
     uint32 numtabs, current, flags, expwidth;
     const uint8 *trns;          /* the TRNS chunk's data, or NULL */
     uint32 trnssize;
+    const uint8 *isiz;          /* the ISIZ chunk's data, or NULL */
+    uint32 isizsize;
 };
 
 /* Reads a project file; FALSE if it is not one. */
@@ -136,6 +142,11 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
         {
             pf->trns = pf->data + off + 8;
             pf->trnssize = size;
+        }
+        else if (id == ICDP_ISIZ && size >= 4)
+        {
+            pf->isiz = pf->data + off + 8;
+            pf->isizsize = size;
         }
     }
     return TRUE;
@@ -268,7 +279,7 @@ BOOL CGUI :: SaveSession()
         return TRUE;
     /* Header 8, TABS 16 + up to MAXDOCS names of at most 1022 bytes
        with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12. */
-    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024 + 12 + m_numpicset * (32 + EXP_RELLEN))) == NULL)
+    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024 + 24 + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
         return FALSE;
     StoreExplorerWidth();
     snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
@@ -301,26 +312,42 @@ BOOL CGUI :: SaveSession()
     PutU32(buf + len + 4, 4);
     PutU32(buf + len + 8, (uint32)m_expshare);
     len += 12;
-    if (m_numpicset > 0)
+    /* The per-picture settings: TRNS for the transparent colours, ISIZ
+       for the icon sizes. Within what ReadProjFile reads; the rest is
+       not kept. */
+    for (int c = 0; c < 2; c++)
     {
+        uint32 flag = c == 0 ? PSF_MASK : PSF_SIZE, n = 0, data = c == 0 ? 32 : 12;
         size_t at = len;
 
-        PutU32(buf + len, ICDP_TRNS);
-        PutU32(buf + len + 8, m_numpicset);
+        for (i = 0; i < m_numpicset; i++)
+            if ((m_picset[i].flags & flag) != 0)
+                n++;
+        if (n == 0 || len + 12 >= ICDP_MAXSIZE - 1)
+            continue;
+        PutU32(buf + len, c == 0 ? ICDP_TRNS : ICDP_ISIZ);
         len += 12;
+        n = 0;
         for (i = 0; i < m_numpicset; i++)
         {
-            /* Within what ReadProjFile reads; the rest is not kept. */
-            if (len + 32 + strlen(m_picset[i].rel) + 1 >= ICDP_MAXSIZE - 1)
-            {
-                PutU32(buf + at + 8, i);
+            if ((m_picset[i].flags & flag) == 0)
+                continue;
+            if (len + data + strlen(m_picset[i].rel) + 1 >= ICDP_MAXSIZE - 1)
                 break;
+            if (c == 0)
+                memcpy(buf + len, m_picset[i].mask, 32);
+            else
+            {
+                PutU32(buf + len, m_picset[i].iw);
+                PutU32(buf + len + 4, m_picset[i].ih);
+                PutU32(buf + len + 8, m_picset[i].fit);
             }
-            memcpy(buf + len, m_picset[i].mask, 32);
-            strcpy((char *)buf + len + 32, m_picset[i].rel);
-            len += 32 + strlen(m_picset[i].rel) + 1;
+            strcpy((char *)buf + len + data, m_picset[i].rel);
+            len += data + strlen(m_picset[i].rel) + 1;
+            n++;
         }
         PutU32(buf + at + 4, len - at - 8);
+        PutU32(buf + at + 8, n);
     }
     ok = WriteSafely(m_projfile, buf, len);
     free(buf);
@@ -338,42 +365,76 @@ void CGUI :: FreePicSettings()
     m_numpicset = m_maxpicset = 0;
 }
 
-/* The transparent colours chosen for a palette picture of the project
-   (rel: its name from the project's drawer); FALSE when none were. */
-BOOL CGUI :: GetPicSetting(const char *rel, uint8 *mask)
-{
-    for (int i = 0; i < m_numpicset; i++)
-        if (strcasecmp(m_picset[i].rel, rel) == 0)
-        {
-            memcpy(mask, m_picset[i].mask, 32);
-            return TRUE;
-        }
-    return FALSE;
-}
-
-void CGUI :: SetPicSetting(const char *rel, const uint8 *mask)
+/* A picture's entry (rel: its name from the project's drawer); with add,
+   made when there is none. NULL: none (or no memory). */
+struct PicSetting *CGUI :: PicEntry(const char *rel, BOOL add)
 {
     struct PicSetting *ps;
     int i;
 
-    if (strlen(rel) >= EXP_RELLEN || rel[0] == '\0')
-        return;
     for (i = 0; i < m_numpicset; i++)
         if (strcasecmp(m_picset[i].rel, rel) == 0)
-            break;
-    if (i == m_numpicset)
+            return &m_picset[i];
+    if (!add || strlen(rel) >= EXP_RELLEN || rel[0] == '\0')
+        return NULL;
+    if (m_numpicset == m_maxpicset)
     {
-        if (m_numpicset == m_maxpicset)
-        {
-            if ((ps = (struct PicSetting *)realloc(m_picset, (m_maxpicset + 16) * sizeof(*ps))) == NULL)
-                return;
-            m_picset = ps;
-            m_maxpicset += 16;
-        }
-        strcpy(m_picset[i].rel, rel);
-        m_numpicset++;
+        if ((ps = (struct PicSetting *)realloc(m_picset, (m_maxpicset + 16) * sizeof(*ps))) == NULL)
+            return NULL;
+        m_picset = ps;
+        m_maxpicset += 16;
     }
-    memcpy(m_picset[i].mask, mask, 32);
+    ps = &m_picset[m_numpicset++];
+    memset(ps, 0, sizeof(*ps));
+    strcpy(ps->rel, rel);
+    return ps;
+}
+
+/* The transparent colours chosen for a palette picture of the project;
+   FALSE when none were. */
+BOOL CGUI :: GetPicSetting(const char *rel, uint8 *mask)
+{
+    struct PicSetting *ps = PicEntry(rel, FALSE);
+
+    if (ps == NULL || (ps->flags & PSF_MASK) == 0)
+        return FALSE;
+    memcpy(mask, ps->mask, 32);
+    return TRUE;
+}
+
+void CGUI :: SetPicSetting(const char *rel, const uint8 *mask)
+{
+    struct PicSetting *ps = PicEntry(rel, TRUE);
+
+    if (ps == NULL)
+        return;
+    memcpy(ps->mask, mask, 32);
+    ps->flags |= PSF_MASK;
+}
+
+/* The size of the last icon made from a picture of the project. */
+BOOL CGUI :: GetPicSize(const char *rel, int32 *w, int32 *h, int32 *fit)
+{
+    struct PicSetting *ps = PicEntry(rel, FALSE);
+
+    if (ps == NULL || (ps->flags & PSF_SIZE) == 0)
+        return FALSE;
+    *w = ps->iw;
+    *h = ps->ih;
+    *fit = ps->fit;
+    return TRUE;
+}
+
+void CGUI :: SetPicSize(const char *rel, int32 w, int32 h, int32 fit)
+{
+    struct PicSetting *ps = PicEntry(rel, TRUE);
+
+    if (ps == NULL)
+        return;
+    ps->iw = w;
+    ps->ih = h;
+    ps->fit = fit;
+    ps->flags |= PSF_SIZE;
 }
 
 /* A picture or drawer was moved or renamed: its settings (for a drawer,
@@ -506,6 +567,26 @@ BOOL CGUI :: OpenProjectFile(const char *path)
             if (z == NULL)
                 break;
             SetPicSetting((const char *)s + 32, s);
+            s = (const uint8 *)z + 1;
+        }
+    }
+    if (pf.isiz != NULL)
+    {
+        const uint8 *s = pf.isiz + 4, *end = pf.isiz + pf.isizsize;
+        uint32 n = GetU32(pf.isiz), fit;
+        int32 iw, ih;
+
+        for (i = 0; i < n && end - s > 12; i++)
+        {
+            const char *z = (const char *)memchr(s + 12, '\0', end - s - 12);
+
+            if (z == NULL)
+                break;
+            iw = (int32)GetU32(s);
+            ih = (int32)GetU32(s + 4);
+            fit = GetU32(s + 8);
+            if (iw >= 16 && iw <= 256 && ih >= 16 && ih <= 256 && fit <= FIT_ONE)
+                SetPicSize((const char *)s + 12, iw, ih, (int32)fit);
             s = (const uint8 *)z + 1;
         }
     }
@@ -728,6 +809,7 @@ struct Menu *CGUI :: BuildMenus()
     /* The current tab (item numbers: ITEM_... in gui.h). */
     ADDMENU(NM_TITLE, "Icon", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "New Icon", "N", 0, 0, 0);
+    ADDMENU(NM_ITEM, "New Icon from Picture...", 0, NM_ITEMDISABLED, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Open...", "O", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);

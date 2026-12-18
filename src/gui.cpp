@@ -1377,6 +1377,11 @@ void CGUI :: UpdateGadgets()
         else
             IIntuition->OnMenu(win, menus[i]);
     }
+    /* A new icon from a picture: in image tabs only. */
+    if (image)
+        IIntuition->OnMenu(win, FULLMENUNUM(MENU_ICON, ITEM_NEWFROMPIC, NOSUB));
+    else
+        IIntuition->OffMenu(win, FULLMENUNUM(MENU_ICON, ITEM_NEWFROMPIC, NOSUB));
 }
 
 /* An image tab has only the Select tool: the icon tool comes back with
@@ -2111,6 +2116,8 @@ int CGUI :: Handle()
             {
                 if (itemnum == ITEM_NEW)
                     NewIcon();
+                else if (itemnum == ITEM_NEWFROMPIC)
+                    NewIconFromPicture(FALSE);
                 else if (itemnum == ITEM_OPEN)
                     LoadIcon();
                 else if (itemnum == ITEM_SAVE)

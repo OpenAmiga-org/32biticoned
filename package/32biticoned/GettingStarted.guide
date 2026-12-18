@@ -493,6 +493,13 @@ picture that says itself which colour is transparent opens without the
 window. The Transparency button in the toolbar (or Transparency... in
 the explorer's menu) opens the window again to choose anew.
 
+To make an icon from a picture, select a part of it (or nothing, for
+all of it) and choose Icon > New Icon from Picture.... Give the icon's
+size and how the picture fits: scaled to fit (all of it), scaled to
+fill (cropped), or 1:1 (cut out at its real size). The new icon opens
+in its own tab, both its images from the picture. In a project iconed
+remembers the choice for each picture.
+
 Ctrl+click selects more than one entry, Shift+click a range. The
 cursor keys move through the explorer (Shift+up/down selects as it
 goes, Alt+up/down moves a page, left/right close and open drawers) and
@@ -509,6 +516,7 @@ under the pointer:
                     into the project's own drawer.
    New drawer...    Makes a drawer, without an icon.
    Open             Opens the icon or the picture.
+   New icon from image...  For a picture: a new icon from all of it.
    Transparency...  For a picture with a palette: the Transparency
                     window, to choose its transparent colours.
    Export           Writes the icon (name.info) from its visible

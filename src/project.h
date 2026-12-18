@@ -134,6 +134,9 @@ public:
         int LoadPaletteMappedIcon();
         int SaveIcon(char *name);
         int LoadImage(char *name, int state);
+        /* An image of the icon from ARGB (w x h, at most 256 x 256); the
+           icon gets that size. */
+        BOOL SetImageARGB(const uint32 *argb, int w, int h, int state);
         void FreeIcon();
         void SetName(const char *name)
         {
