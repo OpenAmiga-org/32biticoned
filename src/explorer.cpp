@@ -34,7 +34,7 @@
 extern char defname[];
 
 /* Context menu items. */
-enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO};
+enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -465,7 +465,9 @@ void CGUI :: KeepExplorerState()
     struct ExpEntry *e;
     uint32 top = 0;
 
-    if (m_expgad == NULL)
+    /* A project just opened: its state is kept already (from its file),
+       and the tree is still the last one's, empty. */
+    if (m_expgad == NULL || m_expfresh)
         return;
     IIntuition->GetAttr(TREEA_Root, (Object *)m_expgad, (uint32 *)&root);
     IIntuition->GetAttr(TREEA_Selected, (Object *)m_expgad, (uint32 *)&sel);
@@ -494,6 +496,141 @@ static void KeepOpen(CGUI *gui, struct TreeNode *node)
             gui->AddOpenDrawer(e->rel);
             KeepOpen(gui, node->tn_First);
         }
+}
+
+/* The tree's state for the project file (EXPL): uint32 the first row
+   shown, int32 the current entry's kind, uint32 count and the selected
+   entries (the current one first), uint32 count and the open drawers;
+   names relative and NUL-terminated. ExplorerStateSize() is the most
+   ExplorerStateWrite() writes. */
+size_t CGUI :: ExplorerStateSize()
+{
+    struct TreeNode *n = NULL;
+    struct ExpEntry *e;
+    size_t size = 16 + strlen(m_expsel) + 1;
+    int i;
+
+    if (m_expgad != NULL && !m_expfresh)
+        while ((n = TreeNextSelected((Object *)m_expgad, n)) != NULL)
+            if ((e = Entry(n)) != NULL)
+                size += strlen(e->rel) + 1;
+    for (i = 0; i < m_expnselx; i++)
+        size += strlen(m_expselx[i]) + 1;
+    for (i = 0; i < m_expnopen; i++)
+        size += strlen(m_expopen[i]) + 1;
+    return size;
+}
+
+static void PutBE(uint8 *p, uint32 v)
+{
+    p[0] = v >> 24;
+    p[1] = v >> 16;
+    p[2] = v >> 8;
+    p[3] = v;
+}
+
+/* At most so many selected entries and open drawers are read back. */
+#define EXPL_MAX 4096
+
+static uint32 GetBE(const uint8 *p)
+{
+    return ((uint32)p[0] << 24) | ((uint32)p[1] << 16) | ((uint32)p[2] << 8) | p[3];
+}
+
+size_t CGUI :: ExplorerStateWrite(uint8 *buf)
+{
+    struct TreeNode *n = NULL;
+    struct ExpEntry *e;
+    size_t len = 12;
+    uint32 nsel = 0;
+    int i;
+
+    PutBE(buf, (uint32)m_exptop);
+    PutBE(buf + 4, (uint32)m_expselkind);
+    if (m_expsel[0] != '\0')
+    {
+        strcpy((char *)buf + len, m_expsel);
+        len += strlen(m_expsel) + 1;
+        nsel++;
+    }
+    if (m_expgad != NULL && !m_expfresh)
+        while ((n = TreeNextSelected((Object *)m_expgad, n)) != NULL)
+            if ((e = Entry(n)) != NULL && strcasecmp(e->rel, m_expsel) != 0)
+            {
+                strcpy((char *)buf + len, e->rel);
+                len += strlen(e->rel) + 1;
+                nsel++;
+            }
+    /* A project just opened, its window not built yet: as read. */
+    if (m_expfresh)
+        for (i = 0; i < m_expnselx; i++)
+        {
+            strcpy((char *)buf + len, m_expselx[i]);
+            len += strlen(m_expselx[i]) + 1;
+            nsel++;
+        }
+    PutBE(buf + 8, nsel);
+    PutBE(buf + len, (uint32)m_expnopen);
+    len += 4;
+    for (i = 0; i < m_expnopen; i++)
+    {
+        strcpy((char *)buf + len, m_expopen[i]);
+        len += strlen(m_expopen[i]) + 1;
+    }
+    return len;
+}
+
+/* Reads it back, for the window built next (after CloseAll). */
+void CGUI :: ExplorerStateRead(const uint8 *data, size_t size)
+{
+    const char *s = (const char *)data + 12, *end = (const char *)data + size, *z;
+    uint32 i, nsel, nopen;
+
+    free(m_expselx);
+    m_expselx = NULL;
+    m_expnselx = 0;
+    if (size < 16)
+        return;
+    nsel = GetBE(data + 8);
+    for (i = 0; i < nsel && i < EXPL_MAX && s < end; i++)
+    {
+        if ((z = (const char *)memchr(s, '\0', end - s)) == NULL || z - s >= EXP_RELLEN)
+            break;
+        if (i == 0)
+        {
+            snprintf(m_expsel, sizeof(m_expsel), "%s", s);
+            m_expselkind = (int)(int32)GetBE(data + 4);
+            if (m_expselkind < -1 || m_expselkind > EXP_PICTURE)
+                m_expselkind = -1;
+        }
+        else
+        {
+            char (*more)[EXP_RELLEN] = m_expselx;
+
+            /* Room for 64 more at a time. */
+            if (m_expnselx % 64 == 0)
+                more = (char (*)[EXP_RELLEN])realloc(m_expselx, (m_expnselx + 64) * EXP_RELLEN);
+            if (more != NULL)
+            {
+                m_expselx = more;
+                strcpy(m_expselx[m_expnselx++], s);
+            }
+        }
+        s = z + 1;
+    }
+    m_exptop = (int32)GetBE(data);
+    if (m_exptop < 0)
+        m_exptop = 0;
+    if (end - s < 4)
+        return;
+    nopen = GetBE((const uint8 *)s);
+    for (s += 4, i = 0; i < nopen && i < EXPL_MAX && s < end; i++)
+    {
+        if ((z = (const char *)memchr(s, '\0', end - s)) == NULL || z - s >= EXP_RELLEN)
+            break;
+        AddOpenDrawer(s);
+        s = z + 1;
+    }
 }
 
 /* Another project, or none: nothing open, nothing selected. */
@@ -539,6 +676,19 @@ void CGUI :: FillExplorer(struct Window *win)
         IIntuition->SetAttrs((Object *)m_expgad, TREEA_Selected, sel, TREEA_Top, m_exptop, TAG_DONE);
     if (sel != NULL)
         TreeMakeVisible((Object *)m_expgad, win, sel);
+    /* More selected entries, from the project file: once. */
+    for (int i = 0; i < m_expnselx; i++)
+        for (e = m_expentries; e != NULL; e = e->next)
+            if (e->node != NULL && e->node != sel && strcasecmp(e->rel, m_expselx[i]) == 0)
+            {
+                TreeSelect((Object *)m_expgad, win, e->node, TREESEL_ADD);
+                break;
+            }
+    if (sel != NULL && m_expnselx > 0)
+        TreeSelect((Object *)m_expgad, win, sel, TREESEL_ADD);
+    free(m_expselx);
+    m_expselx = NULL;
+    m_expnselx = 0;
 }
 
 /* A drawer was renamed or moved: when the tree is built again, it stays
@@ -816,6 +966,14 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
         m_typelen = 0;
         ExplorerOpenSelected();
         return TRUE;
+    case 0x5D:                                      /* * on the keypad */
+        if (m_expfocus && (e = KeyEntry()) != NULL && e->kind == EXP_DRAWER && e->node != NULL)
+        {
+            m_typelen = 0;
+            ExpandAll(e->node);
+            return TRUE;
+        }
+        return FALSE;
     case 0x46:                                      /* Del */
         if (!m_expfocus)
             return FALSE;
@@ -950,6 +1108,60 @@ void CGUI :: ExplorerDeleteSelected()
     free(list);
 }
 
+static void ExpandUnder(CGUI *gui, struct TreeNode *node);
+
+/* Expand all (a drawer's menu, or * on the keypad): the drawer and all
+   the drawers in it open. */
+void CGUI :: ExpandAll(struct TreeNode *node)
+{
+    struct Window *win = MainWindow();
+
+    if (m_expgad == NULL || (node->tn_Flags & TNF_DRAWER) == 0)
+        return;
+    IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
+    ExpandUnder(this, node);
+    IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, FALSE, TAG_DONE);
+}
+
+void CGUI :: ExpandNode(struct TreeNode *node)
+{
+    struct Window *win = MainWindow();
+
+    if ((node->tn_Flags & TNF_LOADED) == 0)
+        LoadDrawer(node, win);
+    if ((node->tn_Flags & TNF_OPEN) == 0)
+        TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE);
+}
+
+static void ExpandUnder(CGUI *gui, struct TreeNode *node)
+{
+    struct TreeNode *n;
+
+    gui->ExpandNode(node);
+    for (n = node->tn_First; n != NULL; n = n->tn_Next)
+        if ((n->tn_Flags & TNF_DRAWER) != 0)
+            ExpandUnder(gui, n);
+}
+
+/* Collapse all (the menu below the last entry): every drawer closes. A
+   selection inside one goes to its drawer at the top. */
+void CGUI :: CollapseAll()
+{
+    char *slash;
+
+    if (m_expgad == NULL)
+        return;
+    KeepExplorerState();
+    m_expnopen = 0;
+    m_exptop = 0;
+    if ((slash = strchr(m_expsel, '/')) != NULL)
+    {
+        *slash = '\0';
+        m_expselkind = EXP_DRAWER;
+    }
+    FillExplorer(MainWindow());
+}
+
 /* A right-click over an entry (ContextQuery, on Intuition's task) asked
    for it to be selected: done here, on iconed's task. An entry already
    in the selection keeps the selection, so the menu works on all of
@@ -1020,7 +1232,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     static const char *labels[] =
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
-        "Transparency...", "New icon from image...", "Build", "New shared layer...", "Add .info..."
+        "Transparency...", "New icon from image...", "Build", "New shared layer...", "Add .info...", "Collapse all", "Expand all"
     };
     Object *strip, *title, *item;
     int i;
@@ -1079,18 +1291,18 @@ static Object *PreviewMenu(int bg, int state)
 void CGUI :: CreateContextMenus()
 {
     treeclass = InitTreeGadgetClass();
-    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_BUILD};
+    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_BUILD, CTX_EXPANDALL};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_BUILD};
+    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_BUILD, CTX_COLLAPSEALL};
     static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO};
     static const uint32 sharedicon[] = {CTX_OPEN, CTX_RENAME, CTX_MOVE, CTX_DELETE};
 
-    m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 6, FALSE);
+    m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 7, FALSE);
     m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 6, FALSE);
     m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 6, TRUE);
     m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 6, FALSE);
-    m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 4, FALSE);
+    m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 5, FALSE);
     m_ctxmenu[CTXM_SHARED] = ContextMenu(shared, 2, FALSE);
     m_ctxmenu[CTXM_SHAREDICON] = ContextMenu(sharedicon, 4, FALSE);
     m_prevmenu[0] = PreviewMenu(m_cfg->GetPreviewBg(), 0);
@@ -1147,6 +1359,9 @@ void CGUI :: FreeContextMenus()
     free(m_expren);
     m_expren = NULL;
     m_expnren = 0;
+    free(m_expselx);
+    m_expselx = NULL;
+    m_expnselx = 0;
     m_expnopen = m_expmaxopen = 0;
 }
 
@@ -1278,6 +1493,13 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         break;
     case CTX_ADDINFO:
         ExpAddInfo();
+        break;
+    case CTX_COLLAPSEALL:
+        CollapseAll();
+        break;
+    case CTX_EXPANDALL:
+        if (copy.node != NULL)
+            ExpandAll(copy.node);
         break;
     case CTX_RENAME:
         ExpRename(&copy);

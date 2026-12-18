@@ -400,6 +400,16 @@ private:
         int     CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list);
         void    ExplorerOpenSelected();
         struct ExpEntry *KeyEntry();
+        void    CollapseAll();
+        void    ExpandAll(struct TreeNode *node);
+        char  (*m_expselx)[EXP_RELLEN]; /* more selected entries, from the project file */
+        int     m_expnselx;
+public:
+        void    ExpandNode(struct TreeNode *node);
+        size_t  ExplorerStateSize();
+        size_t  ExplorerStateWrite(uint8 *buf);
+        void    ExplorerStateRead(const uint8 *data, size_t size);
+private:
         void    DrawerMoved(const char *oldrel, const char *newrel);
         void    OpenDrawersMoved();
         char  (*m_expren)[2][EXP_RELLEN]; /* drawers renamed or moved: old, new */
@@ -605,6 +615,8 @@ public:
                 m_expfocus = FALSE;
                 m_expren = NULL;
                 m_expnren = 0;
+                m_expselx = NULL;
+                m_expnselx = 0;
                 m_ctxselnode = NULL;
                 m_ctxselgen = 0;
                 m_typelen = 0;

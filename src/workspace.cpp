@@ -49,7 +49,11 @@ extern char defname[];
      ISIZ: uint32 count, then count times: uint32 width, height and fit
            (FIT_...) of the last icon made from a picture, and the
            picture's name.
-     NSIZ: uint32 width, height: the size last chosen for New Icon. */
+     NSIZ: uint32 width, height: the size last chosen for New Icon.
+     EXPL: the explorer as it was: uint32 the first row shown, int32 the
+           current entry's kind (-1: none), uint32 count and the selected
+           entries (the current one first), uint32 count and the open
+           drawers; names NUL-terminated, relative. */
 
 #define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
 #define ICDP_FORM       ICDP_ID('F', 'O', 'R', 'M')
@@ -60,6 +64,7 @@ extern char defname[];
 #define ICDP_TRNS       ICDP_ID('T', 'R', 'N', 'S')
 #define ICDP_ISIZ       ICDP_ID('I', 'S', 'I', 'Z')
 #define ICDP_NSIZ       ICDP_ID('N', 'S', 'I', 'Z')
+#define ICDP_EXPL       ICDP_ID('E', 'X', 'P', 'L')
 #define ICDP_MAXSIZE    (1024 * 1024)
 
 static char projdirs[1024] = "";       /* where New/Open project start */
@@ -88,6 +93,8 @@ struct ProjFile
     const uint8 *isiz;          /* the ISIZ chunk's data, or NULL */
     uint32 isizsize;
     uint32 neww, newh;          /* NSIZ, or 0 */
+    const uint8 *expl;          /* the EXPL chunk's data, or NULL */
+    uint32 explsize;
 };
 
 /* Reads a project file; FALSE if it is not one. */
@@ -152,6 +159,11 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
         {
             pf->isiz = pf->data + off + 8;
             pf->isizsize = size;
+        }
+        else if (id == ICDP_EXPL && size >= 16)
+        {
+            pf->expl = pf->data + off + 8;
+            pf->explsize = size;
         }
         else if (id == ICDP_NSIZ && size >= 8)
         {
@@ -282,15 +294,20 @@ BOOL CGUI :: SaveSession()
     uint8 *buf;
     size_t plen, len, tabsat;
     uint32 count = 0, current = 0;
+    size_t explsize;
     BOOL ok;
     int i;
 
     if (m_projfile[0] == '\0')
         return TRUE;
+    /* The explorer as it is now. */
+    if (m_hasexplorer)
+        KeepExplorerState();
+    explsize = ExplorerStateSize() + 8;
     /* Header 12, TABS 16 + up to MAXDOCS names of at most 1022 bytes
        with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12,
        NSIZ 16. */
-    if ((buf = (uint8 *)malloc(52 + MAXDOCS * 1024 + 24 + 16 + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
+    if ((buf = (uint8 *)malloc(52 + MAXDOCS * 1024 + 24 + 16 + explsize + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
         return FALSE;
     StoreExplorerWidth();
     snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
@@ -370,6 +387,18 @@ BOOL CGUI :: SaveSession()
         }
         PutU32(buf + at + 4, len - at - 8);
         PutU32(buf + at + 8, n);
+        if (len & 1)
+            buf[len++] = 0;
+    }
+    /* The explorer last: the settings above matter more, if the file
+       is full. */
+    if (len + explsize < ICDP_MAXSIZE - 1)
+    {
+        size_t n = ExplorerStateWrite(buf + len + 8);
+
+        PutU32(buf + len, ICDP_EXPL);
+        PutU32(buf + len + 4, n);
+        len += 8 + n;
         if (len & 1)
             buf[len++] = 0;
     }
@@ -586,6 +615,9 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     }
     m_expshare = pf.expwidth >= 50 && pf.expwidth <= 600 ? (int32)pf.expwidth : 150;
     m_expfresh = TRUE;      /* the window is built again with it */
+    /* The drawers that were open, the selection, the scroll. */
+    if (pf.expl != NULL)
+        ExplorerStateRead(pf.expl, pf.explsize);
     if (pf.trns != NULL)
     {
         const uint8 *s = pf.trns + 4, *end = pf.trns + pf.trnssize;

@@ -139,6 +139,7 @@ The OpenAmiga.org project page described the goal like this:
   - An Edit menu: Undo, Redo, Copy, Copy Merged and Paste. Copy Merged (also Ctrl+Shift+C) copies what you see: all shown layers with their effects, from the selection or the whole icon.
   - .iced files and the project file (.icedp) are IFF files (FORM ICED, FORM ICDP). 2.0 beta 1's .iconproject files still open.
   - The explorer: Home, End, Page Up and Page Down; after a click in it, Return opens the selected entries, Del deletes them and typing a name jumps to it. A right-click selects at once, and renamed or moved drawers stay open.
+  - The project remembers the explorer's open drawers, selection and scroll position. Expand all (and * on the keypad) opens a drawer and all drawers in it; Collapse all closes every drawer.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window. A project file (name.icedp) opens its project.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.

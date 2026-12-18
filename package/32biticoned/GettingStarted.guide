@@ -723,7 +723,10 @@ jumps to the first entry shown that starts with it (after a pause of a
 second, typing starts a new name; Esc ends it).
 
 A renamed or moved drawer stays open if it was, and so do the drawers
-in it.
+in it. The project remembers which drawers were open, what was selected
+and how far the explorer was scrolled, and shows them so when it opens
+again; what was renamed, moved or deleted outside iconed meanwhile is
+left out (a drawer renamed outside shows closed).
 
 The right mouse button over the explorer selects the entry under the
 pointer (an entry in the selection keeps the selection) and gives its
@@ -753,6 +756,11 @@ menu:
    Build            Builds the icon, or the icons in the drawer and
                     its drawers (below the last entry: all of them);
                     on a selected entry, the whole selection.
+   Expand all       Over a drawer: opens it and all the drawers in
+                    it (* on the keypad does the same for the
+                    selected drawer, after a click in the
+                    explorer).
+   Collapse all     Below the last entry: closes every drawer.
 
 @{b}Save and Export in a project@{ub}
 
