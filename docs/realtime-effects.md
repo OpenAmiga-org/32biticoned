@@ -1,6 +1,6 @@
 # Realtime effects (plan)
 
-Status: agreed with the user (2026-12-18). Steps 1, 1a, 2 and 3 are built.
+Status: agreed with the user (2026-12-18). Steps 1, 1a and 2 to 5 are built.
 
 ## The goal
 
@@ -379,8 +379,37 @@ The user agreed to each of these.
      run on their own.
 4. **Painting:** dirty rectangles from the paint code, `FxApplyRect`,
    and throttling (step 1 says both are needed above 64 x 64).
+   Done 2026-12-18 with step 5:
+   - `FxApplyRect` works out a rectangle from the pixels within the
+     effects' reach (`FxReach`); fxtest checks that it gives exactly
+     the whole picture's pixels. On this PC a stroke step at 256 x 256
+     with every effect costs 0.5 ms against 4 ms for the whole layer
+     (fxtime prints "one step").
+   - `RedrawIconPart` marks the stroke's rectangle (`FxDirtyRect`) and
+     shows it grown by the reach. A stroke's undo step
+     (`StrokeEnd` → `StoreRegion(..., shown)`, and `StoreOperation`
+     of the older polygon code) uses `MarkEdited`, which does not
+     mark the whole layer; everything else still goes through
+     `MarkChanged`. `RestoreTemp` (a polygon given up) and a stroke
+     taken back for lack of memory mark the whole layer.
+   - While painting, the effects are worked out at most every 40 ms
+     (`FX_REDRAW_MS`); the moves in between show the last look, and
+     the part left over is shown with effects on the next move or on
+     release (`FxFlush`, from `PaintNew` and `Paint`); `ShowDoc`
+     forgets it when another icon is shown.
 5. **Effects window:** opens with the stored settings, on/off
    checkboxes, and Use stores the settings (`OP_EFFECTS` and undo).
+   Done 2026-12-18:
+   - A moved slider switches its effect on; Glow Default switches
+     brightness and glow on, Shadow Default switches the shadow off.
+   - Each layer has its own shadow colour; the colour button shows it
+     with a pen of its own. A layer with no effects starts with the
+     current colour, and is stored as no effects (all zero) when
+     nothing is set, so its project stays version 2.
+   - `OP_EFFECTS` keeps the old and new effects. Undo puts back the
+     `fxold` of the oldest effects step in the list (the effects that
+     go with `m_undobm`), then replays; with none in the list, the
+     effects are left alone.
 6. **The rules in 7:** Apply Effects, Merge, Copy Image.
 7. **Docs and the guest test:**
    - update the guide, the readme and this file;

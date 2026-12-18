@@ -204,6 +204,9 @@ void CGUI :: Redo()
         case OP_IMAGE:
             WriteRegion(op->pixels, op->endx, op->startx, op->starty, op->endx, op->endy);
             break;
+        case OP_EFFECTS:
+            m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
+            break;
         }
     }
     m_currentop[m_state] = op;
@@ -228,6 +231,7 @@ void CGUI :: Undo()
     alpharp.BitMap = m_proj->GetAlphaBitMap(m_state);
     IGraphics->BltBitMap(m_undobm[m_state], 0, 0, m_proj->GetBitMap(m_state), 0, 0, 256, 256, 0xC0, 0xFF, NULL);
     CopyARGBToAlpha();
+    UndoBaseEffects();
     checkpoint = (struct Operation *)m_currentop[m_state]->node.ln_Succ;
     while (checkpoint->node.ln_Succ != NULL)
     {
@@ -346,10 +350,29 @@ void CGUI :: Undo()
         case OP_IMAGE:
             WriteRegion(op->pixels, op->endx, op->startx, op->starty, op->endx, op->endy);
             break;
+        case OP_EFFECTS:
+            m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
+            break;
         }
     }
     CopyAlphaToARGB();
     m_begin = FALSE;
+}
+
+/* The effects the undo list starts from (what its pixels in m_undobm
+   had): those before the oldest effects step in it; with none in it,
+   the effects have not changed since and are left as they are. */
+void CGUI :: UndoBaseEffects()
+{
+    struct Operation *op;
+
+    for (op = (struct Operation *)m_undobuffer[m_state].lh_TailPred; op->node.ln_Pred != NULL;
+        op = (struct Operation *)op->node.ln_Pred)
+        if (op->mode == OP_EFFECTS)
+        {
+            m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxold);
+            return;
+        }
 }
 
 void CGUI :: CopyBuffer(int state)
@@ -404,7 +427,13 @@ void CGUI :: FlushBuffer(int state)
 void CGUI :: StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color)
 {
     struct Operation *op;
-    MarkChanged();
+
+    /* Strokes and shapes were shown by RedrawIconPart, which marked the
+       part of the effects they change; Clear changes everything. */
+    if (mode == OP_CLEAR)
+        MarkChanged();
+    else
+        MarkEdited();
 
     op = (struct Operation *)m_undobuffer[m_state].lh_Head;
     if (op->mode == mode && op->startx == sx && op->starty == sy && op->endx == ex && op->endy == ey && op->color == color)
@@ -485,6 +514,7 @@ void CGUI :: RestoreTemp()
         else
             curbm = m_proj->GetAlphaBitMap(m_state);
         IGraphics->BltBitMap(m_tempbm, 0, 0, curbm, 0, 0, 256, 256, 0xC0, 0xFF, NULL);
+        m_proj->FxDirty(m_proj->GetCurLayer());
         m_begin = FALSE;
     }
 }
@@ -789,6 +819,9 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
         if (m_hassel)
             PostRedraw();
     }
+    /* Released: what was left without effects gets them. */
+    if (!selected)
+        FxFlush();
 }
 
 void CGUI :: ClearIcon(int state)

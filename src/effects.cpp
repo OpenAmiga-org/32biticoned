@@ -572,6 +572,44 @@ int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int width)
     return x < FX_SIZE_MIN ? FX_SIZE_MIN : (x > 100 ? 100 : x);
 }
 
+int FxApplyRect(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p,
+    int x0, int y0, int x1, int y1)
+{
+    int r = FxReach(p), wx0, wy0, wx1, wy1, ww, wh, y;
+    uint32_t *a, *b;
+
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > w - 1) x1 = w - 1;
+    if (y1 > h - 1) y1 = h - 1;
+    if (x0 > x1 || y0 > y1)
+        return 1;
+    /* Everything a pixel of the rectangle depends on: the effects treat
+       what is outside the picture as transparent, so cutting it out
+       there changes nothing inside the rectangle. */
+    wx0 = x0 - r < 0 ? 0 : x0 - r;
+    wy0 = y0 - r < 0 ? 0 : y0 - r;
+    wx1 = x1 + r > w - 1 ? w - 1 : x1 + r;
+    wy1 = y1 + r > h - 1 ? h - 1 : y1 + r;
+    ww = wx1 - wx0 + 1;
+    wh = wy1 - wy0 + 1;
+    a = (uint32_t *)malloc((size_t)ww * wh * 4 * 2);
+    if (a == NULL)
+        return 0;
+    b = a + ww * wh;
+    for (y = 0; y < wh; y++)
+        memcpy(a + y * ww, src + (wy0 + y) * stride + wx0, ww * 4);
+    if (!FxApply(a, b, ww, wh, ww, p))
+    {
+        free(a);
+        return 0;
+    }
+    for (y = y0; y <= y1; y++)
+        memcpy(dst + y * stride + x0, b + (y - wy0) * ww + (x0 - wx0), (x1 - x0 + 1) * 4);
+    free(a);
+    return 1;
+}
+
 int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p)
 {
     int x, y, ok = 1;
@@ -632,9 +670,16 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
 int LayerFxReach(const struct LayerFx *f)
 {
     struct FxParams p;
-    int r = 0, sx, sy, blur = 0;
 
     LayerFxParams(f, &p);
+    return FxReach(&p);
+}
+
+int FxReach(const struct FxParams *pp)
+{
+    struct FxParams p = *pp;
+    int r = 0, sx, sy, blur = 0;
+
     if (p.glow > 0)
         r = p.glow;
     if (p.shadowx != 0 || p.shadowy != 0 || p.shadowsoft > 0)

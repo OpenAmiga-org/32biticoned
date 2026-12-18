@@ -391,8 +391,9 @@ icon file has no layers. To keep them,
 
 An .iced file (name.iced: an icon "frozen" with all its layers) keeps an
 icon exactly as you work on it: every layer with its name and whether
-it is hidden, both images, and everything else of the icon - its type,
-tool types, default tool and position. Use it to go on with an icon
+it is hidden, both images with their @{"effects" LINK Effects}, and
+everything else of the icon - its type, tool types, default tool and
+position. Use it to go on with an icon
 later; use Save icon to make the icon itself.
 
    @{b}Open@{ub}               (toolbar, or Icon/Open..., Amiga+O)
@@ -408,7 +409,8 @@ later; use Save icon to make the icon itself.
 When you save over an existing .iced file, iconed writes the new file
 first, so the old one stays if the save fails. Files saved by 2.0 beta
 1 (name.iconproject) open too; Save with layers then writes name.iced
-beside them.
+beside them. Older versions of iconed can't open an .iced file whose layers
+have effects; files without effects open in them as before.
 
 @ENDNODE
 
@@ -581,13 +583,27 @@ The Effects button opens the Effects window for the image you edit. It
 shows the result zoomed and at its real size while you move the
 sliders, with all the visible layers.
 
+The effects are live: each layer keeps them, and iconed draws them
+over the layer's own pixels, which they never change. You can change
+them at any time: move the shadow, switch the glow off and on again.
+Painting on a layer with effects shows them at once (a stroke on a
+layer with a glow glows). The normal and the selected image each have
+their own effects. Only the icon that is saved (Save Icon, Export and
+Build) has the effects in its pixels; the .iced file keeps the clean
+pixels and the effects.
+
    @{b}Layer@{ub}        The layer the sliders work on; it starts at
-                the current layer. Each layer keeps its own
-                settings and its own Undo and Redo while the
-                window is open, so every layer can have different
-                effects: choose a layer, set its effects, choose
-                the next. Only the visible layers are offered:
-                hidden layers are not shown and not changed.
+                the current layer. The window starts with each
+                layer's effects, and each layer has its own Undo
+                and Redo while the window is open, so every layer
+                can have different effects: choose a layer, set
+                its effects, choose the next. Only the visible
+                layers are offered: hidden layers are not shown
+                and not changed.
+
+Each effect has a switch, the checkbox in front of it. Switching an
+effect off keeps its settings for when it is switched on again.
+Moving a slider of an effect that is off switches it on.
 
    @{b}Brightness@{ub}   Left darker, right brighter.
    @{b}Glow@{ub}         A yellow glow around the picture, wider to
@@ -604,19 +620,20 @@ sliders, with all the visible layers.
                 The @{b}Colour@{ub} button shows the shadow's colour.
                 Click it to open the Colour window: the same palette,
                 colour wheel and sliders as in the main window. The
-                colour you choose there is the shadow's colour and
-                also the current colour of the main window. Close
-                the window to go back to the effects. All layers
-                share the shadow colour.
+                colour you choose there is the chosen layer's shadow
+                colour and also the current colour of the main
+                window. Close the window to go back to the effects.
+                Each layer has its own shadow colour; a layer with
+                no effects yet starts with the current colour.
 
 Each effect has a @{b}Default@{ub} button:
 
    - Brightness: back to 0.
    - Glow: the look of the AmigaOS 4 selected images (every colour
      84 darker and a 5 pixel glow), measured on the icons that come
-     with AmigaOS 4.
-   - Shadow: the three sliders back to 0, no shadow (the colour
-     stays).
+     with AmigaOS 4; it switches brightness and glow on.
+   - Shadow: the three sliders back to 0 and the shadow off (the
+     colour stays).
 
 The effects are applied in that order: brightness, glow, shadow.
 So the brightness does not change the glow, and the glow casts a
@@ -627,11 +644,13 @@ The buttons at the bottom:
    @{b}Undo, Redo@{ub}   Step through your changes to the chosen layer
                 in this window (keys u and o).
    @{b}Reset@{ub}        Removes all effects from the chosen layer.
-   @{b}Use@{ub}          Puts the effects into every layer that has
-                some; the main Undo takes each layer's back in one
-                step (choose the layer in the Layers panel first).
-   @{b}Cancel@{ub}       Closes the window and leaves the image as it
-                was.
+   @{b}Use@{ub}          Gives every layer whose effects you changed
+                its new effects; the main Undo takes each layer's
+                change back in one step (choose the layer in the
+                Layers panel first), together with its painting,
+                in the order you made them.
+   @{b}Cancel@{ub}       Closes the window and leaves the effects as
+                they were.
 
 @{b}A selected image in two clicks:@{ub} choose the selected image,
 use Images/Copy Image from the normal one if it is empty, open Effects
@@ -718,6 +737,9 @@ Undo (Ctrl+Z, or the Undo button) takes the last change back, Redo
 (Ctrl+Y, or the Redo button) does it again. Each icon, each image and
 each @{"layer" LINK Layers} has its own undo, so Undo always works on
 what you see in the view.
+
+Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
+with the painting on that layer and image.
 
 Not undone: Add, Remove, Rename and Move of layers, showing or hiding
 them, and Set sketchboard. The arrow buttons start the undo of the

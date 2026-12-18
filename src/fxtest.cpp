@@ -109,6 +109,52 @@ int main()
     a.p.shadowsoft = 0;
     CHECK(LayerFxReach(&a) == 3, "reach: sharp shadow");
 
+    /* A rectangle worked out on its own is exactly what the whole
+       picture gives there, for every effect and near the edges. */
+    {
+        static uint32_t src[80 * 80], full[80 * 80], part[80 * 80];
+        unsigned seed = 12345;
+        int t, bad = 0;
+
+        for (t = 0; t < 40; t++)
+        {
+            int i, x0, y0, x1, y1, x, y;
+
+            for (i = 0; i < 80 * 80; i++)
+            {
+                seed = seed * 1103515245 + 12345;
+                /* Sparse blobs: mostly transparent, some soft. */
+                src[i] = ((seed >> 16) % 9 == 0) ? ((seed >> 8) & 0xFFFFFF) | (((seed >> 24) % 2) ? 0xFF000000 : 0x80000000) : 0;
+            }
+            FxReset(&p);
+            p.brightness = (t % 3) * 30 - 30;
+            p.glow = t % 7;
+            p.shadowx = (t % 5) - 2;
+            p.shadowy = (t % 4) - 1;
+            p.shadowsoft = (t * 7) % (FX_SOFT_MAX + 1);
+            p.shadowcolor = 0x204060;
+            FxApply(src, full, 80, 80, 80, &p);
+            memset(part, 0x5A, sizeof(part));
+            seed = seed * 1103515245 + 12345;
+            x0 = (seed >> 8) % 80;
+            y0 = (seed >> 16) % 80;
+            x1 = x0 + (seed >> 4) % 20;
+            y1 = y0 + (seed >> 12) % 20;
+            CHECK(FxApplyRect(src, part, 80, 80, 80, &p, x0, y0, x1, y1), "FxApplyRect");
+            for (y = 0; y < 80; y++)
+                for (x = 0; x < 80; x++)
+                {
+                    int in = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+                    if (in ? part[y * 80 + x] != full[y * 80 + x] : part[y * 80 + x] != 0x5A5A5A5A)
+                        bad++;
+                }
+        }
+        CHECK(bad == 0, "rectangles match the whole picture, and nothing else is written");
+        if (bad)
+            printf("  %d pixels differ\n", bad);
+    }
+
     printf("%s (%d failures)\n", failures ? "FAILED" : "ok", failures);
     return failures != 0;
 }

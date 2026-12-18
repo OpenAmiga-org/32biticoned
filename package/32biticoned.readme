@@ -140,11 +140,18 @@ then writes the .info beside it, Save with layers writes to the same
 
 The Effects button, with the layer buttons, opens the Effects window
 for the image you edit. It shows the image zoomed and at its real
-size, with the effects applied while you drag. Its Layer chooser picks
-the layer the sliders work on: each layer keeps its own settings and
-Undo while the window is open, so every layer can have different
-effects (all layers share the shadow colour). Hidden layers are left
-out: they are not shown, offered or changed.
+size, with the effects applied while you drag. The effects are live:
+each layer keeps them for each image (normal and selected), and iconed
+draws them over the layer's own pixels, which they never change, so
+they can be changed at any time, and painting on a layer shows its
+effects at once. Save icon, Export and Build write the icon with the
+effects in its pixels; the .iced file keeps the clean pixels and the
+effects (older iconed versions can't open an .iced file with
+effects). Each effect has a switch that keeps its settings while it is
+off. The Layer chooser picks the layer the sliders work on: the window
+starts with each layer's effects, and each layer has its own Undo
+while the window is open and its own shadow colour. Hidden layers are
+left out: they are not shown, offered or changed.
 
 - Brightness: left darker, right brighter.
 - Glow: a yellow glow around the picture, wider to the right; off at
@@ -156,18 +163,20 @@ out: they are not shown, offered or changed.
   down (up to 16 pixels); both start in the middle, 0. Softness (0.0
   to 4.0 in steps of 0.1, from the left) blurs its edges; with
   softness and no offset it is a soft halo around the picture. The
-  Colour button shows the current colour; it opens a window with the
-  same palette, colour wheel and sliders as the main window, and the
-  colour chosen there becomes the current colour of the main window
-  too. Its Default button sets the three sliders back to 0, which is
-  no shadow.
+  Colour button shows the layer's shadow colour (the current colour
+  for a layer with no effects yet); it opens a window with the same
+  palette, colour wheel and sliders as the main window, and the colour
+  chosen there becomes the current colour of the main window too. Its
+  Default button sets the three sliders back to 0 and switches the
+  shadow off.
 
 The effects are applied in that order (brightness, glow, shadow),
 so the brightness does not change the glow, and the glow casts a shadow
 too. The Undo and Redo buttons (the same images as in the toolbox) step
 through your changes to the chosen layer, Reset removes its effects,
-Use puts the effects into every layer that has some (one step of the
-main Undo for each layer) and Cancel leaves the image as it was.
+Use gives every changed layer its new effects (one step of the main
+Undo for each layer, in turn with its painting) and Cancel leaves the
+effects as they were.
 
 The Transform button, next to Effects, opens the Transform window: the
 size (50% to 150%, with a Default button that makes room for the
@@ -207,6 +216,11 @@ domain.
 - Effects window: brightness and glow of the image, shown live, with
   undo/redo; its Default buttons give the look of the AmigaOS 4
   selected images; a Layer chooser gives each layer its own effects.
+- Live effects: each layer keeps its effects for each image and they
+  are drawn over its pixels, which they never change; each effect has
+  a switch; painting shows them at once; the main Undo takes effect
+  changes back; the saved icon has them in its pixels, the .iced file
+  keeps them as settings.
   Ctrl + mouse wheel zooms the image.
 - Transform window: size, rotation (exact quarter and half turns, or
   any angle), flips and moves of the layers about a centre marker that

@@ -56,6 +56,8 @@ struct IconLayer
         uint32 *fxbuf[2];
         BOOL fxdirty[2];                        /* fxbuf must be made again */
         uint32 fxw[2], fxh[2];                  /* the icon size fxbuf was made at */
+        BOOL fxrset[2];                         /* fxr: a part of fxbuf to make again */
+        int fxr[2][4];                          /* x0, y0, x1, y1 */
 };
 
 void ClearBitMap(struct BitMap *bm);
@@ -85,6 +87,7 @@ private:
         uint32 m_width, m_height;
         struct IconLayer *m_layer[MAXLAYERS];
         int m_numlayers, m_curlayer, m_layerseq;
+        BOOL m_fxdefer;
         struct BitMap *m_viewbm[2];             /* all layers together */
         uint32 *m_viewbuf, *m_tmpbuf;           /* 256 x 256 ARGB each */
         char m_projname[1024];                   /* project file, "" if none */
@@ -108,6 +111,7 @@ public:
                 m_alphabm[0] = m_alphabm[1] = NULL;
                 m_numlayers = m_curlayer = 0;
                 m_layerseq = 0;
+                m_fxdefer = FALSE;
                 m_viewbm[0] = m_viewbm[1] = NULL;
                 m_viewbuf = m_tmpbuf = NULL;
                 m_projname[0] = '\0';
@@ -202,6 +206,11 @@ public:
         const struct LayerFx *GetLayerFx(int i, int state) { return &m_layer[i]->fx[state]; }
         void SetLayerFx(int i, int state, const struct LayerFx *f);
         void FxDirty(int i);
+        /* Only what pixels x0, y0 - x1, y1 of layer i's image can change. */
+        void FxDirtyRect(int i, int state, int x0, int y0, int x1, int y1);
+        /* While set, out of date parts are not worked out (the last look
+           is drawn): for strokes that come faster than the effects. */
+        void SetFxDefer(BOOL defer) { m_fxdefer = defer; }
         static void FreeFx(struct IconLayer *l);
         uint32 *FxLook(int i, int state);
         void Compose(int state, int lo, int hi, int x0, int y0, int x1, int y1, uint32 *out);

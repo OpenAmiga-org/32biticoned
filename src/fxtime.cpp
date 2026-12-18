@@ -1,5 +1,6 @@
 /* Times FxApply on the whole layer at 64, 128 and 256 pixels
-   (docs/realtime-effects.md, 3a). Build: make fxtime. */
+   (docs/realtime-effects.md, 3a), and FxApplyRect for a stroke's step
+   (an 8 x 8 change). Build: make fxtime. */
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
@@ -67,6 +68,23 @@ int main(void)
             } while (t < 1500.0 && runs < 2000);
             printf("%3d x %-3d %-18s %8.2f ms  (%d runs)\n", n, n, cases[ci].name, t / runs, runs);
             fflush(stdout);
+            if (p.size == 100 && FxReach(&p) > 0)
+            {
+                /* One stroke step: 8 x 8 pixels changed in the middle,
+                   everything they reach worked out again. */
+                int r = FxReach(&p), c = n / 2;
+
+                runs = 0;
+                t0 = now();
+                do
+                {
+                    FxApplyRect(src, dst, n, n, 256, &p, c - 4 - r, c - 4 - r, c + 3 + r, c + 3 + r);
+                    runs++;
+                    t = now() - t0;
+                } while (t < 1500.0 && runs < 2000);
+                printf("%3d x %-3d %-18s %8.2f ms  one step (reach %d)\n", n, n, cases[ci].name, t / runs, r);
+                fflush(stdout);
+            }
         }
     }
     return 0;

@@ -1,8 +1,10 @@
-/* The Effects window: brightness, glow and shadow of the image you
-   edit, shown live, with its own undo/redo. Modal to the main window. A
-   chooser picks the layer the sliders work on (only the visible layers:
-   hidden ones are neither shown nor changed); each layer keeps its own
-   settings and undo while the window is open, and Use applies them all. */
+/* The Effects window: the live effects (brightness, glow and shadow) of
+   the layers of the image you edit, each with a switch, shown live, with
+   its own undo/redo. Modal to the main window. A chooser picks the layer
+   the sliders work on (only the visible layers: hidden ones are neither
+   shown nor changed); the window opens with each layer's stored effects,
+   and Use stores the changed ones in their layers (one undo step each),
+   which then draw them over their own pixels. */
 
 #define ALL_REACTION_CLASSES
 #define ALL_REACTION_MACROS
@@ -28,6 +30,7 @@
 enum
 {
     FXID_BRIGHT = FXPV_NATURAL + 1, FXID_BRIGHTDEF, FXID_GLOW, FXID_GLOWDEF,
+    FXID_BRIGHTON, FXID_GLOWON, FXID_SHADOWON,
     FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_LAYER, FXID_COUNT
 };
@@ -40,8 +43,10 @@ struct FxLayer
 {
     uint32_t *src;          /* the layer as it is, 256 pixels per row */
     uint32_t *dst;          /* with its effects; NULL until it has some */
-    struct FxParams hist[FX_HISTORY];
+    struct LayerFx hist[FX_HISTORY];
     int pos, top;           /* current entry, last entry */
+    struct LayerFx orig;    /* its stored effects (with the colour the
+                               window starts from when it has none) */
     BOOL hidden;            /* left out of the picture, never changed */
     BOOL ok;                /* dst holds the effects (not out of memory) */
 };
@@ -55,17 +60,19 @@ struct FxState
                                (the chooser's entries) */
     uint32_t *below, *above;    /* the visible layers under and over the
                                chosen one, with their effects */
-    uint32_t shadowcolor;   /* the current colour when the window opened */
+    uint32_t shadowcolor;   /* the current colour when the window opened:
+                               the shadow colour of layers with no effects */
+    struct ColorMap *cm;    /* the screen's, for the colour button's pen */
+    LONG pen;               /* that pen, -1 when none was given */
+    uint32_t pencolor;      /* its colour */
 };
 
-/* TRUE when the layer has effects to apply. */
-static BOOL FxHasEffects(const struct FxState *fx, const struct FxLayer *l)
+/* Same effects (the size is not one). */
+static BOOL FxSame(const struct LayerFx *a, const struct LayerFx *b)
 {
-    struct FxParams r;
-
-    FxReset(&r);
-    r.shadowcolor = fx->shadowcolor;
-    return memcmp(&l->hist[l->pos], &r, sizeof(r)) != 0;
+    return a->on == b->on && a->p.brightness == b->p.brightness && a->p.glow == b->p.glow &&
+        a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
+        a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor;
 }
 
 static inline uint32_t FxPixel(const struct FxLayer *l, int k)
@@ -118,6 +125,8 @@ static void FxFree(struct FxState *fx)
 {
     int i;
 
+    if (fx->pen >= 0)
+        IGraphics->ReleasePen(fx->cm, fx->pen);
     if (fx->layer != NULL)
         for (i = 0; i < fx->n; i++)
         {
@@ -284,6 +293,16 @@ static Object *FxColourButton(Object **gad, int id, LONG pen)
     EndObject;
 }
 
+Object *FxCheckBox(Object **gad, int id, const char *text)
+{
+    return gad[id] = CheckBoxObject,
+        GA_ID, id,
+        GA_RelVerify, TRUE,
+        text != NULL ? GA_Text : TAG_IGNORE, text,
+        GA_Selected, FALSE,
+    EndObject;
+}
+
 Object *FxButton(Object **gad, int id, const char *text)
 {
     return gad[id] = ButtonObject,
@@ -374,61 +393,129 @@ Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *
     EndObject;
 }
 
-static void FxGet(struct FxState *fx, Object **gad, struct FxParams *p)
+static BOOL FxChecked(Object *gad)
 {
+    uint32 v = 0;
+
+    IIntuition->GetAttr(GA_Selected, gad, &v);
+    return v != 0;
+}
+
+/* The chosen layer's effects from the gadgets (its colour from its
+   history). */
+static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
+{
+    struct FxLayer *l = &fx->layer[fx->sel];
+    uint32_t color = l->hist[l->pos].p.shadowcolor;     /* f may be that entry */
     uint32 v;
 
+    FxReset(&f->p);
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_BRIGHT], &v);
-    p->brightness = (int32)v;
+    f->p.brightness = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_GLOW], &v);
-    p->glow = (int32)v;
-    p->size = 100;  /* in the Transform window */
+    f->p.glow = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWX], &v);
-    p->shadowx = (int32)v;
+    f->p.shadowx = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWY], &v);
-    p->shadowy = (int32)v;
+    f->p.shadowy = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_SHADOWSOFT], &v);
-    p->shadowsoft = (int32)v;
-    p->shadowcolor = fx->shadowcolor;
+    f->p.shadowsoft = (int32)v;
+    f->p.shadowcolor = color;
+    f->on = (FxChecked(gad[FXID_BRIGHTON]) ? LFX_BRIGHT : 0) | (FxChecked(gad[FXID_GLOWON]) ? LFX_GLOW : 0) |
+        (FxChecked(gad[FXID_SHADOWON]) ? LFX_SHADOW : 0);
 }
 
-static void FxSet(Object **gad, struct Window *win, const struct FxParams *p)
+/* The colour button shows the shadow colour (a pen of its own). */
+static void FxPen(struct FxState *fx, Object **gad, struct Window *win, uint32_t color)
 {
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_BRIGHT], win, NULL, SLIDER_Level, p->brightness, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_GLOW], win, NULL, SLIDER_Level, p->glow, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWX], win, NULL, SLIDER_Level, p->shadowx, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWY], win, NULL, SLIDER_Level, p->shadowy, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWSOFT], win, NULL, SLIDER_Level, p->shadowsoft, TAG_DONE);
+    LONG pen;
+
+    if (fx->pen >= 0 && fx->pencolor == color)
+        return;
+    pen = IGraphics->ObtainBestPen(fx->cm, ((color >> 16) & 0xFF) * 0x01010101, ((color >> 8) & 0xFF) * 0x01010101,
+        (color & 0xFF) * 0x01010101, OBP_Precision, PRECISION_EXACT, TAG_DONE);
+    if (pen < 0)
+        return;
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWCOLOUR], win, NULL,
+        BUTTON_BackgroundPen, pen, BUTTON_FillPen, pen, TAG_DONE);
+    if (fx->pen >= 0)
+        IGraphics->ReleasePen(fx->cm, fx->pen);
+    fx->pen = pen;
+    fx->pencolor = color;
 }
 
-/* Works out the chosen layer's effects from the sliders: TRUE when they
-   are in its dst (or it has none). */
-static BOOL FxRun(struct FxState *fx, struct FxLayer *l, const struct FxParams *p)
+static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const struct LayerFx *f)
 {
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_BRIGHT], win, NULL, SLIDER_Level, f->p.brightness, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_GLOW], win, NULL, SLIDER_Level, f->p.glow, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWX], win, NULL, SLIDER_Level, f->p.shadowx, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWY], win, NULL, SLIDER_Level, f->p.shadowy, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWSOFT], win, NULL, SLIDER_Level, f->p.shadowsoft, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_BRIGHTON], win, NULL, GA_Selected, (f->on & LFX_BRIGHT) != 0, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_GLOWON], win, NULL, GA_Selected, (f->on & LFX_GLOW) != 0, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWON], win, NULL, GA_Selected, (f->on & LFX_SHADOW) != 0, TAG_DONE);
+    FxPen(fx, gad, win, f->p.shadowcolor);
+}
+
+/* Works out a layer's look with these effects: TRUE when they are in
+   its dst (or it has none). */
+static BOOL FxRun(struct FxState *fx, struct FxLayer *l, const struct LayerFx *f)
+{
+    struct FxParams p;
+
+    LayerFxParams(f, &p);
     if (l->dst == NULL && (l->dst = (uint32_t *)calloc(256 * 256, 4)) == NULL)
         return l->ok = FALSE;
-    return l->ok = FxApply(l->src, l->dst, fx->pv.w, fx->pv.h, 256, p) != 0;
+    return l->ok = FxApply(l->src, l->dst, fx->pv.w, fx->pv.h, 256, &p) != 0;
+}
+
+/* A slider moved while its effect is off: it is switched on, since that
+   is what the change is for. */
+static void FxSwitchOn(struct FxState *fx, Object **gad, struct Window *win, struct LayerFx *f)
+{
+    const struct LayerFx *h = &fx->layer[fx->sel].hist[fx->layer[fx->sel].pos];
+
+    if (!(f->on & LFX_BRIGHT) && f->p.brightness != h->p.brightness)
+    {
+        f->on |= LFX_BRIGHT;
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_BRIGHTON], win, NULL, GA_Selected, TRUE, TAG_DONE);
+    }
+    if (!(f->on & LFX_GLOW) && f->p.glow != h->p.glow)
+    {
+        f->on |= LFX_GLOW;
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_GLOWON], win, NULL, GA_Selected, TRUE, TAG_DONE);
+    }
+    if (!(f->on & LFX_SHADOW) && (f->p.shadowx != h->p.shadowx || f->p.shadowy != h->p.shadowy ||
+        f->p.shadowsoft != h->p.shadowsoft))
+    {
+        f->on |= LFX_SHADOW;
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWON], win, NULL, GA_Selected, TRUE, TAG_DONE);
+    }
 }
 
 static void FxShow(struct FxState *fx, Object **gad, struct Window *win)
 {
-    struct FxParams p;
+    struct LayerFx p;
 
     FxGet(fx, gad, &p);
+    FxSwitchOn(fx, gad, win, &p);
     FxRun(fx, &fx->layer[fx->sel], &p);
     FxCompose(fx);
     IIntuition->RefreshGList((struct Gadget *)gad[FXPV_ZOOMED], win, NULL, 1);
     IIntuition->RefreshGList((struct Gadget *)gad[FXPV_NATURAL], win, NULL, 1);
 }
 
-/* Remembers the sliders' values as a new undo step. */
-static void FxPush(struct FxState *fx, Object **gad, struct Window *win)
+/* Remembers the gadgets' values as a new undo step; slider: one was
+   moved (it switches its effect on). */
+static void FxPush(struct FxState *fx, Object **gad, struct Window *win, BOOL slider = FALSE)
 {
     struct FxLayer *l = &fx->layer[fx->sel];
-    struct FxParams p;
+    struct LayerFx p;
 
     FxGet(fx, gad, &p);
-    if (memcmp(&p, &l->hist[l->pos], sizeof(p)) == 0)
+    if (slider)
+        FxSwitchOn(fx, gad, win, &p);
+    if (FxSame(&p, &l->hist[l->pos]))
         return;
     if (l->pos == FX_HISTORY - 1)
     {
@@ -456,7 +543,7 @@ void CGUI :: Effects()
     struct FxState *fx;
     struct Window *mainwin, *win;
     Object *gad[FXID_COUNT], *fxwin;
-    struct FxParams p;
+    struct LayerFx p;
     uint32 sigmask, result, use = FALSE;
     uint16 code;
     BOOL done = FALSE;
@@ -484,6 +571,8 @@ void CGUI :: Effects()
     }
     if ((fx = (struct FxState *)calloc(1, sizeof(*fx))) == NULL)
         return;
+    fx->pen = -1;
+    fx->cm = m_s->ViewPort.ColorMap;
     fx->n = m_proj->GetNumLayers();
     fx->sel = m_proj->GetCurLayer();
     fx->layer = (struct FxLayer *)calloc(fx->n, sizeof(struct FxLayer));
@@ -516,8 +605,15 @@ void CGUI :: Effects()
         ri.Memory = l->src;
         IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
         l->hidden = m_proj->GetLayer(i)->hidden;
-        FxReset(&l->hist[0]);
-        l->hist[0].shadowcolor = fx->shadowcolor;
+        /* Its stored effects; one with none starts with the current
+           colour for the shadow. */
+        l->orig = *m_proj->GetLayerFx(i, m_state);
+        l->orig.p.size = 100;
+        if (!LayerFxStored(&l->orig))
+            l->orig.p.shadowcolor = fx->shadowcolor;
+        l->hist[0] = l->orig;
+        if (!l->hidden && LayerFxActive(&l->orig))
+            FxRun(fx, l, &l->orig);
     }
     /* The chooser: the visible layers, the top one first. It starts at the
        current layer, or the top visible one when that is hidden. */
@@ -568,18 +664,25 @@ void CGUI :: Effects()
                 EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Layer", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxCheckBox(gad, FXID_BRIGHTON, NULL),
+                    CHILD_WeightedWidth, 0,
                     LAYOUT_AddChild, FxSlider(gad, FXID_BRIGHT, FX_BRIGHT_MIN, FX_BRIGHT_MAX, 0),
                     LAYOUT_AddChild, FxButton(gad, FXID_BRIGHTDEF, "Defau_lt"),
                     CHILD_WeightedWidth, 0,
                 EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Brightness", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxCheckBox(gad, FXID_GLOWON, NULL),
+                    CHILD_WeightedWidth, 0,
                     LAYOUT_AddChild, FxSlider(gad, FXID_GLOW, 0, FX_GLOW_MAX, 0),
                     LAYOUT_AddChild, FxButton(gad, FXID_GLOWDEF, "_Default"),
                     CHILD_WeightedWidth, 0,
                 EndObject,
                 CHILD_Label, LabelObject, LABEL_Text, "Glow", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxCheckBox(gad, FXID_SHADOWON, NULL),
+                    CHILD_WeightedWidth, 0,
+                    CHILD_WeightedHeight, 0,
                     LAYOUT_AddChild, VGroupObject,
                         LAYOUT_AddChild, FxSlider(gad, FXID_SHADOWX, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
                         CHILD_Label, LabelObject, LABEL_Text, "Horizontal", LabelEnd,
@@ -622,6 +725,7 @@ void CGUI :: Effects()
     {
         /* The main window takes no input meanwhile. */
         IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+        FxSet(fx, gad, win, &fx->layer[fx->sel].hist[0]);
         FxUndoButtons(fx, gad, win);
         IIntuition->GetAttr(WINDOW_SigMask, fxwin, &sigmask);
         while (!done)
@@ -646,56 +750,63 @@ void CGUI :: Effects()
                     case FXID_SHADOWY:
                     case FXID_SHADOWSOFT:
                         fx->pv.dirty = TRUE;
+                        FxPush(fx, gad, win, TRUE);
+                        break;
+                    case FXID_BRIGHTON:
+                    case FXID_GLOWON:
+                    case FXID_SHADOWON:
+                        fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_BRIGHTDEF:
                         FxGet(fx, gad, &p);
-                        p.brightness = 0;
-                        FxSet(gad, win, &p);
+                        p.p.brightness = 0;
+                        FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_GLOWDEF:
                         /* The look of the AmigaOS 4 selected images. */
                         FxGet(fx, gad, &p);
-                        p.brightness = fx_default_brightness;
-                        p.glow = fx_default_glow;
-                        FxSet(gad, win, &p);
+                        p.p.brightness = fx_default_brightness;
+                        p.p.glow = fx_default_glow;
+                        p.on |= LFX_BRIGHT | LFX_GLOW;
+                        FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
                     case FXID_SHADOWCOLOUR:
-                        /* The current colour, chosen in the colour window;
-                           it is the main window's colour, not an undo step. */
+                        /* The chosen layer's shadow colour, chosen in the
+                           colour window (it becomes the current colour
+                           too): an undo step of that layer. */
                         if (ColourWindow(fxwin))
                         {
-                            int j, k;
+                            struct FxLayer *l = &fx->layer[fx->sel];
 
-                            /* One shadow colour for all the layers. */
-                            fx->shadowcolor = (uint32_t)(m_red & 0xFF) << 16 | (uint32_t)(m_green & 0xFF) << 8 | (uint32_t)(m_blue & 0xFF);
-                            for (j = 0; j < fx->n; j++)
+                            FxGet(fx, gad, &p);
+                            p.p.shadowcolor = (uint32_t)(m_red & 0xFF) << 16 | (uint32_t)(m_green & 0xFF) << 8 | (uint32_t)(m_blue & 0xFF);
+                            if (!FxSame(&p, &l->hist[l->pos]))
                             {
-                                struct FxLayer *l = &fx->layer[j];
-
-                                for (k = 0; k <= l->top; k++)
-                                    l->hist[k].shadowcolor = fx->shadowcolor;
-                                /* Its look follows the colour too. */
-                                if (j != fx->sel && l->dst != NULL)
-                                    FxRun(fx, l, &l->hist[l->pos]);
+                                if (l->pos == FX_HISTORY - 1)
+                                {
+                                    memmove(&l->hist[0], &l->hist[1], (FX_HISTORY - 1) * sizeof(p));
+                                    l->pos--;
+                                }
+                                l->hist[++l->pos] = p;
+                                l->top = l->pos;
                             }
-                            FxStack(fx);
-                            IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWCOLOUR], win, NULL,
-                                BUTTON_BackgroundPen, m_pens[m_activepen], BUTTON_FillPen, m_pens[m_activepen], TAG_DONE);
+                            FxPen(fx, gad, win, p.p.shadowcolor);
                             fx->pv.dirty = TRUE;
                         }
                         break;
                     case FXID_SHADOWDEF:
                         /* No shadow. */
                         FxGet(fx, gad, &p);
-                        p.shadowx = 0;
-                        p.shadowy = 0;
-                        p.shadowsoft = 0;
-                        FxSet(gad, win, &p);
+                        p.p.shadowx = 0;
+                        p.p.shadowy = 0;
+                        p.p.shadowsoft = 0;
+                        p.on &= ~LFX_SHADOW;
+                        FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
@@ -705,7 +816,7 @@ void CGUI :: Effects()
 
                             if (l->pos > 0)
                             {
-                                FxSet(gad, win, &l->hist[--l->pos]);
+                                FxSet(fx, gad, win, &l->hist[--l->pos]);
                                 fx->pv.dirty = TRUE;
                             }
                         }
@@ -716,7 +827,7 @@ void CGUI :: Effects()
 
                             if (l->pos < l->top)
                             {
-                                FxSet(gad, win, &l->hist[++l->pos]);
+                                FxSet(fx, gad, win, &l->hist[++l->pos]);
                                 fx->pv.dirty = TRUE;
                             }
                         }
@@ -739,14 +850,17 @@ void CGUI :: Effects()
                                 fx->sel = fx->vis[k];
                                 FxStack(fx);
                                 l = &fx->layer[fx->sel];
-                                FxSet(gad, win, &l->hist[l->pos]);
+                                FxSet(fx, gad, win, &l->hist[l->pos]);
                                 fx->pv.dirty = TRUE;
                             }
                         }
                         break;
                     case FXID_RESET:
-                        FxReset(&p);
-                        FxSet(gad, win, &p);
+                        /* No effects; the colour stays. */
+                        FxGet(fx, gad, &p);
+                        p.on = 0;
+                        p.p.brightness = p.p.glow = p.p.shadowx = p.p.shadowy = p.p.shadowsoft = 0;
+                        FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
@@ -770,12 +884,8 @@ void CGUI :: Effects()
         }
         if (use)
         {
-            /* Every layer with effects; out of memory: leave all alone. */
             FxGet(fx, gad, &p);
             fx->layer[fx->sel].hist[fx->layer[fx->sel].pos] = p;
-            for (i = 0; i < fx->n && use; i++)
-                if (!fx->layer[i].hidden && FxHasEffects(fx, &fx->layer[i]) && !FxRun(fx, &fx->layer[i], &fx->layer[i].hist[fx->layer[i].pos]))
-                    use = FALSE;
         }
         IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
         /* Messages posted to our port meanwhile: let Handle() see them. */
@@ -785,19 +895,31 @@ void CGUI :: Effects()
         IIntuition->DisposeObject(fxwin);
     if (use)
     {
-        /* Each layer with effects in turn, as its own undo step; then the
-           layer that was current before. */
+        /* Each layer whose effects changed stores them, as its own undo
+           step; then the layer that was current before is again. */
         int cur = m_proj->GetCurLayer();
         BOOL ok = TRUE;
 
         for (i = 0; i < fx->n && ok; i++)
-            if (!fx->layer[i].hidden && FxHasEffects(fx, &fx->layer[i]))
-            {
-                SelectLayer(i);
-                ok = ApplyImage((const uint32 *)fx->layer[i].dst);
-            }
+        {
+            struct FxLayer *l = &fx->layer[i];
+            struct LayerFx f = l->hist[l->pos];
+
+            if (l->hidden || FxSame(&f, &l->orig))
+                continue;
+            /* Nothing at all: stored as none, so that the project file
+               needs no effects for it. */
+            if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
+                f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0))
+                memset(&f, 0, sizeof(f));
+            if (FxSame(&f, m_proj->GetLayerFx(i, m_state)))
+                continue;
+            SelectLayer(i);
+            ok = StoreEffects(m_proj->GetLayerFx(i, m_state), &f);
+        }
         SelectLayer(cur);
         LayersChanged();
+        ShowDoc();
         if (!ok)
         {
             /* The layers before it have their effects (Undo takes them
@@ -805,7 +927,7 @@ void CGUI :: Effects()
             struct EasyStruct es =
             {
                 sizeof(struct EasyStruct), 0, "32BitIconEd",
-                "Not enough memory: the effects of layer \"%s\"\nand the layers above it were not applied.", "OK"
+                "Not enough memory: the effects of layer \"%s\"\nand the layers above it were not stored.", "OK"
             };
 
             IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&mainwin);

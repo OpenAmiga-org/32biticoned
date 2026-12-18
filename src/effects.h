@@ -40,6 +40,15 @@ int FxDefaultSize(const uint32_t *src, int w, int h, int stride, int glow);
    overlap. Returns 0 when out of memory (dst then has no glow). */
 int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p);
 
+/* FxApply for the rectangle x0, y0 - x1, y1 (inclusive) of dst only:
+   reads src around it as far as the effects reach and gives exactly
+   the pixels FxApply gives there. p->size must be 100. Returns 0 when
+   out of memory (dst is then unchanged). */
+int FxApplyRect(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p,
+    int x0, int y0, int x1, int y1);
+/* How far the effects reach from a pixel (size 100). */
+int FxReach(const struct FxParams *p);
+
 /* The Transform window's changes, which are written into the pixels:
    flips, then rotation and size, all about one centre (by default the
    middle of the picture), then a move. */

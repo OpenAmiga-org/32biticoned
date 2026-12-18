@@ -1,6 +1,7 @@
 
 #define ALL_REACTION_CLASSES
 #define ALL_REACTION_MACROS
+#include <sys/time.h>
 #include <stdlib.h>
 #include <reaction/reaction.h>
 #include <reaction/reaction_macros.h>
@@ -353,8 +354,46 @@ BOOL CGUI :: ColourWindow(Object *refwin)
     return TRUE;
 }
 
+/* While painting on a layer with effects, they are worked out at most
+   this often (milliseconds); the moves in between show the stroke a
+   moment later. */
+#define FX_REDRAW_MS 40.0
+
+static BOOL fxflushing = FALSE;     /* FxFlush's redraw: marked already */
+
+/* Milliseconds, for the effects' pace while painting. */
+static double FxNow()
+{
+    struct timeval tv;
+
+    gettimeofday(&tv, NULL);
+    return tv.tv_sec * 1000.0 + tv.tv_usec / 1000.0;
+}
+
+/* The part of the view a stroke left without its effects, shown with
+   them (on release). */
+void CGUI :: FxFlush()
+{
+    if (m_fxpendset && m_proj != NULL)
+    {
+        int32 b[4] = {m_fxpend[0], m_fxpend[1], m_fxpend[2], m_fxpend[3]};
+
+        m_fxpendset = FALSE;
+        if (b[2] > (int32)m_proj->GetWidth() - 1) b[2] = (int32)m_proj->GetWidth() - 1;
+        if (b[3] > (int32)m_proj->GetHeight() - 1) b[3] = (int32)m_proj->GetHeight() - 1;
+        if (b[0] > b[2] || b[1] > b[3])
+            return;
+        m_fxlast = 0.0;
+        /* Already grown by the reach, and marked in the layer. */
+        fxflushing = TRUE;
+        RedrawIconPart(b[0], b[1], b[2], b[3]);
+        fxflushing = FALSE;
+    }
+}
+
 void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
 {
+    BOOL fxwork = FALSE;
     struct IBox *box;
     struct BitMap *bm, *bm2, *friendbm;
     struct RastPort rp;
@@ -365,7 +404,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
 
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    if (m_alphamode == 0 && m_proj->GetNumLayers() > 0)
+    if (m_alphamode == 0 && m_proj->GetNumLayers() > 0 && !fxflushing)
     {
         /* A layer with effects: its look is worked out again, and the
            part shown again grows by how far the effects reach. */
@@ -374,12 +413,44 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
         if (LayerFxActive(f))
         {
             int r = LayerFxReach(f);
+            double now = FxNow();
 
-            m_proj->FxDirty(m_proj->GetCurLayer());
+            m_proj->FxDirtyRect(m_proj->GetCurLayer(), m_state, x1, y1, x2, y2);
             x1 = x1 - r < 0 ? 0 : x1 - r;
             y1 = y1 - r < 0 ? 0 : y1 - r;
             x2 = x2 + r > (int32)m_proj->GetWidth() - 1 ? (int32)m_proj->GetWidth() - 1 : x2 + r;
             y2 = y2 + r > (int32)m_proj->GetHeight() - 1 ? (int32)m_proj->GetHeight() - 1 : y2 + r;
+            if (now - m_fxlast < FX_REDRAW_MS)
+            {
+                /* Faster than the effects: shown without working them
+                   out, and remembered for the next time or the release. */
+                if (!m_fxpendset)
+                {
+                    m_fxpend[0] = x1; m_fxpend[1] = y1; m_fxpend[2] = x2; m_fxpend[3] = y2;
+                    m_fxpendset = TRUE;
+                }
+                else
+                {
+                    if (x1 < m_fxpend[0]) m_fxpend[0] = x1;
+                    if (y1 < m_fxpend[1]) m_fxpend[1] = y1;
+                    if (x2 > m_fxpend[2]) m_fxpend[2] = x2;
+                    if (y2 > m_fxpend[3]) m_fxpend[3] = y2;
+                }
+                m_proj->SetFxDefer(TRUE);
+            }
+            else
+            {
+                /* Worked out now: the parts left before are shown too. */
+                if (m_fxpendset)
+                {
+                    if (m_fxpend[0] < x1) x1 = m_fxpend[0];
+                    if (m_fxpend[1] < y1) y1 = m_fxpend[1];
+                    if (m_fxpend[2] > x2) x2 = m_fxpend[2];
+                    if (m_fxpend[3] > y2) y2 = m_fxpend[3];
+                    m_fxpendset = FALSE;
+                }
+                fxwork = TRUE;
+            }
         }
     }
     width = x2 - x1 + 1;
@@ -388,6 +459,9 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
         friendbm = m_proj->GetViewBitMap(m_state, x1, y1, x2, y2);
     else
         friendbm = m_proj->GetAlphaBitMap(m_state);
+    m_proj->SetFxDefer(FALSE);
+    if (fxwork)
+        m_fxlast = FxNow();
     if ((bm = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, g_friendbm)) == NULL)
         return;
     if ((bm2 = IGraphics->AllocBitMap(width * m_scale, height * m_scale, 32, 0, g_friendbm)) == NULL)
@@ -1001,6 +1075,13 @@ void CGUI :: MarkChanged()
        when next drawn, which costs only when it has effects. */
     if (m_proj != NULL && m_proj->GetNumLayers() > 0)
         m_proj->FxDirty(m_proj->GetCurLayer());
+    MarkEdited();
+}
+
+/* A change whose pixels RedrawIconPart has shown (strokes): it marks
+   the part of the effects to work out again itself. */
+void CGUI :: MarkEdited()
+{
     if (!m_changed)
     {
         m_changed = TRUE;
@@ -1484,6 +1565,8 @@ static BOOL NeedsIcon(uint32 id)
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
 void CGUI :: ShowDoc()
 {
+    /* A part left without effects belongs to the icon shown before. */
+    m_fxpendset = FALSE;
     UpdateTabs();
     if (m_win == NULL)
         return;

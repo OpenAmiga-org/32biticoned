@@ -33,6 +33,8 @@ ULONG FxIdcmpFunc(struct Hook *hook, APTR window, struct IntuiMessage *msg);
 
 Object *FxSlider(Object **gad, int id, int min, int max, int level);
 Object *FxButton(Object **gad, int id, const char *text);
+/* A checkbox; text NULL: none. */
+Object *FxCheckBox(Object **gad, int id, const char *text);
 Object *FxImageButton(Object **gad, int id, Object *image, const char *text, const char *key);
 /* The point of the icon under window position (mx, my) in the zoomed
    preview `space`, in half pixels (0 to 2w, 0 to 2h), on the nearest

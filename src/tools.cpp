@@ -102,7 +102,7 @@ void CGUI :: WriteRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 
 }
 
 /* Remembers the region as one undo step (it is in the image already). */
-BOOL CGUI :: StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h)
+BOOL CGUI :: StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h, BOOL shown)
 {
     struct Operation *op;
     int32 j;
@@ -116,7 +116,10 @@ BOOL CGUI :: StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 
         IExec->FreeMem(op, sizeof(struct Operation));
         return FALSE;
     }
-    MarkChanged();
+    if (shown)
+        MarkEdited();
+    else
+        MarkChanged();
     for (j = 0; j < h; j++)
         memcpy(op->pixels + j * w, buf + j * stride, w * 4);
     op->mode = OP_IMAGE;
@@ -128,6 +131,24 @@ BOOL CGUI :: StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 
     IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
     m_currentop[m_state] = op;
     StoreCheckpoint();
+    return TRUE;
+}
+
+BOOL CGUI :: StoreEffects(const struct LayerFx *fxold, const struct LayerFx *fxnew)
+{
+    struct Operation *op;
+
+    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) == NULL)
+        return FALSE;
+    MarkChanged();
+    op->mode = OP_EFFECTS;
+    op->fxold = *fxold;
+    op->fxnew = *fxnew;
+    FlushTop();
+    IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
+    m_currentop[m_state] = op;
+    StoreCheckpoint();
+    m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, fxnew);
     return TRUE;
 }
 
@@ -448,9 +469,12 @@ void CGUI :: StrokeEnd()
             same = memcmp(m_sbuf + j * SIZE + m_dx0, m_sbase + j * SIZE + m_dx0, w * 4) == 0;
         /* No undo step for a stroke that changed nothing; without
            memory for one, the stroke is taken back. */
-        if (!same && !StoreRegion(m_sbuf + m_dy0 * SIZE + m_dx0, SIZE, m_dx0, m_dy0, w, h))
+        /* In alpha mode RedrawIconPart shows the alpha and marks no
+           effects: the whole layer is marked then. */
+        if (!same && !StoreRegion(m_sbuf + m_dy0 * SIZE + m_dx0, SIZE, m_dx0, m_dy0, w, h, !m_alphamode))
         {
             WriteRegion(m_sbase + m_dy0 * SIZE + m_dx0, SIZE, m_dx0, m_dy0, w, h);
+            m_proj->FxDirty(m_proj->GetCurLayer());
             PostRedraw();
         }
     }
@@ -551,6 +575,8 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     {
         if (m_stroking)
             StrokeEnd();
+        /* Released: what was left without effects gets them. */
+        FxFlush();
         return;
     }
     if (!m_stroking)

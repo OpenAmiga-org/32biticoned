@@ -88,7 +88,7 @@ enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REB
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
 
-enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE};
+enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS};
 
 struct MyMessage
 {
@@ -107,6 +107,7 @@ struct Operation
     uint32 color;
     int alphamode;
     uint32 *pixels;     /* OP_IMAGE: startx/starty, endx (w) x endy (h) ARGB */
+    struct LayerFx fxold, fxnew;    /* OP_EFFECTS: the layer's effects before and after */
 };
 
 void FreeOperation(struct Node *node);
@@ -252,7 +253,9 @@ private:
         void    StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1);
         BOOL    ReadCurrent(uint32 *buf);
         void    WriteRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h);
-        BOOL    StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h);
+        /* shown: the pixels were drawn with RedrawIconPart, which marked
+           the effects to work out again (strokes). */
+        BOOL    StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h, BOOL shown = FALSE);
         void    PostRedraw();
 public:
         void    CancelStroke();
@@ -440,6 +443,17 @@ private:
         BOOL    ConfirmQuit();
 public:
         void    MarkChanged();
+        void    MarkEdited();
+        /* The current layer's effects for the current image, as one undo
+           step; FALSE when out of memory (they are then left alone). */
+        BOOL    StoreEffects(const struct LayerFx *fxold, const struct LayerFx *fxnew);
+        void    UndoBaseEffects();
+        /* Strokes on a layer with effects: the part of the view still to
+           be shown with them, and when they were last worked out. */
+        BOOL    m_fxpendset;
+        int32   m_fxpend[4];
+        double  m_fxlast;
+        void    FxFlush();
 private:
         struct Gadget *LayerButton(int id, const char *image, const char *hint);
         Object *ImageButton(int id, const char *image, const char *hint, BOOL push, BOOL selected);
@@ -502,6 +516,8 @@ public:
                 m_cwin = NULL;
                 m_currentop[0] = m_currentop[1] = NULL;
                 m_changed = m_tabchanged = FALSE;
+                m_fxpendset = FALSE;
+                m_fxlast = 0.0;
                 m_numdocs = 0;
                 m_curdoc = -1;
                 m_tabsgad = NULL;

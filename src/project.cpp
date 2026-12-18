@@ -881,6 +881,29 @@ void CProject :: SetLayerFx(int i, int state, const struct LayerFx *f)
     m_layer[i]->fxdirty[state] = TRUE;
 }
 
+void CProject :: FxDirtyRect(int i, int state, int x0, int y0, int x1, int y1)
+{
+    struct IconLayer *l = m_layer[i];
+    int r;
+
+    if (l->fxdirty[state] || !LayerFxActive(&l->fx[state]))
+        return;
+    /* What the effects of those pixels reach. */
+    r = LayerFxReach(&l->fx[state]);
+    x0 -= r; y0 -= r; x1 += r; y1 += r;
+    if (!l->fxrset[state])
+    {
+        l->fxr[state][0] = x0; l->fxr[state][1] = y0;
+        l->fxr[state][2] = x1; l->fxr[state][3] = y1;
+        l->fxrset[state] = TRUE;
+        return;
+    }
+    if (x0 < l->fxr[state][0]) l->fxr[state][0] = x0;
+    if (y0 < l->fxr[state][1]) l->fxr[state][1] = y0;
+    if (x1 > l->fxr[state][2]) l->fxr[state][2] = x1;
+    if (y1 > l->fxr[state][3]) l->fxr[state][3] = y1;
+}
+
 void CProject :: FxDirty(int i)
 {
     for (int j = 0; j < m_numlayers; j++)
@@ -920,8 +943,35 @@ uint32 *CProject :: FxLook(int i, int state)
         LayerFxParams(&l->fx[state], &p);
         FxApply((const uint32_t *)m_tmpbuf, (uint32_t *)l->fxbuf[state], m_width, m_height, LSIZE, &p);
         l->fxdirty[state] = FALSE;
+        l->fxrset[state] = FALSE;
         l->fxw[state] = m_width;
         l->fxh[state] = m_height;
+    }
+    else if (l->fxrset[state] && !m_fxdefer)
+    {
+        /* Only the part that changed, from the pixels around it. */
+        int *b = l->fxr[state], r, x0, y0, x1, y1;
+
+        LayerFxParams(&l->fx[state], &p);
+        r = FxReach(&p);
+        x0 = b[0] - r < 0 ? 0 : b[0] - r;
+        y0 = b[1] - r < 0 ? 0 : b[1] - r;
+        x1 = b[2] + r > (int)m_width - 1 ? (int)m_width - 1 : b[2] + r;
+        y1 = b[3] + r > (int)m_height - 1 ? (int)m_height - 1 : b[3] + r;
+        if (x0 <= x1 && y0 <= y1)
+        {
+            IGraphics->InitRastPort(&rp);
+            rp.BitMap = LayerBitMap(i, state);
+            IP96->p96ReadPixelArray(&ri, x0, y0, &rp, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+            if (!FxApplyRect((const uint32_t *)m_tmpbuf, (uint32_t *)l->fxbuf[state], m_width, m_height, LSIZE, &p,
+                b[0], b[1], b[2], b[3]))
+            {
+                /* Out of memory: all of it next time. */
+                l->fxdirty[state] = TRUE;
+                return l->fxbuf[state];
+            }
+        }
+        l->fxrset[state] = FALSE;
     }
     return l->fxbuf[state];
 }
