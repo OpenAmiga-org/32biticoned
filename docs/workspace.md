@@ -545,14 +545,28 @@ Each step is useful on its own.
       changed since the export.
     - 12b. Batch actions in the explorer, such as one effect on many
       icons.
-    - 12c. The explorer working like IntelliJ IDEA's project tree: a
-      right-click selects at once; moved or renamed drawers stay open;
-      keys (Delete, Shift+F6 rename, F6 move, Home/End, Page Up/Down);
-      typing a name jumps to it; then copy, cut and paste of entries,
-      the open drawers kept between sessions, collapse all, showing the
-      open tab's entry in the tree, and a mark on the drawer under the
-      pointer while dragging. (Enter does not open: only a double-click
-      does.) Waits for the user.
+    - 12c. The explorer working like IntelliJ IDEA's project tree.
+      Decided item by item with the user (2026-12-18):
+      - In: a right-click selects at once (1); a right-click on a
+        multi-selection keeps it, and the menu acts on all of it (2);
+        a mark on the drawer under the pointer while dragging (3);
+        selecting the open tab's entry when tabs switch, a setting in
+        the Settings window, off by default (4); Delete deletes, asking
+        first (5); Home/End and Page Up/Down (8); Left on an entry goes
+        to its drawer (9); typing jumps to the first entry in the open
+        drawers starting with the letters typed, no box or highlight
+        (10); Enter opens the selected entries (11); moved or renamed
+        drawers stay open (12); the open drawers, the selection and the
+        scroll position kept in the .icedp (13, 14); Collapse all in the
+        root menu (15); copy, cut and paste of entries with Ctrl+C/X/V
+        and menu items, name_copy in the same drawer, a copy in Shared
+        a new shared layer (16, 17); Show in Workbench (22); Copy path
+        to the text clipboard (23); Expand all on a drawer, numpad * and
+        its menu (24).
+      - Later: Shift+F6 rename and F6 move keys (6, 7); a small icon per
+        entry (19), when the user has seen practical examples.
+      - Out: Duplicate (18); more sort orders (20); New icon/drawer into
+        the selected drawer (21; it stays the right-clicked one).
     - 12d. (Done) A dark theme. AmigaOS 4 has no dark setting for one
       program: GUI prefs sets the pens for every screen. So normal mode
       follows the screen: everything iconed draws itself (the view, the
