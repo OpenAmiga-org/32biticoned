@@ -605,7 +605,16 @@ Each step is useful on its own.
     - 12h. (Done) The Effects button moved to the layer buttons (after
       Rename), out of the main toolbar.
     - 12i. Global layers, for graphics shared between icons, such as a
-      drawer.
+      drawer. Decided so far: shared layers belong to one project (no
+      library across projects). A shared layer is an ordinary .iced file
+      locked to one layer (no New, Delete, Merge or move in the Layers
+      panel; both images and live effects as usual; the embedded .info
+      is ignored). Every .iced in the project's shared drawer is a
+      shared layer, and nothing else marks it; Build skips that drawer.
+      An existing .info can be added: it is turned into such an .iced
+      (its normal and selected images become the one layer; the .info
+      is left alone). Still to decide: adding an .iced with several
+      layers, renaming outside iconed, and how an icon takes one in.
     - 12j. A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
