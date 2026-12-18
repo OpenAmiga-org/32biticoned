@@ -286,6 +286,11 @@ int CProject :: LoadBitMappedIcon()
                 ICONCTRLA_GetBitMap1,           &bm[0],
                 ICONCTRLA_GetBitMap2,           &bm[1],
         TAG_DONE);
+        /* An icon with one image: the selected one is the same. */
+        if (bm[0] == NULL)
+                return FAILURE;
+        if (bm[1] == NULL)
+                bm[1] = bm[0];
         m_width = IGraphics->GetBitMapAttr(bm[0], BMA_WIDTH);
         m_height = IGraphics->GetBitMapAttr(bm[0], BMA_HEIGHT);
         if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
@@ -351,6 +356,10 @@ int CProject :: LoadPaletteMappedIcon()
                 ICONCTRLA_GetWidth,             &m_width,
                 ICONCTRLA_GetHeight,            &m_height,
         TAG_DONE);
+        if (bm[0] == NULL)
+                return FAILURE;
+        if (bm[1] == NULL)
+                bm[1] = bm[0];
         if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
         {
                 IGraphics->InitRastPort(&rp);
@@ -420,6 +429,11 @@ int CProject :: LoadIcon()
                 ICONCTRLA_GetWidth,     &m_width,
                 ICONCTRLA_GetHeight,    &m_height,
             TAG_DONE);
+            /* An icon with one image: the selected one is the same. */
+            if (imagedata[0] == NULL)
+                return FAILURE;
+            if (imagedata[1] == NULL)
+                imagedata[1] = imagedata[0];
             if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
             {
                 IGraphics->InitRastPort(&rp);

@@ -800,8 +800,8 @@ struct Menu *CGUI :: BuildMenus()
         }
     }
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
-    ADDMENU(NM_ITEM, "Build", 0, NM_ITEMDISABLED, 0, PCMD_BUILD);
-    ADDMENU(NM_ITEM, "Rebuild All", 0, NM_ITEMDISABLED, 0, PCMD_REBUILD);
+    ADDMENU(NM_ITEM, "Build", "B", open ? 0 : NM_ITEMDISABLED, 0, PCMD_BUILD);
+    ADDMENU(NM_ITEM, "Rebuild All", 0, open ? 0 : NM_ITEMDISABLED, 0, PCMD_REBUILD);
     ADDMENU(NM_ITEM, "Project Settings...", 0, open ? 0 : NM_ITEMDISABLED, 0, PCMD_SETTINGS);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Quit", "Q", 0, 0, PCMD_QUIT);
@@ -946,6 +946,10 @@ BOOL CGUI :: ProjectMenu(uint32 cmd)
         break;
     case PCMD_SETTINGS:
         ProjectSettings();
+        break;
+    case PCMD_BUILD:
+    case PCMD_REBUILD:
+        BuildProject(&m_exproot, 1, cmd == PCMD_REBUILD);
         break;
     case PCMD_QUIT:
         if (ConfirmQuit())

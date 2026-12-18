@@ -283,6 +283,8 @@ public:
         /* newfrompic.cpp */
         BOOL    AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit);
         void    NewIconFromPicture(BOOL whole);
+        /* build.cpp */
+        void    BuildProject(const struct ExpEntry *entries, int count, BOOL rebuild);
         void    DeletePicSettings(const char *rel, BOOL drawer);
         /* workspace.cpp */
         void    StartWindow();

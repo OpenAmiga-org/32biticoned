@@ -447,8 +447,8 @@ Disk.info for a disk). An .iced file opens with its layers.
 Choose the drawer in the requester and type the project's name in the
 File field (left empty, the drawer's name is used); a drawer name typed
 that does not exist yet is made. iconed writes name.icedp into the
-drawer and makes a drawer "build" beside it, for the Build of a later
-version.
+drawer and makes a drawer "build" beside it, where Build writes the
+icons.
 
 @{b}Open, close and the session@{ub}
 
@@ -459,6 +459,19 @@ last time, with the same tab in front. Close Project, quitting, and
 opening another project save that list in the project file. Only icons
 inside the project's drawers count; an icon that was never saved, or
 one from elsewhere, is not kept.
+
+@{b}Build@{ub}
+
+Build (Project menu, Amiga+B) writes every icon of the project into the
+"build" drawer, with the same drawers: an icon with an .iced file from
+its visible layers, an icon with only a .info file saved again as a
+32-bit AmigaOS 4 icon. It writes only those whose source changed since
+they were last built. Rebuild All first empties "build", so icons that
+were deleted or renamed go, then writes them all. Build in the
+explorer's menu builds one icon or a drawer. Build reads the saved
+files: when icons to build have changes that are not saved, iconed
+offers to save them first. A window shows what was built and what
+failed; Stop ends it early.
 
 The window title shows the open project. The last ten projects are also
 in the Project menu, newest first.
@@ -528,6 +541,9 @@ under the pointer:
                     chosen from a list of the project's drawers.
    Delete...        Asks first, then deletes the entry with what
                     belongs to it, and closes its open tabs.
+   Build            Builds the icon, or the icons in the drawer and
+                    its drawers (below the last entry: all of them);
+                    on a selected entry, the whole selection.
 
 @{b}Save and Export in a project@{ub}
 
@@ -636,7 +652,10 @@ Load Image that of both images.
                                  into the project (see
                                  @{"Projects" LINK Projects}).
    (the last projects)           Opens one of them.
-   Build, Rebuild All            Not yet (a later version).
+   Build               Amiga+B   Writes the project's icons into its
+                                 "build" drawer (see
+                                 @{"Projects" LINK Projects}).
+   Rebuild All                   Empties "build" and writes them all.
    Project Settings...           Turns the Export question on or off.
    Quit                Amiga+Q   Quits iconed.
 

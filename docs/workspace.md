@@ -473,6 +473,28 @@ today). Image tabs are read-only, so they never get the mark.
   - The window starts with the last choice for that picture (in a
     project, kept in the project file's ISIZ chunk, following the
     picture as its transparent colours do), else the last one made.
+- As built (step 10, `src/build.cpp`):
+  - Project > Build (Amiga+B) and Rebuild All, on while a project is
+    open; the explorer's Build on an icon, a drawer (with its drawers)
+    or the empty space (the whole project). On a selected entry it
+    builds the whole selection, as Move... and Delete... do.
+  - The project file's own icon and `build.info` in the root are not
+    built. When `build` is a link or a file, nothing is built or
+    deleted; a missing `build/` is made again.
+  - An icon with only one image gets the same image as its selected
+    one (also when opened in a tab).
+  - An icon is built when `build/<rel>.info` is missing or older than
+    its source (by the file dates). The output is written by the same
+    code as Export (`SaveIcon`), from a `CProject` loaded on its own,
+    not from an open tab.
+  - Tabs of the icons to build that have changes: "Save and build",
+    "Build" (the saved files) or "Cancel".
+  - The progress window lists what was built and what failed (and why:
+    not found, failed), with a Stop button that becomes Close; the main
+    window is blocked meanwhile. Rebuild all deletes `build/` and makes
+    it again; Build on a part never deletes anything.
+  - There is no toolbar button yet: the `build` image waits for the
+    icon creation session.
 
 ## Order of work
 
@@ -500,7 +522,7 @@ Each step is useful on its own.
 8. (Done) The transparency window for palette pictures, with the
    Transparency button and menu item to choose again.
 9. (Done) New icon from an image or a selection, with the size window.
-10. Build and Rebuild all.
+10. (Done) Build and Rebuild all.
 11. Images in the explorer, scaled to the font height.
 12. Later:
     - the explorer's state marks, and batch actions such as one effect

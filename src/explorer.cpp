@@ -33,7 +33,7 @@
 extern char defname[];
 
 /* Context menu items. */
-enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC};
+enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -721,7 +721,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     static const char *labels[] =
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
-        "Transparency...", "New icon from image..."
+        "Transparency...", "New icon from image...", "Build"
     };
     Object *strip, *title, *item;
     int i;
@@ -747,16 +747,16 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
 void CGUI :: CreateContextMenus()
 {
     treeclass = InitTreeGadgetClass();
-    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_RENAME, CTX_MOVE, CTX_DELETE};
+    static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_BUILD};
+    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_RENAME, CTX_MOVE, CTX_DELETE};
     static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_RENAME, CTX_MOVE, CTX_DELETE};
-    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER};
+    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_BUILD};
 
-    m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 5, FALSE);
-    m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 5, FALSE);
-    m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 5, TRUE);
+    m_ctxmenu[CTXM_DRAWER] = ContextMenu(drawer, 6, FALSE);
+    m_ctxmenu[CTXM_ICON] = ContextMenu(icon, 6, FALSE);
+    m_ctxmenu[CTXM_ICONNOEXPORT] = ContextMenu(icon, 6, TRUE);
     m_ctxmenu[CTXM_PICTURE] = ContextMenu(picture, 6, FALSE);
-    m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 2, FALSE);
+    m_ctxmenu[CTXM_ROOT] = ContextMenu(root, 3, FALSE);
 }
 
 void CGUI :: FreeContextMenus()
@@ -845,6 +845,22 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         break;
     case CTX_TRANSPARENCY:
         PictureTransparencyEntry(&copy);
+        break;
+    case CTX_BUILD:
+        /* The selection, as Move... and Delete... take it. */
+        if (e == &m_exproot)
+            BuildProject(&copy, 1, FALSE);
+        else
+        {
+            struct ExpEntry *list;
+            int n = CollectEntries(e, &list);
+
+            if (n > 0)
+            {
+                BuildProject(list, n, FALSE);
+                free(list);
+            }
+        }
         break;
     case CTX_NEWFROMPIC:
         /* The picture's tab (opened if need be), then all of it. */
@@ -1546,7 +1562,7 @@ static int32 CountFiles(const char *path, int depth)
 }
 
 /* Deletes a drawer with everything in it. */
-static BOOL DeleteTree(const char *path, int depth)
+BOOL DeleteTree(const char *path, int depth)
 {
     APTR ctx;
     struct ExamineData *ed;

@@ -11,5 +11,6 @@ BPTR QuietLock(const char *path);
 BOOL FullName(const char *path, char *out, int32 size);
 BOOL Exists(const char *path);
 BOOL WriteSafely(const char *path, const void *data, int32 len);
+BOOL DeleteTree(const char *path, int depth);   /* a drawer and all in it */
 
 #endif
