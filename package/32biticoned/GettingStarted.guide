@@ -333,7 +333,13 @@ inverts what is under it.
             image. A click without dragging removes the selection.
 
    @{b}Copy@{ub}     The Copy button or Ctrl+C copies the selection, or
-            the whole image when nothing is selected.
+            the whole image when nothing is selected: the
+            pixels of the current layer, without its effects.
+
+   @{b}Copy merged@{ub} Edit > Copy Merged or Ctrl+Shift+C copies what
+            you see: all shown layers of the image, put together,
+            with their effects. In alpha mode it is the merged
+            alpha that Paste uses.
 
    @{b}Paste@{ub}    The Paste button or Ctrl+V puts the copy back: in
             place of the selection, or where it was copied from.
@@ -980,6 +986,17 @@ the image it copies to.
                                  (see @{"Icon data" LINK IconData}).
    Close Icon          Amiga+W   Closes the icon in the current tab.
 
+@{b}Edit@{ub} (the current tab)
+
+   Undo                Amiga+Z   Takes the last change back (Ctrl+Z).
+   Redo                Amiga+Y   Does it again (Ctrl+Y).
+   Copy                Amiga+C   Copies the selection or the whole
+                                 image: the current layer (Ctrl+C).
+   Copy Merged                   Copies what you see: all shown
+                                 layers with their effects
+                                 (Ctrl+Shift+C).
+   Paste               Amiga+V   Puts the copy back (Ctrl+V).
+
 @{b}Settings@{ub}
 
    Settings...                   The Settings window: the screen,
@@ -996,6 +1013,7 @@ the image it copies to.
    Ctrl+Z                Undo
    Ctrl+Y                Redo
    Ctrl+C                Copy (the selection, or the whole image)
+   Ctrl+Shift+C          Copy merged (all shown layers, with effects)
    Ctrl+V                Paste
    Ctrl + mouse wheel    Zoom in and out over the image
 

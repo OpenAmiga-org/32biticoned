@@ -1543,6 +1543,18 @@ void CGUI :: UpdateGadgets()
         else
             IIntuition->OnMenu(win, menus[i]);
     }
+    /* The Edit menu as its buttons; Paste: UpdateClipGadgets. */
+    for (i = 0; i < 4; i++)
+    {
+        static const int edititems[] = {ITEM_UNDO, ITEM_REDO, ITEM_COPY, ITEM_COPYMERGED};
+        uint32 m = FULLMENUNUM(MENU_EDIT, edititems[i], NOSUB);
+
+        off = state == 1 || (image && edititems[i] != ITEM_COPY && edititems[i] != ITEM_COPYMERGED);
+        if (off)
+            IIntuition->OffMenu(win, m);
+        else
+            IIntuition->OnMenu(win, m);
+    }
     /* Copy to the other image, in the previews' menus: icons only. */
     for (i = 0; i < 2; i++)
     {
@@ -1908,6 +1920,9 @@ void CGUI :: HandleKey(struct InputEvent *ie)
     if (!(ie->ie_Code & IECODE_UP_PREFIX))
     {
         //printf("%X\n", code);
+        /* Ctrl+Shift+C: Copy merged. */
+        BOOL shift = (ie->ie_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
+
         /* An image tab: Copy only. */
         if ((ie->ie_Qualifier & IEQUALIFIER_CONTROL) && m_proj->IsImage())
         {
@@ -1917,27 +1932,18 @@ void CGUI :: HandleKey(struct InputEvent *ie)
         else if (ie->ie_Qualifier & IEQUALIFIER_CONTROL)
         {
             if (ie->ie_Code == 0x31)
-            {
-                Undo();
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-                RedrawPreview();
-                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-            }
+                EditUndo(FALSE);
             else if (ie->ie_Code == 0x33)
-                Copy();
+            {
+                if (shift)
+                    CopyMerged();
+                else
+                    Copy();
+            }
             else if (ie->ie_Code == 0x34)
                 Paste();
             else if (ie->ie_Code == 0x15)
-            {
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
-                Redo();
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-                RedrawPreview();
-                IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-            }
+                EditUndo(TRUE);
         }
         else if (m_mode == GADID_BRUSH && !m_stroking &&
             !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND | IEQUALIFIER_LALT | IEQUALIFIER_RALT)))
@@ -2270,16 +2276,10 @@ int CGUI :: Handle()
                 }
                 break;
             case GADID_UNDO:
-                Undo();
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                RedrawPreview();
+                EditUndo(FALSE);
                 break;
             case GADID_REDO:
-                if (m_mode == GADID_FILLED_POLYGON)
-                    RestoreTemp();
-                Redo();
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                RedrawPreview();
+                EditUndo(TRUE);
                 break;
             case GADID_CLEAR:
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -2342,6 +2342,20 @@ int CGUI :: Handle()
             if (m_proj == NULL && !(menunum == MENU_ICON &&
                 (itemnum == ITEM_NEW || itemnum == ITEM_OPEN)))
                 break;
+            if (menunum == MENU_EDIT)
+            {
+                if (itemnum == ITEM_UNDO || itemnum == ITEM_REDO)
+                {
+                    if (!m_proj->IsImage())
+                        EditUndo(itemnum == ITEM_REDO);
+                }
+                else if (itemnum == ITEM_COPY)
+                    Copy();
+                else if (itemnum == ITEM_COPYMERGED)
+                    CopyMerged();
+                else if (itemnum == ITEM_PASTE)
+                    Paste();
+            }
             if (menunum == MENU_ICON)
             {
                 if (itemnum == ITEM_NEW)
@@ -2384,6 +2398,26 @@ int CGUI :: Handle()
             returncode = CLOSE_APP;
     }
     return returncode;
+}
+
+/* Undo or Redo, and the view and previews shown again. */
+void CGUI :: EditUndo(BOOL redo)
+{
+    struct Window *win;
+
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    if (redo)
+    {
+        if (m_mode == GADID_FILLED_POLYGON)
+            RestoreTemp();
+        Redo();
+    }
+    else
+        Undo();
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+    RedrawPreview();
 }
 
 /* A toolbar button with an AISS image (or the one in PROGDIR:Images/). */

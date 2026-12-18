@@ -32,7 +32,8 @@ void CGUI :: CopyARGBToAlpha()
     int x, y;
 
     IGraphics->InitRastPort(&rp);
-    ri.Memory = malloc(256*4*256);
+    if ((ri.Memory = malloc(256*4*256)) == NULL)
+        return;
     rp.BitMap = m_proj->GetBitMap(m_state);
     IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
     mem = (ULONG *)ri.Memory;
@@ -54,6 +55,12 @@ void CGUI :: CopyAlphaToARGB()
     IGraphics->InitRastPort(&rp);
     ri[0].Memory = malloc(256*4*256);
     ri[1].Memory = malloc(256*4*256);
+    if (ri[0].Memory == NULL || ri[1].Memory == NULL)
+    {
+        free(ri[0].Memory);
+        free(ri[1].Memory);
+        return;
+    }
     rp.BitMap = m_proj->GetAlphaBitMap(m_state);
     IP96->p96ReadPixelArray(&ri[0], 0, 0, &rp, 0, 0, 256, 256);
     rp.BitMap = m_proj->GetBitMap(m_state);

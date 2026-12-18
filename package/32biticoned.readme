@@ -332,6 +332,9 @@ domain.
   the preview background, and the colours iconed draws with: the
   transparency checkerboard (and its square size), the grid, the
   explorer's marks and Dark Mode's colours.
+- An Edit menu: Undo, Redo, Copy, Copy Merged and Paste. Copy Merged
+  (also Ctrl+Shift+C) copies what you see: all shown layers with their
+  effects, from the selection or the whole icon.
 - .iced files and the project file (.icedp) are IFF files (FORM ICED,
   FORM ICDP). 2.0 beta 1's .iconproject files still open.
 - iconed opens the files it is started on, from Workbench (as the

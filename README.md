@@ -136,6 +136,7 @@ The OpenAmiga.org project page described the goal like this:
   - Preview background in the Settings window, or a right-click on either preview, chooses what is shown behind the icon in the previews: checkered, grey, black or white.
   - iconed takes its colours from the screen, as GUI prefs sets them. Dark mode in the Settings window opens it on its own screen in dark colours.
   - The Settings window (Settings > Settings...): the screen, Dark Mode, the preview background, and the colours iconed draws with: the transparency checkerboard (and its square size), the grid, the explorer's marks and Dark Mode's colours.
+  - An Edit menu: Undo, Redo, Copy, Copy Merged and Paste. Copy Merged (also Ctrl+Shift+C) copies what you see: all shown layers with their effects, from the selection or the whole icon.
   - .iced files and the project file (.icedp) are IFF files (FORM ICED, FORM ICDP). 2.0 beta 1's .iconproject files still open.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).

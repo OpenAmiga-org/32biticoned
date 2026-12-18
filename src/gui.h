@@ -80,7 +80,13 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
    user data. The items of the Icon menu: */
 #define MENU_PROJECT 0
 #define MENU_ICON 1
-#define MENU_SETTINGS 2
+#define MENU_EDIT 2
+#define ITEM_UNDO 0
+#define ITEM_REDO 1
+#define ITEM_COPY 3
+#define ITEM_COPYMERGED 4
+#define ITEM_PASTE 5
+#define MENU_SETTINGS 3
 #define ITEM_SETTINGS 0
 #define PREVM_COPY 100     /* the previews' menu: Copy to the other image */
 #define ITEM_NEW 0
@@ -447,6 +453,8 @@ public:
         void    UpdatePenPanel();
         void    UpdateClipGadgets();
         void    Copy();
+        void    CopyMerged();
+        void    EditUndo(BOOL redo);
         void    Paste();
         void    TurnBrush(int how);
         void    ClearSelection();

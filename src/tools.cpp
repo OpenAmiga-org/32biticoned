@@ -842,6 +842,9 @@ void CGUI :: Copy()
 
     if (m_proj == NULL)
         return;
+    /* Not the outline of a polygon being drawn. */
+    if (m_mode == GADID_FILLED_POLYGON && !m_proj->IsImage())
+        RestoreTemp();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
         x0 = y0 = 0;
@@ -897,13 +900,61 @@ void CGUI :: Copy()
     UpdateClipGadgets();
 }
 
+/* Copies what is seen: all shown layers of the image, merged, with
+   their live effects, from the selection or the whole icon. In alpha
+   mode its alpha is the merged alpha (Paste takes only that there). */
+void CGUI :: CopyMerged()
+{
+    uint32 *buf, *clip;
+    int32 x0, y0, x1, y1, j;
+
+    if (m_proj == NULL)
+        return;
+    /* A picture has no layers: the same as Copy. */
+    if (m_proj->IsImage())
+    {
+        Copy();
+        return;
+    }
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    if (!GetSelection(&x0, &y0, &x1, &y1))
+    {
+        x0 = y0 = 0;
+        x1 = m_proj->GetWidth() - 1;
+        y1 = m_proj->GetHeight() - 1;
+    }
+    if ((buf = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+        return;
+    if ((clip = (uint32 *)malloc((x1 - x0 + 1) * (y1 - y0 + 1) * 4)) == NULL)
+    {
+        free(buf);
+        return;
+    }
+    /* The current layer's alpha edits into its pixels first, as the
+       layers are put together from those. */
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    m_proj->Compose(m_state, 0, m_proj->GetNumLayers(), x0, y0, x1, y1, buf);
+    for (j = y0; j <= y1; j++)
+        memcpy(clip + (j - y0) * (x1 - x0 + 1), buf + j * SIZE + x0, (x1 - x0 + 1) * 4);
+    free(buf);
+    free(g_clip);
+    g_clip = clip;
+    g_clipw = x1 - x0 + 1;
+    g_cliph = y1 - y0 + 1;
+    g_clipx = x0;
+    g_clipy = y0;
+    UpdateClipGadgets();
+}
+
 /* Puts the copy in place of the pixels under it: at the selection, or
    where it was copied from. The pasted area is selected afterwards. */
 void CGUI :: Paste()
 {
     int32 px, py, x0, y0, x1, y1, iw, ih;
 
-    if (m_proj == NULL || g_clip == NULL || SharedNote())
+    if (m_proj == NULL || m_proj->IsImage() || g_clip == NULL || SharedNote())
         return;
     if (m_mode == GADID_FILLED_POLYGON)
         RestoreTemp();
@@ -1014,6 +1065,10 @@ void CGUI :: UpdateClipGadgets()
 
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled,
         m_proj == NULL || g_clip == NULL || ro, TAG_DONE);
+    if (m_proj == NULL || g_clip == NULL || ro)
+        IIntuition->OffMenu(win, FULLMENUNUM(MENU_EDIT, ITEM_PASTE, NOSUB));
+    else
+        IIntuition->OnMenu(win, FULLMENUNUM(MENU_EDIT, ITEM_PASTE, NOSUB));
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled,
         g_clip == NULL || ro, TAG_DONE);
 }

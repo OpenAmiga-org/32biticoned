@@ -852,6 +852,16 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);
 
+    /* Undo, Redo, Copy and Paste of the current tab (ITEM_... in gui.h);
+       their keys are Ctrl's too. */
+    ADDMENU(NM_TITLE, "Edit", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Undo", "Z", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Redo", "Y", 0, 0, 0);
+    ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Copy", "C", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Copy Merged", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Paste", "V", 0, 0, 0);
+
     /* The screen, the preview background and the colours: the Settings
        window. */
     ADDMENU(NM_TITLE, "Settings", 0, 0, 0, 0);

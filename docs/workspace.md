@@ -639,12 +639,15 @@ Each step is useful on its own.
       Mode colours (an editor, or a few dark presets). Not planned: the
       selection frame (black and white shows on any icon) and the
       coordinate box.
-    - 12l. Copy merged: next to Copy (Edit menu and a key), copies what
+    - 12l. (Done) Copy merged: next to Copy (Edit menu and a key), copies what
       you see: all shown layers of the image you edit, merged, with
       their live effects baked in (the code Merge uses), from the
       selection or the whole icon. Copy itself stays as it is: the
       current layer's own pixels, without effects. In alpha mode it
       copies the merged alpha. Brush and Paste use it like any copy.
+      Done (2026-12-18) with a new Edit menu (Undo Amiga+Z, Redo
+      Amiga+Y, Copy Amiga+C, Copy Merged, Paste Amiga+V) and
+      Ctrl+Shift+C.
     - 12m. Rotate the whole icon: all its layers (and both images)
       turned together, not one layer as in the Transform window. Details
       to be decided.
