@@ -536,24 +536,27 @@ Each step is useful on its own.
 9. (Done) New icon from an image or a selection, with the size window.
 10. (Done) Build and Rebuild all.
 11. (Done) Images in the explorer, scaled to the font height.
-12. Later:
-    - the explorer's state marks, and batch actions such as one effect
-      on many icons;
-    - the explorer working like IntelliJ IDEA's project tree: a
+12. Later, each a step of its own:
+    - 12a. The explorer's state marks: a mark per icon entry for only
+      `.info` (imported, no layers), not exported yet, exported, and
+      changed since the export.
+    - 12b. Batch actions in the explorer, such as one effect on many
+      icons.
+    - 12c. The explorer working like IntelliJ IDEA's project tree: a
       right-click selects at once; moved or renamed drawers stay open;
       keys (Delete, Shift+F6 rename, F6 move, Home/End, Page Up/Down);
       typing a name jumps to it; then copy, cut and paste of entries,
       the open drawers kept between sessions, collapse all, showing the
       open tab's entry in the tree, and a mark on the drawer under the
       pointer while dragging. (Enter does not open: only a double-click
-      does.) Waits for the user;
-    - a dark theme;
-    - a choice of background behind the icon previews;
-    - menus: replace the Sketchboard menu, remove the Images menu, and
-      move Icon type into the Icon menu;
-    - brushes: rotating the brush, and brush modes such as Replace;
-    - the Effects button moved to the layer buttons;
-    - global layers, for graphics shared between icons, such as a
+      does.) Waits for the user.
+    - 12d. A dark theme.
+    - 12e. A choice of background behind the icon previews.
+    - 12f. Menus: replace the Sketchboard menu, remove the Images menu,
+      and move Icon type into the Icon menu.
+    - 12g. Brushes: rotating the brush, and brush modes such as Replace.
+    - 12h. The Effects button moved to the layer buttons.
+    - 12i. Global layers, for graphics shared between icons, such as a
       drawer.
 
 ## Later, depending on feedback
