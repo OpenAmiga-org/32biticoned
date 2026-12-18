@@ -358,7 +358,8 @@ void CGUI :: ExpAttach(struct Node *sel, int32 top)
     {
         IIntuition->SetGadgetAttrs(m_expgad, win, NULL,
             LISTBROWSER_Labels, &m_explabels,
-            LISTBROWSER_SelectedNode, sel,
+            /* No entry to select: none, not the old row number. */
+            sel != NULL ? LISTBROWSER_SelectedNode : LISTBROWSER_Selected, sel != NULL ? (uint32)sel : (uint32)-1,
             top >= 0 ? LISTBROWSER_Top : TAG_IGNORE, top,
             TAG_DONE);
         if (sel != NULL)
