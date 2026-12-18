@@ -1173,7 +1173,7 @@ BOOL CGUI :: SaveDoc(BOOL ask)
     if (m_proj->GetNumLayers() == 0 || (m_proj->GetNumLayers() == 1 && !m_proj->GetLayer(0)->hidden))
         m_changed = FALSE;
     ShowDoc();
-    ExplorerSaved(FALSE);
+    ExplorerSaved(FALSE, FALSE);
     return TRUE;
 }
 

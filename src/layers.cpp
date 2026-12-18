@@ -412,6 +412,7 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
     struct Window *win;
     char *name, initial[256], path[1024];
     const char *pn;
+    BOOL chosen = FALSE;    /* a file the user picked: perhaps a new entry */
 
     if (m_proj == NULL)
         return FALSE;
@@ -430,6 +431,7 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
         snprintf(initial, sizeof(initial), "%s" LAYERS_SUFFIX, IDOS->FilePart(m_proj->GetName()));
         if ((name = RequestLayersFile(win, projdrawer, initial)) == NULL)
             return FALSE;
+        chosen = TRUE;
         strncpy(path, name, sizeof(path) - sizeof(LAYERS_SUFFIX) - 1);
         path[sizeof(path) - sizeof(LAYERS_SUFFIX) - 1] = '\0';
         if (HasSuffix(path, OLDLAYERS_SUFFIX))
@@ -459,7 +461,7 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
     }
     m_changed = FALSE;
     ShowDoc();
-    ExplorerSaved(TRUE);
+    ExplorerSaved(TRUE, chosen);
     return TRUE;
 }
 

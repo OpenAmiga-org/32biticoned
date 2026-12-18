@@ -1576,13 +1576,25 @@ void CGUI :: ProjectSettings()
 }
 
 /* After a save: a file written into the project shows in the tree. */
-void CGUI :: ExplorerSaved(BOOL iced)
+void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
 {
     char rel[EXP_RELLEN];
     struct Node *node;
     struct ExpEntry *e;
 
-    if (m_projfile[0] == '\0' || m_proj == NULL || !InProject(m_proj, rel, sizeof(rel)))
+    if (m_projfile[0] == '\0' || m_proj == NULL)
+        return;
+    /* Saved with layers under a name the user chose: the file may be a
+       new entry anywhere in the project, whatever the icon's name. */
+    if (chosen)
+    {
+        if (InProject(m_proj, rel, sizeof(rel)))
+            BuildExplorer(rel, EXP_ICON);
+        else
+            BuildExplorer(NULL, -1);
+        return;
+    }
+    if (!InProject(m_proj, rel, sizeof(rel)))
         return;
     /* Nothing to show when the entry had the file just written. */
     for (node = m_explabels.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
