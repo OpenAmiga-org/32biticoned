@@ -617,8 +617,13 @@ Each step is useful on its own.
       the error "A shared layer must have only one defined layer". An
       icon takes a shared layer in only through the Layers panel: a new
       button beside Add layer. The layer list shows a shared layer's
-      name in italics with " - shared" after it. Still to decide:
-      renaming outside iconed.
+      name in italics with " - shared" after it. An icon refers to a
+      shared layer by its file; renaming or moving it in the explorer
+      updates the icons that use it. When the file is gone (renamed or
+      deleted outside iconed), the layer's name turns red and nothing
+      is drawn from it; the icon keeps no copy. Still to decide: Build
+      and Export of an icon with a missing shared layer, and how to
+      point it at the file again.
     - 12j. A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu
