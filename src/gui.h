@@ -65,7 +65,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
    ones too. */
 UWORD UIPen(int which);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_NUMGADS};
 
 /* How the brush paints (Brush tool, the mode in the toolbar). */
 enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
@@ -78,9 +78,8 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define MENU_PROJECT 0
 #define MENU_ICON 1
 #define MENU_ICONTYPE 2
-#define MENU_SKETCHBOARD 3
-#define MENU_IMAGES 4
-#define MENU_SETTINGS 5
+#define MENU_IMAGES 3
+#define MENU_SETTINGS 4
 #define ITEM_OWNSCREEN 0
 #define ITEM_PREVIEWBG 1        /* its subitems: PREVBG_... */
 #define ITEM_DARKMODE 2
@@ -92,11 +91,11 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define ITEM_SAVELAYERS 7
 #define ITEM_SAVELAYERSAS 8
 #define ITEM_EXPORT 9
-#define ITEM_CLOSE 11
+#define ITEM_ICONSIZE 10
+#define ITEM_CLOSE 12
 enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
-#define ITEM_SET_SKETCHBOARD 0
 #define ITEM_COPY_IMAGE 0
 #define ITEM_LOAD_IMAGE 2
 #define ITEM_APPLY_EFFECTS 4
@@ -319,6 +318,7 @@ private:
         char    m_projfile[1024];       /* the open project's file; "" in quick mode */
         char    m_projroot[1024];       /* its drawer */
         uint32  m_projflags;            /* PROJF_... */
+        int32   m_newiconw, m_newiconh; /* New Icon's last size (the project's; 0: none yet) */
         /* The transparent colours chosen for the project's palette
            pictures, by their name from the project's drawer. */
         struct PicSetting *m_picset;
@@ -396,7 +396,10 @@ private:
         void    PictureTransparencyEntry(struct ExpEntry *e);
         BOOL    ProjPath(const char *rel, const char *suffix, char *out, size_t size);
         int     FindTab(const char *rel, BOOL image = FALSE);
-        BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL);
+        BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL,
+                    int (*other)(struct Window *, uint32, uint16, void *) = NULL, void *data = NULL);
+        BOOL    AskSize(const char *title, const char *text, int32 *w, int32 *h);
+        void    IconSize();
         BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h);
         BOOL    AskReplace(const char *name);
         BOOL    PickDrawer(const char *title, const char *start, char *out, size_t size);
@@ -487,7 +490,6 @@ private:
         void    NewIcon();
         void    LoadIcon();
         void    LoadImage();
-        void    SetSketchboard();
         void    StoreOperation(int mode, int32 sx, int32 sy, int32 ex, int32 ey, uint32 color);
         void    StoreCheckpoint();
         void    HandleKey(struct InputEvent *ie);
@@ -547,6 +549,7 @@ public:
                 m_iconmode = 0;
                 m_projfile[0] = m_projroot[0] = '\0';
                 m_projflags = 0;
+                m_newiconw = m_newiconh = 0;
                 m_picset = NULL;
                 m_tpcount = 0;
                 m_numpicset = m_maxpicset = 0;

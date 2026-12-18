@@ -1045,7 +1045,7 @@ void CGUI :: PictureTransparencyEntry(struct ExpEntry *e)
 
 /* ---- Small windows ---------------------------------------------------- */
 
-enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H};
+enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET};
 
 /* The name field's edit hook: Esc ends the editing with the code 0x1B,
    so the dialog can tell it from Return (the gadget gives no code of
@@ -1065,10 +1065,33 @@ static uint32 escfunc(struct Hook *hook, struct SGWork *sgw, uint32 *msg)
 
 static struct Hook eschook = {{NULL, NULL}, (HOOKFUNC)escfunc, NULL, NULL};
 
+/* The same for number fields that the window's own code watches. A
+   number field's message carries its number, not a key, so the key
+   that ended the editing is noted here: 0x1B Esc, 0x0D Return or Enter
+   (which keep the number), 0 any other way. */
+static uint16 numend;
+
+static uint32 numfunc(struct Hook *hook, struct SGWork *sgw, uint32 *msg)
+{
+    if (*msg != SGH_KEY || sgw->IEvent == NULL || sgw->IEvent->ie_Class != IECLASS_RAWKEY)
+        return 0;
+    if (sgw->IEvent->ie_Code == 0x45)
+    {
+        sgw->Actions = SGA_END;
+        numend = 0x1b;
+    }
+    else if (sgw->IEvent->ie_Code == 0x44 || sgw->IEvent->ie_Code == 0x43)
+        numend = 0x0d;
+    return 1;
+}
+
+static struct Hook numhook = {{NULL, NULL}, (HOOKFUNC)numfunc, NULL, NULL};
+
 /* Runs a small window over the main one until OK (the button, or Return
    in the text field, or a double-click in list) or Cancel (the button,
    Esc or the close gadget). The caller reads the gadgets and disposes of dlg. */
-BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list)
+BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list,
+    int (*other)(struct Window *, uint32, uint16, void *), void *data)
 {
     struct Window *win;
     Object *layout = NULL;
@@ -1132,6 +1155,19 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
                         if (event == LBRE_DOUBLECLICK)
                             done = ok = TRUE;
                     }
+                    break;
+                default:
+                    /* The window's own gadgets: 1 is OK, -1 Cancel. */
+                    if (other != NULL)
+                        switch (other(win, result & WMHI_GADGETMASK, code, data))
+                        {
+                        case 1:
+                            done = ok = TRUE;
+                            break;
+                        case -1:
+                            done = TRUE;
+                            break;
+                        }
                     break;
                 }
                 break;
@@ -1218,6 +1254,110 @@ BOOL CGUI :: AskName(const char *title, const char *text, char *name, size_t siz
             IIntuition->GetAttr(INTEGER_Number, (Object *)hg, &v);
             *h = (int32)v;
         }
+    }
+    IIntuition->DisposeObject(dlg);
+    return ok;
+}
+
+/* The size window's sizes: a choice sets both numbers; numbers that
+   are none of them show Other. */
+static const int32 presets[] = {16, 24, 32, 48, 64, 96, 128, 256};
+#define NUMPRESETS ((int32)(sizeof(presets) / sizeof(presets[0])))
+static CONST_STRPTR presetnames[] =
+{
+    "16 x 16", "24 x 24", "32 x 32", "48 x 48", "64 x 64", "96 x 96", "128 x 128", "256 x 256", "Other", NULL
+};
+
+struct SizeGads
+{
+    struct Gadget *preset, *w, *h;
+};
+
+static int32 PresetOf(int32 w, int32 h)
+{
+    int32 i;
+
+    for (i = 0; i < NUMPRESETS; i++)
+        if (w == presets[i] && h == presets[i])
+            return i;
+    return NUMPRESETS;          /* Other */
+}
+
+static int SizeGadget(struct Window *win, uint32 id, uint16 code, void *data)
+{
+    struct SizeGads *sg = (struct SizeGads *)data;
+    uint32 v, w = 0, h = 0;
+    uint16 end = numend;
+
+    /* Return or Esc in a number (numhook): Use or Cancel. */
+    numend = 0;
+    if ((id == DLG_W || id == DLG_H) && end == 0x1b)
+        return -1;
+
+    if (id == DLG_PRESET)
+    {
+        IIntuition->GetAttr(CHOOSER_Selected, (Object *)sg->preset, &v);
+        if ((int32)v < NUMPRESETS)
+        {
+            IIntuition->RefreshSetGadgetAttrs(sg->w, win, NULL, INTEGER_Number, presets[v], TAG_DONE);
+            IIntuition->RefreshSetGadgetAttrs(sg->h, win, NULL, INTEGER_Number, presets[v], TAG_DONE);
+        }
+    }
+    else if (id == DLG_W || id == DLG_H)
+    {
+        IIntuition->GetAttr(INTEGER_Number, (Object *)sg->w, &w);
+        IIntuition->GetAttr(INTEGER_Number, (Object *)sg->h, &h);
+        IIntuition->RefreshSetGadgetAttrs(sg->preset, win, NULL, CHOOSER_Selected, PresetOf(w, h), TAG_DONE);
+        if (end == 0x0d)
+            return 1;
+    }
+    return 0;
+}
+
+/* The size window: a choice of common sizes, or any width and height
+   from 16 to 256, then Use or Cancel. FALSE: cancelled. */
+BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h)
+{
+    struct SizeGads sg;
+    Object *dlg;
+    uint32 v;
+    BOOL ok;
+
+    dlg = DIALOG(title),
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            LAYOUT_AddChild, sg.preset = (struct Gadget *)ChooserObject,
+                GA_ID, DLG_PRESET, GA_RelVerify, TRUE,
+                CHOOSER_LabelArray, presetnames,
+                CHOOSER_Selected, PresetOf(*w, *h),
+            EndObject,
+            Label("Size"),
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, sg.w = (struct Gadget *)IntegerObject,
+                    GA_ID, DLG_W, GA_RelVerify, TRUE, GA_TabCycle, TRUE, STRINGA_EditHook, &numhook,
+                    INTEGER_Number, *w, INTEGER_Minimum, 16, INTEGER_Maximum, 256,
+                EndObject,
+                Label("Width"),
+                LAYOUT_AddChild, sg.h = (struct Gadget *)IntegerObject,
+                    GA_ID, DLG_H, GA_RelVerify, TRUE, GA_TabCycle, TRUE, STRINGA_EditHook, &numhook,
+                    INTEGER_Number, *h, INTEGER_Minimum, 16, INTEGER_Maximum, 256,
+                EndObject,
+                Label("Height"),
+            EndGroup,
+            LAYOUT_AddChild, Buttons("_Use"),
+            CHILD_WeightedHeight, 0,
+        EndGroup,
+    EndObject;
+    if (dlg == NULL)
+        return FALSE;
+    numend = 0;
+    ok = RunDialog(dlg, NULL, NULL, SizeGadget, &sg);
+    if (ok)
+    {
+        IIntuition->GetAttr(INTEGER_Number, (Object *)sg.w, &v);
+        *w = (int32)v < 16 ? 16 : (int32)v > 256 ? 256 : (int32)v;
+        IIntuition->GetAttr(INTEGER_Number, (Object *)sg.h, &v);
+        *h = (int32)v < 16 ? 16 : (int32)v > 256 ? 256 : (int32)v;
     }
     IIntuition->DisposeObject(dlg);
     return ok;
@@ -1431,8 +1571,8 @@ void CGUI :: ExpNewIcon(const char *dirrel)
         delete p;
         return;
     }
-    w = p->GetWidth();
-    h = p->GetHeight();
+    w = m_newiconw != 0 ? m_newiconw : (int32)p->GetWidth();
+    h = m_newiconh != 0 ? m_newiconh : (int32)p->GetHeight();
     for (;;)
     {
         if (!AskName("New icon", "Name of the new icon:", name, sizeof(name), &w, &h))
@@ -1450,8 +1590,13 @@ void CGUI :: ExpNewIcon(const char *dirrel)
         else
             break;
     }
-    p->SetWidth(w < 16 ? 16 : w > 256 ? 256 : w);
-    p->SetHeight(h < 16 ? 16 : h > 256 ? 256 : h);
+    w = w < 16 ? 16 : w > 256 ? 256 : w;
+    h = h < 16 ? 16 : h > 256 ? 256 : h;
+    p->SetWidth(w);
+    p->SetHeight(h);
+    m_newiconw = w;         /* New Icon starts from it too */
+    m_newiconh = h;
+    SaveSession();
     ProjPath(rel, "", path, sizeof(path));
     p->SetName(path);
     if (!AddDoc(p))

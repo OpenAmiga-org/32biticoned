@@ -166,7 +166,7 @@ From user feedback: iconed shows where the pointer is on the icon.
 
 Today's first menu (also called Project, with the icon items) becomes
 the **Icon** menu, for the current tab: New icon, Open..., Save, Save
-with layers (as)..., Export icon, Close. The Icon Type, Sketchboard and
+with layers (as)..., Export icon, Close. The Icon Type and
 Images menus stay.
 
 ## Files in a project
@@ -570,8 +570,12 @@ Each step is useful on its own.
       Settings > Preview Background, or a menu on a right-click over
       either preview: Checkered (the default), Grey, Black or White,
       kept in the config's flags.
-    - 12f. Menus: replace the Sketchboard menu, remove the Images menu,
-      and move Icon type into the Icon menu.
+    - 12f. Menus: remove the Images menu, and move Icon type into the
+      Icon menu. (Done: the Sketchboard menu is gone; Icon Size... in the
+      Icon menu, Amiga+K, and an Icon size button open a size window,
+      common sizes or any width and height, Use and Cancel. New Icon
+      asks the size in it; the project file keeps the last one (NSIZ),
+      and the explorer's New icon... starts from it and sets it.)
     - 12g. Brushes: rotating the brush, and brush modes such as Replace.
       Part 1 (done): with the Brush tool a group at the right of the
       toolbar (a page, empty for the other tools) turns the copy a
@@ -606,6 +610,9 @@ Each step is useful on its own.
       selection or the whole icon. Copy itself stays as it is: the
       current layer's own pixels, without effects. In alpha mode it
       copies the merged alpha. Brush and Paste use it like any copy.
+    - 12m. Rotate the whole icon: all its layers (and both images)
+      turned together, not one layer as in the Transform window. Details
+      to be decided.
 
 ## Later, depending on feedback
 
@@ -624,3 +631,4 @@ image, like the others in `package/32biticoned/Images/`:
 - `flipx`, `flipy`: flip the brush left to right and upside down
   (2026-12-18), with `rotateleft`, `rotateright` and `rotatehalf` redrawn
   as one set: each `_s` image shows the picture turned or flipped.
+- `iconsize`: Icon size (2026-12-18).

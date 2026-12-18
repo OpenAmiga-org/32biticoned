@@ -1442,7 +1442,7 @@ void CGUI :: UpdateGadgets()
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
         GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS, GADID_TRANSFORM,
-        GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS
+        GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_ICONSIZE
     };
     static const uint32 menus[] =
     {
@@ -1451,7 +1451,7 @@ void CGUI :: UpdateGadgets()
         FULLMENUNUM(MENU_ICON, ITEM_CLOSE, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB),
-        FULLMENUNUM(MENU_SKETCHBOARD, NOITEM, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_ICONSIZE, NOSUB),
         FULLMENUNUM(MENU_IMAGES, NOITEM, NOSUB)
     };
     /* An image tab is read-only: of these only zoom, the grid, Copy and
@@ -1547,6 +1547,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_FILLED_POLYGON: case GADID_PIPETTE: case GADID_UNDO: case GADID_REDO:
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
+    case GADID_ICONSIZE:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -1559,7 +1560,7 @@ static BOOL NeedsIcon(uint32 id)
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
-        (id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
+        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -1754,14 +1755,29 @@ BOOL CGUI :: OpenObject(const char *path, BOOL quiet)
     return ok;
 }
 
-/* A new icon of the type chosen in the Icon Type menu, in a new tab. */
+/* A new icon of the type chosen in the Icon Type menu, in a new tab, at
+   the size the user picks (the project keeps the last one). */
 void CGUI :: NewIcon()
 {
     CProject *newproj;
+    int32 w, h;
 
     newproj = new CProject;
     if (newproj->LoadDefaultIcon(m_type) == SUCCESS)
     {
+        w = m_newiconw != 0 ? m_newiconw : (int32)newproj->GetWidth();
+        h = m_newiconh != 0 ? m_newiconh : (int32)newproj->GetHeight();
+        if (!AskSize("New icon", "The size of the new icon:", &w, &h))
+        {
+            newproj->FreeIcon();
+            delete newproj;
+            return;
+        }
+        m_newiconw = w;
+        m_newiconh = h;
+        SaveSession();
+        newproj->SetWidth(w);
+        newproj->SetHeight(h);
         newproj->SetName(defname);
         if (!AddDoc(newproj))
         {
@@ -1773,71 +1789,25 @@ void CGUI :: NewIcon()
         delete newproj;
 }
 
-void CGUI :: SetSketchboard()
+/* Icon size: the size window for the current icon. Its pixels stay
+   where they are; a smaller icon only shows less of them. */
+void CGUI :: IconSize()
 {
-    Object *winobj;
-    uint32 result, sigmask;
-    int16 code;
-    BOOL quit=FALSE;
+    int32 w, h;
 
-    if ((winobj = WindowObject,
-        WA_Title, "Sketchboard size",
-        WA_DragBar, TRUE,
-        WA_CloseGadget, TRUE,
-        //WA_DepthGadget, TRUE,
-        WA_Activate, TRUE,
-        ScreenTag(), m_s,
-        WINDOW_Position, WPOS_CENTERSCREEN,
-        WINDOW_ParentGroup, VGroupObject,
-            LAYOUT_AddChild, IntegerObject,
-                GA_ID, 1,
-                INTEGER_Number, m_proj->GetWidth(),
-                INTEGER_Minimum, 16,
-                INTEGER_Maximum, 256,
-                GA_RelVerify, TRUE,
-            EndObject,
-            Label("Icon Width"),
-            LAYOUT_AddChild, IntegerObject,
-                GA_ID, 2,
-                INTEGER_Number, m_proj->GetHeight(),
-                INTEGER_Minimum, 16,
-                INTEGER_Maximum, 256,
-                GA_RelVerify, TRUE,
-            EndObject,
-            Label("Icon Height"),
-       EndHGroup,
-    EndObject) != NULL)
-    {
-        if (RA_OpenWindow(winobj) != NULL)
-        {
-            IIntuition->GetAttr(WINDOW_SigMask, winobj, &sigmask);
-            do
-            {
-                IExec->Wait(sigmask);
-                while ((result = RA_HandleInput(winobj, &code)) != WMHI_LASTMSG)
-                {
-                    switch (result & WMHI_CLASSMASK)
-                    {
-                    case WMHI_CLOSEWINDOW:
-                        quit = TRUE;
-                        break;
-                    case WMHI_GADGETUP:
-                        switch (result & WMHI_GADGETMASK)
-                        {
-                        case 1:
-                            m_proj->SetWidth(code);
-                            break;
-                        case 2:
-                            m_proj->SetHeight(code);
-                            break;
-                        }
-                    }
-                }
-            }
-            while (!quit);
-        }
-        IIntuition->DisposeObject(winobj);
-    }
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    w = m_proj->GetWidth();
+    h = m_proj->GetHeight();
+    if (!AskSize("Icon size", "The size of this icon:", &w, &h) ||
+        (w == (int32)m_proj->GetWidth() && h == (int32)m_proj->GetHeight()))
+        return;
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    m_proj->SetWidth(w);
+    m_proj->SetHeight(h);
+    MarkChanged();
+    ShowDoc();
 }
 
 /* Images/Copy Image: the image you edit to the other one, with the
@@ -2247,6 +2217,9 @@ int CGUI :: Handle()
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 RedrawPreview();
                 break;
+            case GADID_ICONSIZE:
+                IconSize();
+                break;
             }
             break;
         case WMHI_MENUPICK:
@@ -2342,23 +2315,12 @@ int CGUI :: Handle()
                     SaveLayers(TRUE);
                 else if (itemnum == ITEM_EXPORT)
                     ExportCurrent();
+                else if (itemnum == ITEM_ICONSIZE)
+                    IconSize();
             }
             else if (menunum == MENU_ICONTYPE)
             {
                 m_type = icontypes[itemnum];
-            }
-            else if (menunum == MENU_SKETCHBOARD)
-            {
-                if (itemnum == ITEM_SET_SKETCHBOARD)
-                {
-                    if (m_mode == GADID_FILLED_POLYGON)
-                        RestoreTemp();
-                    SetSketchboard();
-                    MarkChanged();
-                    SetProps();
-                    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                        RedrawPreview();
-                    }
             }
             else if (menunum == MENU_IMAGES)
             {
@@ -2471,6 +2433,10 @@ Object *CGUI :: CreateToolbar()
                     "Transparent colours of a palette picture...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_ICONSIZE, "iconsize", "Icon size...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ARROWUP, "arrowup", "Move image up", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,

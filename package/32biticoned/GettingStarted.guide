@@ -24,6 +24,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Pen size           " LINK Pen}  Pen size and anti-alias
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
    @{" The view           " LINK View}  Zoom, grid, scrolling, moving
+   @{" Icon size          " LINK IconSize}  The icon's width and height
    @{" Colours            " LINK Colours}  Palette, colour wheel, alpha
    @{" Alpha channel      " LINK Alpha}  Editing the transparency
    @{" Layers             " LINK Layers}  Working with layers
@@ -106,7 +107,8 @@ changes that are not saved.
 From left to right:
 
    @{b}New icon@{ub}            A new, empty icon in a new tab. Its
-                       type is the one chosen in the Icon Type menu.
+                       type is the one chosen in the Icon Type menu;
+                       a window asks its @{"size" LINK IconSize}.
    @{b}Open@{ub}                Opens an icon (.info), or one saved
                        with its layers (.iced), in a new tab.
    @{b}Save icon@{ub}           Saves the icon (asks for a name if it
@@ -125,6 +127,8 @@ From left to right:
                        and editing the @{"alpha channel" LINK Alpha}.
    @{b}Grid@{ub}                Shows lines between the pixels when the
                        image is zoomed.
+   @{b}Icon size@{ub}           Sets the icon's width and height (see
+                       @{"Icon size" LINK IconSize}).
    @{b}Arrows@{ub}              Move the image one pixel up, down, left
                        or right. What leaves the icon is lost, and
                        the new edge is transparent.
@@ -135,6 +139,38 @@ The Effects and Transform buttons are with the
 @{"layer buttons" LINK Layers}.
 
 Buttons that need an icon are disabled while no icon is open.
+
+@ENDNODE
+
+@NODE IconSize "Icon size"
+
+@{b}Icon size@{ub}
+
+The Icon size button (or Icon > Icon Size..., Amiga+K) opens a window
+for the size of the icon in the current tab:
+
+   Size      A common size, from 16 x 16 to 256 x 256. Choosing one
+             fills in Width and Height; "Other" shows that they are
+             none of them.
+   Width,    Any size from 16 to 256 pixels.
+   Height
+   Use       Gives the icon the new size.
+   Cancel    Leaves it as it was.
+
+Return confirms the window and Esc cancels it, also while you type a
+number.
+
+The pixels stay where they are: a smaller icon shows less of them.
+While the icon is open, making it larger again brings them back; once
+it is saved, only what fits the size is kept. Changing the size is not
+undone with Undo.
+
+New Icon opens the same window, so you choose the size of the new
+icon first. In a @{"project" LINK Projects} it starts at the size last
+chosen in that project, which the project file keeps; without a
+project, at the size last chosen since you left one, or the default
+icon's size. New icon... in the explorer starts from it too, and sets
+it.
 
 @ENDNODE
 
@@ -302,8 +338,8 @@ The middle of the window shows the image you edit, zoomed.
    - @{b}Moving the image@{ub}: the arrow buttons in the toolbar move
      the image itself one pixel at a time (see
      @{"The main toolbar" LINK Toolbar}).
-   - @{b}Size@{ub}: Sketchboard/Set sketchboard sets the width and
-     height of the icon (16 to 256 pixels).
+   - @{b}Size@{ub}: the Icon size button sets the width and height of
+     the icon (16 to 256 pixels; see @{"Icon size" LINK IconSize}).
    - @{b}Coordinates@{ub}: the view's bottom left corner shows the
      pixel under the pointer as "x, y", counted from the icon's top left
      corner (0, 0). While you draw a line, rectangle or selection it
@@ -446,8 +482,8 @@ have effects; files without effects open in them as before.
 
 A project is a drawer of icons you work on together, such as a theme or
 the icons of a program. Its project file, name.icedp, lies in that
-drawer and remembers which icons were open in tabs, and which tab was
-in front. Without a project iconed works as before (quick mode): open
+drawer and remembers which icons were open in tabs, which tab was in
+front, and the size last chosen for a @{"new icon" LINK IconSize}. Without a project iconed works as before (quick mode): open
 any icon from anywhere, change it, save it.
 
 @{b}The start window@{ub}
@@ -775,7 +811,7 @@ Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
 with the painting on that layer and image.
 
 Not undone: Add, Remove, Rename and Move of layers, showing or hiding
-them, and Set sketchboard. The arrow buttons start the undo of the
+them, and Icon Size. The arrow buttons start the undo of the
 image you edit afresh, Copy Image that of the image it copies to, and
 Load Image that of both images.
 
@@ -801,7 +837,8 @@ Load Image that of both images.
 
 @{b}Icon@{ub} (the icon in the current tab)
 
-   New Icon            Amiga+N   A new icon in a new tab.
+   New Icon            Amiga+N   A new icon in a new tab, at the size
+                                 you choose.
    Open...             Amiga+O   Opens an icon or an .iced file in a
                                  new tab.
    Save Icon           Amiga+S   Saves the icon (in a project: its
@@ -812,17 +849,14 @@ Load Image that of both images.
    Save with Layers as...        The same, under a new name.
    Export Icon...                In a project: writes the icon
                                  (.info) of the current tab.
+   Icon Size...        Amiga+K   Sets the width and height of the icon
+                                 (see @{"Icon size" LINK IconSize}).
    Close Icon          Amiga+W   Closes the icon in the current tab.
 
 @{b}Icon Type@{ub}
 
    Disk, Drawer, Tool, Project, Garbage (Amiga+1 to Amiga+5): the type
    of the next icon made with New Icon.
-
-@{b}Sketchboard@{ub}
-
-   Set sketchboard     Amiga+K   Sets the width and height of the icon
-                                 (16 to 256 pixels).
 
 @{b}Images@{ub}
 
@@ -954,6 +988,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Eraser            " LINK Tools}
    @{"Glow              " LINK Effects}
    @{"Grid              " LINK View}
+   @{"Icon size         " LINK IconSize}
    @{"Icon type         " LINK Menus}
    @{"Installation      " LINK Intro}
    @{"Keyboard          " LINK Keys}
@@ -972,7 +1007,6 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Settings          " LINK Settings}
    @{"Shadow            " LINK Effects}
    @{"Size              " LINK Transform}
-   @{"Sketchboard       " LINK View}
    @{"Tabs              " LINK Tabs}
    @{"Toolbar images    " LINK TBImages}
    @{"Transform         " LINK Transform}

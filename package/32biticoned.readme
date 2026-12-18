@@ -74,13 +74,15 @@ a read-only image tab, to copy parts from), and use the right mouse
 button for New icon, New drawer, Rename, Move, Delete and Export; drag
 an entry onto a drawer to move it there. The main window has the main toolbar (new,
 open, save, save as, save with layers, save with layers as, zoom, image,
-alpha channel, grid, move, copy, paste) at the top, the paint
+alpha channel, grid, icon size, move, copy, paste) at the top, the paint
 tools on the left, the zoomed image with a preview of both icon images
 in the middle and the colours below the image. The radio buttons above
 the previews choose the image you edit (normal or selected); hold the
 mouse button on a preview to see the other image there. Each open icon
 has a tab above the image; New and Open add a tab, the tab's close
-button or Icon/Close Icon closes it. When the last one is closed, the
+button or Icon/Close Icon closes it. New asks the size of the new
+icon, starting from the last one (a project keeps its own); the Icon
+size button changes the size of an open icon. When the last one is closed, the
 view says "No icon loaded" until New or Open adds a tab again. A tab
 marked with `*` has changes that are not saved; iconed asks before it
 closes or quits without saving them. `GettingStarted.guide` is the
@@ -288,6 +290,10 @@ domain.
 - The view's bottom left corner shows the pixel under the pointer,
   and the start, end and size of a shape or selection while it is
   drawn.
+- An Icon size window, from the toolbar or Icon > Icon Size... (it
+  replaces the Sketchboard menu): common sizes from 16 x 16 to
+  256 x 256, or any width and height, with Use and Cancel. New Icon
+  asks the size in the same window; a project remembers the last one.
 - iconed opens on Workbench, so icons can be dragged onto its window.
   Settings > Own Screen moves it to a 32-bit screen of its own and
   back, keeping the open icons. On a Workbench of 256 colours or fewer

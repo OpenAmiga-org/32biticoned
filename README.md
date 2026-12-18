@@ -125,6 +125,7 @@ The OpenAmiga.org project page described the goal like this:
   - The explorer shows each icon's image beside its name, scaled down to the height of the text, and marks each icon's state by its name: italic (only .info), green (not exported yet), blue (changed since the export), plain (exported).
   - Images are always held as 32-bit ARGB, whatever the screen's depth. A picture loaded into an icon keeps its full colours on a 16-bit screen; before, it was cut down to the screen's colours.
   - The view's bottom left corner shows the pixel under the pointer, and the start, end and size of a shape or selection while it is drawn.
+  - An Icon size window, from the toolbar or Icon > Icon Size... (it replaces the Sketchboard menu): common sizes from 16 x 16 to 256 x 256, or any width and height, with Use and Cancel. New Icon asks the size in the same window; a project remembers the last one.
   - iconed opens on Workbench, so icons can be dragged onto its window. Settings > Own Screen moves it to a 32-bit screen of its own and back, keeping the open icons. On a Workbench of 256 colours or fewer iconed always uses its own screen.
   - Settings > Preview Background, or a right-click on either preview, chooses what is shown behind the icon in the previews: checkered, grey, black or white.
   - iconed takes its colours from the screen, as GUI prefs sets them. Settings > Dark Mode opens it on its own screen in dark colours.

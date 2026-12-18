@@ -49,7 +49,8 @@ extern int icontypes[];
            i), and the picture's name (NUL-terminated, relative).
      ISIZ: uint32 count, then count times: uint32 width, height and fit
            (FIT_...) of the last icon made from a picture, and the
-           picture's name. */
+           picture's name.
+     NSIZ: uint32 width, height: the size last chosen for New Icon. */
 
 #define ICDP_ID(a, b, c, d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))
 #define ICDP_MAGIC      ICDP_ID('I', 'C', 'D', 'P')
@@ -58,6 +59,7 @@ extern int icontypes[];
 #define ICDP_EXPW       ICDP_ID('E', 'X', 'P', 'W')
 #define ICDP_TRNS       ICDP_ID('T', 'R', 'N', 'S')
 #define ICDP_ISIZ       ICDP_ID('I', 'S', 'I', 'Z')
+#define ICDP_NSIZ       ICDP_ID('N', 'S', 'I', 'Z')
 #define ICDP_VERSION    1
 #define ICDP_MAXSIZE    (1024 * 1024)
 
@@ -86,6 +88,7 @@ struct ProjFile
     uint32 trnssize;
     const uint8 *isiz;          /* the ISIZ chunk's data, or NULL */
     uint32 isizsize;
+    uint32 neww, newh;          /* NSIZ, or 0 */
 };
 
 /* Reads a project file; FALSE if it is not one. */
@@ -147,6 +150,11 @@ static BOOL ReadProjFile(const char *path, struct ProjFile *pf)
         {
             pf->isiz = pf->data + off + 8;
             pf->isizsize = size;
+        }
+        else if (id == ICDP_NSIZ && size >= 8)
+        {
+            pf->neww = GetU32(pf->data + off + 8);
+            pf->newh = GetU32(pf->data + off + 12);
         }
     }
     return TRUE;
@@ -278,8 +286,9 @@ BOOL CGUI :: SaveSession()
     if (m_projfile[0] == '\0')
         return TRUE;
     /* Header 8, TABS 16 + up to MAXDOCS names of at most 1022 bytes
-       with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12. */
-    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024 + 24 + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
+       with their NULs (the prefix has 2 or more), OPTS 12, EXPW 12,
+       NSIZ 16. */
+    if ((buf = (uint8 *)malloc(44 + MAXDOCS * 1024 + 24 + 16 + m_numpicset * (32 + 12 + 2 * EXP_RELLEN))) == NULL)
         return FALSE;
     StoreExplorerWidth();
     snprintf(prefix, sizeof(prefix), "%s%s", m_projroot, m_projroot[strlen(m_projroot) - 1] == ':' ? "" : "/");
@@ -312,6 +321,14 @@ BOOL CGUI :: SaveSession()
     PutU32(buf + len + 4, 4);
     PutU32(buf + len + 8, (uint32)m_expshare);
     len += 12;
+    if (m_newiconw != 0)
+    {
+        PutU32(buf + len, ICDP_NSIZ);
+        PutU32(buf + len + 4, 8);
+        PutU32(buf + len + 8, (uint32)m_newiconw);
+        PutU32(buf + len + 12, (uint32)m_newiconh);
+        len += 16;
+    }
     /* The per-picture settings: TRNS for the transparent colours, ISIZ
        for the icon sizes. Within what ReadProjFile reads; the rest is
        not kept. */
@@ -508,6 +525,7 @@ BOOL CGUI :: CloseAll()
     FreePicSettings();
     m_projfile[0] = m_projroot[0] = '\0';
     m_projflags = 0;
+    m_newiconw = m_newiconh = 0;
     ForgetExplorerState();
     return TRUE;
 }
@@ -553,6 +571,11 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     strcpy(m_projroot, full);
     *IDOS->PathPart(m_projroot) = '\0';
     m_projflags = pf.flags;
+    if (pf.neww >= 16 && pf.neww <= 256 && pf.newh >= 16 && pf.newh <= 256)
+    {
+        m_newiconw = (int32)pf.neww;
+        m_newiconh = (int32)pf.newh;
+    }
     m_expshare = pf.expwidth >= 50 && pf.expwidth <= 600 ? (int32)pf.expwidth : 150;
     m_expfresh = TRUE;      /* the window is built again with it */
     if (pf.trns != NULL)
@@ -818,14 +841,13 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "Save with Layers", "L", 0, 0, 0);
     ADDMENU(NM_ITEM, "Save with Layers as...", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Export Icon...", 0, NM_ITEMDISABLED, 0, 0);
+    ADDMENU(NM_ITEM, "Icon Size...", "K", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);
 
     ADDMENU(NM_TITLE, "Icon Type", 0, 0, 0, 0);
     for (i = 0; i < 5; i++)
         ADDMENU(NM_ITEM, typenames[i], typekeys[i], CHECKIT | (m_type == icontypes[i] ? CHECKED : 0), typeexclude[i], 0);
-    ADDMENU(NM_TITLE, "Sketchboard", 0, 0, 0, 0);
-    ADDMENU(NM_ITEM, "Set sketchboard", "K", 0, 0, 0);
     ADDMENU(NM_TITLE, "Images", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Copy Image", "C", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
