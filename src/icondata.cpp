@@ -32,10 +32,12 @@ enum
     IDD_VIEW, IDD_SHOW, IDD_NUM
 };
 
-/* The types in the chooser, in Workbench's order (WBDISK is 1). */
+/* The types in the chooser, in Workbench's order (WBDISK is 1). Not
+   WBAPPICON: Workbench makes those while it runs, and icon.library
+   saves one as a project. */
 static CONST_STRPTR typenames[] =
 {
-    "Disk", "Drawer", "Tool", "Project", "Garbage", "Device", "Kick", "AppIcon", NULL
+    "Disk", "Drawer", "Tool", "Project", "Garbage", "Device", "Kick", NULL
 };
 static CONST_STRPTR viewnames[] =
 {
@@ -219,7 +221,7 @@ void CGUI :: EditIconData()
         if ((node = IListBrowser->AllocListBrowserNode(1, LBNA_Column, 0,
                 LBNCA_CopyText, TRUE, LBNCA_Text, ii->tt[i], TAG_DONE)) != NULL)
             IExec->AddTail(&d.list, node);
-    if (ii->type < WBDISK || ii->type > WBAPPICON)
+    if (ii->type < WBDISK || ii->type > WBKICK)
         ii->type = WBPROJECT;
     if (ii->viewmode > DDVM_BYTYPE)
         ii->viewmode = DDVM_BYDEFAULT;

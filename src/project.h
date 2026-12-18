@@ -43,7 +43,7 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
 #define TOOLTYPELEN 1024
 struct IconInfo
 {
-        int type;                       /* WBDISK ... WBAPPICON */
+        int type;                       /* WBDISK ... WBKICK */
         int32 stack;
         BOOL fixed;                     /* a position of its own on Workbench */
         int32 x, y;

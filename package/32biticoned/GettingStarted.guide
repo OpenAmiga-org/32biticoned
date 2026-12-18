@@ -184,8 +184,8 @@ it.
 Icon > Edit Icon Data... (Amiga+I) opens a window with the icon's
 Workbench data, as Workbench's Information window shows it:
 
-   Type           Disk, Drawer, Tool, Project, Garbage, Device, Kick
-                  or AppIcon.
+   Type           Disk, Drawer, Tool, Project, Garbage, Device or
+                  Kick.
    Default tool   The program that opens a project (and a disk's
                   tool); for projects and disks only.
    Stack          The stack size a tool or project is started with.
