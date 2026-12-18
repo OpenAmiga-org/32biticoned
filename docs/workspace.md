@@ -564,8 +564,10 @@ Each step is useful on its own.
         to the text clipboard (23); Expand all on a drawer, numpad * and
         its menu (24).
       - Symbols before entries (19): icons keep their tiny image (as
-        step 11); a drawer, Shared too, gets a small Amiga-style drawer
-        (not a folder); a picture gets a small standard picture symbol
+        step 11: the layers as they are now, not the exported .info); a
+        drawer gets a small Amiga-style drawer (not a folder); Shared,
+        which can't be renamed or deleted, the same drawer in another
+        colour, and it stays first in the tree; a picture gets a small standard picture symbol
         with its type's letters (PNG, IFF, JPG, ...), all alike but the
         letters, and a type with no symbol of its own the same symbol
         without letters. State stays in the name's colour and style:
