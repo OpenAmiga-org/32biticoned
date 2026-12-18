@@ -558,8 +558,8 @@ Each step is useful on its own.
         (10); Enter opens the selected entries (11); moved or renamed
         drawers stay open (12); the open drawers, the selection and the
         scroll position kept in the .icedp (13, 14); Collapse all in the
-        root menu (15); copy, cut and paste of entries with Ctrl+C/X/V
-        and menu items, name_copy in the same drawer, a copy in Shared
+        root menu (15); copy, cut and paste of entries with keys (see
+        25) and menu items, name_copy in the same drawer, a copy in Shared
         a new shared layer (16, 17); Show in Workbench (22); Copy path
         to the text clipboard (23); Expand all on a drawer, numpad * and
         its menu (24).
@@ -573,6 +573,12 @@ Each step is useful on its own.
         without letters. State stays in the name's colour and style:
         no badges on images.
       - Later: Shift+F6 rename and F6 move keys (6, 7).
+      - To look into (25): AmigaOS shortcuts use the Amiga key, not
+        Ctrl. Copy, cut and paste of entries (16, 17) go on Amiga+C/X/V
+        (the Edit menu's items acting on the tree when it is active,
+        or entries of their own), and iconed's own Ctrl keys (Ctrl+Z,
+        Y, C, V, Shift+C) are reviewed: whether they stay as extras,
+        and an Amiga key for Copy Merged.
       - Out: Duplicate (18); more sort orders (20); New icon/drawer into
         the selected drawer (21; it stays the right-clicked one).
     - 12d. (Done) A dark theme. AmigaOS 4 has no dark setting for one
