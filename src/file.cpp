@@ -74,3 +74,30 @@ char *RequestLayersFile( struct Window *parentwin, char *drawer, const char *ini
         else
                 return NULL;
 }
+
+/* An icon (.info) to add to the project's shared layers. */
+char *RequestInfoFile( struct Window *parentwin, char *drawer )
+{
+        struct FileRequester *req;
+        BOOL result=FALSE;
+        static char name[1024];
+
+        if ((req = (struct FileRequester *)IAsl->AllocAslRequest(ASL_FileRequest, NULL)) != NULL)
+        {
+                if (IAsl->AslRequestTags((APTR)req, ASLFR_Window, parentwin,
+                        ASLFR_TitleText, "Add an icon as a shared layer",
+                        ASLFR_DoPatterns, TRUE, ASLFR_InitialPattern, "#?.info",
+                        ASLFR_InitialDrawer, drawer, TAG_DONE))
+                {
+                        strcpy(name, req->fr_Drawer);
+                        strcpy(drawer, name);
+                        IDOS->AddPart(name, req->fr_File, sizeof(name) - 1);
+                        result = req->fr_File[0] != '\0';
+                }
+                IAsl->FreeAslRequest((APTR)req);
+        }
+        if (result)
+                return name;
+        else
+                return NULL;
+}

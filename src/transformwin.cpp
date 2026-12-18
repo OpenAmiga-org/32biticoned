@@ -38,6 +38,7 @@ struct TfLayer
     struct FxXform hist[TF_HISTORY];
     int pos, top;           /* current entry, last entry */
     BOOL hidden;            /* left out of the picture, never changed */
+    BOOL locked;            /* a shared layer: shown, never changed */
     BOOL shown;             /* dst holds its change (not out of memory) */
 };
 
@@ -244,14 +245,15 @@ void CGUI :: Transform()
     if (m_proj == NULL || m_proj->GetNumLayers() == 0)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&mainwin);
-    for (i = 0; i < m_proj->GetNumLayers() && m_proj->GetLayer(i)->hidden; i++)
+    for (i = 0; i < m_proj->GetNumLayers() && (m_proj->GetLayer(i)->hidden || m_proj->IsShared(i)); i++)
         ;
     if (i == m_proj->GetNumLayers())
     {
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "All layers are hidden. Show a layer in the\nLayers panel to transform it.", "OK"
+            "No layer can be transformed here: a hidden layer\nmust be shown in the Layers panel first, and a\n"
+            "shared layer is changed in its own file.", "OK"
         };
 
         IIntuition->EasyRequest(mainwin, &es, 0);
@@ -290,12 +292,13 @@ void CGUI :: Transform()
         ri.Memory = l->src;
         IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
         l->hidden = m_proj->GetLayer(i)->hidden;
+        l->locked = m_proj->IsShared(i);
         FxXformReset(&l->hist[0]);
     }
     /* The chooser: the visible layers, the top one first, starting at the
        current layer or the top visible one when that is hidden. */
     for (i = tf->n - 1; i >= 0; i--)
-        if (!tf->layer[i].hidden)
+        if (!tf->layer[i].hidden && !tf->layer[i].locked)
         {
             if (i == tf->sel)
                 chosen = tf->nvis;
@@ -303,7 +306,7 @@ void CGUI :: Transform()
             tf->vis[tf->nvis++] = i;
         }
     layernames[tf->nvis] = NULL;
-    if (tf->layer[tf->sel].hidden)
+    if (tf->layer[tf->sel].hidden || tf->layer[tf->sel].locked)
         tf->sel = tf->vis[0];
     FxXformReset(&tf->cur);
     tf->pv.marker = TRUE;
@@ -572,7 +575,7 @@ void CGUI :: Transform()
 
                             TfGet(tf, gad, &l->hist[l->pos]);
                             for (i = 0; i < tf->n; i++)
-                                if (!tf->layer[i].hidden && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
+                                if (!tf->layer[i].hidden && !tf->layer[i].locked && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
                                     any = TRUE;
                             if (any)
                             {
@@ -609,7 +612,7 @@ void CGUI :: Transform()
         {
             /* Every changed layer worked out; out of memory: leave all alone. */
             for (i = 0; i < tf->n && use; i++)
-                if (!tf->layer[i].hidden && !TfRun(tf, &tf->layer[i], &tf->layer[i].hist[tf->layer[i].pos]))
+                if (!tf->layer[i].hidden && !tf->layer[i].locked && !TfRun(tf, &tf->layer[i], &tf->layer[i].hist[tf->layer[i].pos]))
                     use = FALSE;
         }
         IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
@@ -625,7 +628,7 @@ void CGUI :: Transform()
         BOOL ok = TRUE;
 
         for (i = 0; i < tf->n && ok; i++)
-            if (!tf->layer[i].hidden && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
+            if (!tf->layer[i].hidden && !tf->layer[i].locked && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
             {
                 SelectLayer(i);
                 ok = ApplyImage((const uint32 *)tf->layer[i].dst);

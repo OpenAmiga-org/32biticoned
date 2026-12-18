@@ -280,6 +280,12 @@ domain.
 - Build and Rebuild All: the project's icons into its "build" drawer,
   only those that changed (Rebuild All: all of them), with a progress
   window. The explorer builds one icon or a drawer.
+- Shared layers: the icons in a project's "Shared" drawer are layers
+  that its icons can use (Add shared in the Layers panel). A change to
+  one shows in every icon that uses it. The explorer makes them (New
+  shared layer..., or Add .info... from an icon); renaming one renames
+  it in the icons, and a missing one is shown in red, fails Build and
+  makes Export ask.
 - The explorer shows each icon's image beside its name, scaled down to
   the height of the text, and marks each icon's state by its name:
   italic (only .info), green (not exported yet), blue (changed since

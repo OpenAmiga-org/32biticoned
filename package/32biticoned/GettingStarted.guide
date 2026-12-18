@@ -30,6 +30,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Alpha channel      " LINK Alpha}  Editing the transparency
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
+   @{" Shared layers      " LINK Shared}  One layer used by many icons
    @{" Effects            " LINK Effects}  Brightness, glow, shadow
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -465,6 +466,8 @@ The buttons above the list:
    @{b}Add@{ub}         Puts a new, empty layer above the current one.
                New layers are named "Layer 1", "Layer 2" and so on
                (up to 16 layers).
+   @{b}Add shared@{ub}  Puts a @{"shared layer" LINK Shared} of the
+               project above the current one, chosen from a list.
    @{b}Remove@{ub}      Deletes the current layer. It asks first; this
                cannot be undone.
    @{b}Merge@{ub}       Puts the current layer onto the one below and
@@ -520,6 +523,61 @@ first, so the old one stays if the save fails. Files saved by 2.0 beta
 1 (name.iconproject) open too; Save with layers then writes name.iced
 beside them. Older versions of iconed can't open an .iced file whose layers
 have effects; files without effects open in them as before.
+
+@ENDNODE
+
+@NODE Shared "Shared layers"
+
+@{b}Shared layers@{ub}
+
+A shared layer is one layer that many icons of a
+@{"project" LINK Projects} use, such as a common background or a
+frame. Change it once, and every icon that uses it shows the change.
+
+The shared layers are the icons in the drawer "Shared" at the top of
+the project (iconed makes it when it is needed). Each is an ordinary
+.iced file with one layer, and you open and paint it like any other
+icon; it can't get more layers. Build leaves the drawer out.
+
+@{b}Making one@{ub}
+
+In the explorer's menu (right mouse button):
+
+   New shared layer...  (below the last entry, or over Shared) asks
+                        for a name and a size and opens the new,
+                        empty shared layer.
+   Add .info...         (over Shared) turns an icon (name.info) you
+                        choose into a shared layer.
+
+You can also move an icon into Shared. An icon with only name.info
+becomes a shared layer (its tab must be closed); an .iced file must
+have one layer of its own. Otherwise iconed says "A shared layer must
+have only one defined layer".
+
+@{b}Using one@{ub}
+
+In an icon of the project, the @{b}Add shared@{ub} button of the
+@{"Layers" LINK Layers} panel lists the shared layers; the one you add
+goes above the current layer. Its row shows the name of its file in
+italics with " - shared" after it. The icon keeps only where the layer
+is in the stack and whether it is shown: the pixels and effects come
+from the shared file, so each change to it (once saved) shows in the
+icons at once. A shared layer of another size is centred.
+
+In the icon a shared layer can't be changed: only Select works on it,
+and Effects and Transform leave it out. To change it, open it from
+Shared. Remove takes it out of the icon only.
+
+@{b}Rename, move and delete@{ub}
+
+Renaming a shared layer in Shared renames it in every icon that uses
+it. Moving it out of Shared, or deleting it, asks first and says how
+many icons use it. In those icons the layer's name turns red and the
+layer shows nothing; Build fails such an icon ("missing shared layer
+<name>"), and Export asks before it writes it without the layer. To
+use another layer instead, remove the red one and add the other.
+
+Without a project open, an icon's shared layers are missing too.
 
 @ENDNODE
 
@@ -585,7 +643,9 @@ its visible layers, an icon with only a .info file saved again as a
 32-bit AmigaOS 4 icon. It writes only those whose source changed since
 they were last built. Rebuild All first empties "build", so icons that
 were deleted or renamed go, then writes them all. Build in the
-explorer's menu builds one icon or a drawer. Build reads the saved
+explorer's menu builds one icon or a drawer. An icon is built again
+when one of its @{"shared layers" LINK Shared} changed, and one whose
+shared layer is missing fails. Build reads the saved
 files: when icons to build have changes that are not saved, iconed
 offers to save them first. A window shows what was built and what
 failed; Stop ends it early.
@@ -596,7 +656,9 @@ in the Project menu, newest first.
 @{b}The project explorer@{ub}
 
 While a project is open, the explorer at the left of the window shows
-its drawers (not "build"), its icons and its pictures. Each icon shows
+its drawers (not "build"; "Shared", the drawer of
+@{"shared layers" LINK Shared}, comes first in bold), its icons and its
+pictures. Each icon shows
 its image, scaled down to the height of the text, and its name tells
 its state: italic for an icon with only name.info (no layers kept yet),
 green for one with only name.iced (not exported yet), blue for one
@@ -650,6 +712,9 @@ under the pointer:
                     it goes into that drawer; below the last entry,
                     into the project's own drawer.
    New drawer...    Makes a drawer, without an icon.
+   New shared layer...  Makes a @{"shared layer" LINK Shared}.
+   Add .info...     Over Shared: an icon you choose becomes a shared
+                    layer.
    Open             Opens the icon or the picture.
    New icon from image...  For a picture: a new icon from all of it.
    Transparency...  For a picture with a palette: the Transparency
@@ -1047,6 +1112,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}
    @{"Shadow            " LINK Effects}
+   @{"Shared layers     " LINK Shared}
    @{"Size              " LINK Transform}
    @{"Tabs              " LINK Tabs}
    @{"Tool types        " LINK IconData}

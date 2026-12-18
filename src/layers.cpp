@@ -116,8 +116,285 @@ void CGUI :: SelectLayer(int i)
 void CGUI :: LayersChanged()
 {
     UpdateLayerList();
+    /* A shared layer is read-only here: the tools follow. */
+    UpdateGadgets();
+    ImageTools();
     Redraw();
     RedrawPreview();
+}
+
+/* ---- shared layers ------------------------------------------------------ */
+
+/* The project's shared drawer; FALSE without a project. */
+BOOL CGUI :: SharedDir(char *out, size_t size)
+{
+    return m_projfile[0] != '\0' && ProjPath(SHARED_DIR, "", out, size);
+}
+
+/* An entry right in the shared drawer: "Shared/foo". */
+static BOOL SharedRel(const char *rel)
+{
+    size_t n = strlen(SHARED_DIR);
+
+    return strncasecmp(rel, SHARED_DIR, n) == 0 && rel[n] == '/' && strchr(rel + n + 1, '/') == NULL;
+}
+
+/* A tab that is a shared layer's own file: locked to one layer. */
+BOOL CGUI :: IsSharedDoc(CProject *p)
+{
+    char rel[EXP_RELLEN];
+
+    return p != NULL && !p->IsImage() && p->GetProjName()[0] != '\0' &&
+        InProject(p, rel, sizeof(rel)) && SharedRel(rel);
+}
+
+/* The current layer is a shared one: nothing may change it here. */
+BOOL CGUI :: SharedCurrentLayer()
+{
+    return m_proj != NULL && !m_proj->IsImage() && m_proj->GetNumLayers() > 0 &&
+        m_proj->IsShared(m_proj->GetCurLayer());
+}
+
+/* Says so when the current layer is shared (and TRUE): for what would
+   change it. */
+BOOL CGUI :: SharedNote()
+{
+    if (!SharedCurrentLayer())
+        return FALSE;
+    Ask(MainWindow(), "\"%s\" is a shared layer: it cannot be changed here.\n"
+        "Open it from the shared drawer in the explorer to change it.", "OK",
+        m_proj->GetLayer(m_proj->GetCurLayer())->shared);
+    return TRUE;
+}
+
+/* The shared layer name was saved, renamed or deleted: the open icons
+   that use it read it again. */
+void CGUI :: SharedSaved(const char *name)
+{
+    char dir[1024];
+    BOOL have = SharedDir(dir, sizeof(dir)), any = FALSE;
+
+    for (int i = 0; i < m_numdocs; i++)
+    {
+        CProject *p = i == m_curdoc ? m_proj : m_docs[i].proj;
+
+        if (!p->IsImage() && p->ReloadShared(have ? dir : NULL, name) && i == m_curdoc)
+            any = TRUE;
+    }
+    if (any)
+        LayersChanged();
+}
+
+/* The .iced files of a drawer and its drawers (not build/ nor the shared
+   drawer in the root): their shared layers called oldname counted, and
+   renamed to newname when given. */
+static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, const char *newname)
+{
+    APTR ctx;
+    struct ExamineData *ed;
+    char child[1024];
+    int n = 0, c;
+
+    if (depth > 32 || (ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, path,
+            EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) == NULL)
+        return 0;
+    while ((ed = IDOS->ExamineDir(ctx)) != NULL)
+    {
+        if (EXD_IS_LINK(ed))
+            continue;
+        snprintf(child, sizeof(child), "%s", path);
+        if (!IDOS->AddPart(child, ed->Name, sizeof(child)))
+            continue;
+        if (EXD_IS_DIRECTORY(ed))
+        {
+            if (!(root && (strcasecmp(ed->Name, "build") == 0 || strcasecmp(ed->Name, SHARED_DIR) == 0)))
+                n += RefsIn(child, FALSE, depth + 1, oldname, newname);
+        }
+        else if (EXD_IS_FILE(ed) && HasSuffix(ed->Name, LAYERS_SUFFIX) &&
+            (c = CProject::SharedRefs(child, oldname, newname)) > 0)
+            n += c;
+    }
+    IDOS->ReleaseDirContext(ctx);
+    return n;
+}
+
+/* How many of the project's icons use the shared layer name; with
+   newname, it is renamed in them (and in the open tabs). */
+int CGUI :: SharedUsers(const char *name, const char *newname)
+{
+    char dir[1024];
+    int n;
+
+    if (m_projfile[0] == '\0' || !ProjPath("", "", dir, sizeof(dir)))
+        return 0;
+    n = RefsIn(dir, TRUE, 0, name, newname);
+    if (newname != NULL)
+    {
+        for (int i = 0; i < m_numdocs; i++)
+        {
+            CProject *p = i == m_curdoc ? m_proj : m_docs[i].proj;
+
+            for (int j = 0; !p->IsImage() && j < p->GetNumLayers(); j++)
+                if (p->IsShared(j) && strcasecmp(p->GetLayer(j)->shared, name) == 0)
+                {
+                    struct IconLayer *l = p->GetLayer(j);
+
+                    snprintf(l->shared, SHAREDNAMELEN, "%s", newname);
+                    snprintf(l->name, LAYERNAMELEN, "%s", newname);
+                }
+        }
+        SharedSaved(newname);
+    }
+    return n;
+}
+
+/* A shared layer of the project (one-layer .iced files in its shared
+   drawer), picked in a list, goes above the current layer. */
+void CGUI :: AddSharedLayer()
+{
+    struct List list;
+    struct Node *node;
+    struct Gadget *lb = NULL;
+    struct IconLayer *l;
+    struct ExamineData *ed;
+    Object *dlg;
+    APTR ctx;
+    char dir[1024], path[1024], name[SHAREDNAMELEN], *r;
+    int cur, s, count = 0;
+    BOOL sh;
+
+    if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj) || !SharedDir(dir, sizeof(dir)))
+        return;
+    if (m_proj->GetNumLayers() >= MAXLAYERS)
+    {
+        Ask(MainWindow(), "An icon can have %ld layers at most.", "OK", (APTR)(long)MAXLAYERS);
+        return;
+    }
+    IExec->NewList(&list);
+    if ((ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, dir,
+            EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) != NULL)
+    {
+        while ((ed = IDOS->ExamineDir(ctx)) != NULL)
+        {
+            if (!EXD_IS_FILE(ed) || EXD_IS_LINK(ed) || !HasSuffix(ed->Name, LAYERS_SUFFIX))
+                continue;
+            snprintf(path, sizeof(path), "%s", dir);
+            if (!IDOS->AddPart(path, ed->Name, sizeof(path)) || CProject::IcedLayers(path, &sh) != 1 || sh)
+                continue;
+            snprintf(name, sizeof(name), "%.*s", (int)(strlen(ed->Name) - strlen(LAYERS_SUFFIX)), ed->Name);
+            if ((r = strdup(name)) == NULL)
+                continue;
+            if ((node = IListBrowser->AllocListBrowserNode(1, LBNA_UserData, r,
+                    LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, name, TAG_DONE)) == NULL)
+            {
+                free(r);
+                continue;
+            }
+            /* By name. */
+            {
+                struct Node *at;
+                char *o;
+
+                for (at = list.lh_Head; at->ln_Succ != NULL; at = at->ln_Succ)
+                {
+                    o = NULL;
+                    IListBrowser->GetListBrowserNodeAttrs(at, LBNA_UserData, &o, TAG_DONE);
+                    if (o != NULL && strcasecmp(o, name) > 0)
+                        break;
+                }
+                IExec->Insert(&list, node, at->ln_Pred);
+            }
+            count++;
+        }
+        IDOS->ReleaseDirContext(ctx);
+    }
+    if (count == 0)
+    {
+        Ask(MainWindow(), "This project has no shared layers yet.\n"
+            "Make one with New shared layer... in the explorer.", "OK", NULL);
+        return;
+    }
+    dlg = WindowObject,
+        WA_Title, "Add shared layer",
+        WA_ScreenTitle, "32BitIconEd",
+        ScreenTag(), m_s,
+        WA_CloseGadget, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_DragBar, TRUE,
+        WA_SizeGadget, TRUE,
+        WA_Activate, TRUE,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
+        WINDOW_RefWindow, MainWindow(),
+        WINDOW_Position, WPOS_CENTERWINDOW,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_AddChild, lb = (struct Gadget *)ListBrowserObject,
+                GA_ID, DLG_LIST,
+                GA_RelVerify, TRUE,
+                LISTBROWSER_Labels, &list,
+                LISTBROWSER_ShowSelected, TRUE,
+                LISTBROWSER_SelectedNode, list.lh_Head,
+            EndObject,
+            CHILD_MinWidth, 220,
+            CHILD_MinHeight, 160,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, ButtonObject, GA_ID, DLG_OK, GA_RelVerify, TRUE, GA_Text, "_Add", EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+                LAYOUT_AddChild, ButtonObject, GA_ID, DLG_CANCEL, GA_RelVerify, TRUE, GA_Text, "_Cancel", EndObject,
+                CHILD_WeightedWidth, 0,
+            EndGroup,
+            CHILD_WeightedHeight, 0,
+        EndGroup,
+    EndObject;
+    name[0] = '\0';
+    if (dlg != NULL)
+    {
+        if (RunDialog(dlg, NULL, lb))
+        {
+            node = NULL;
+            r = NULL;
+            IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)lb, (uint32 *)&node);
+            if (node != NULL)
+                IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
+            if (r != NULL)
+                snprintf(name, sizeof(name), "%s", r);
+        }
+        IIntuition->DisposeObject(dlg);
+    }
+    for (node = list.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
+    {
+        r = NULL;
+        IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
+        free(r);
+    }
+    IListBrowser->FreeListBrowserList(&list);
+    if (name[0] == '\0')
+        return;
+    CancelStroke();
+    EndPolygon();
+    if ((l = m_proj->NewSharedLayer(name)) == NULL)
+        return;
+    for (s = 0; s < 2; s++)
+    {
+        if ((l->undobm[s] = AllocARGB(SIZE, SIZE)) == NULL)
+        {
+            FreeLayerUndo(l);
+            m_proj->FreeLayer(l);
+            return;
+        }
+        ClearBitMap(l->undobm[s]);
+    }
+    cur = m_proj->GetCurLayer();
+    if (!m_proj->InsertLayer(cur + 1, l))
+    {
+        FreeLayerUndo(l);
+        m_proj->FreeLayer(l);
+        return;
+    }
+    m_proj->ReloadShared(dir, name);
+    SelectLayer(cur + 1);
+    MarkChanged();
+    LayersChanged();
 }
 
 void CGUI :: AddLayer()
@@ -126,7 +403,7 @@ void CGUI :: AddLayer()
     struct IconLayer *l;
     int cur, s;
 
-    if (m_proj == NULL)
+    if (m_proj == NULL || IsSharedDoc(m_proj))
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     if (m_proj->GetNumLayers() >= MAXLAYERS)
@@ -178,7 +455,8 @@ void CGUI :: RemoveLayer()
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     cur = m_proj->GetCurLayer();
-    if (IIntuition->EasyRequest(win, &es, 0, m_proj->GetLayer(cur)->name) == 0)
+    if (IIntuition->EasyRequest(win, &es, 0,
+            m_proj->IsShared(cur) ? m_proj->GetLayer(cur)->shared : m_proj->GetLayer(cur)->name) == 0)
         return;
     /* The layer below (or above, for the bottom one) becomes current. */
     SelectLayer(cur > 0 ? cur - 1 : 1);
@@ -220,7 +498,7 @@ void CGUI :: MergeLayer()
 
     /* Both layers must be shown: merging changes what is seen. */
     if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0 ||
-        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden)
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1))
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     upperfx = m_proj->LayerHasFx(cur);
@@ -301,7 +579,7 @@ void CGUI :: ApplyEffects()
     uint32 *buf;
     int cur;
 
-    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0)
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0 || SharedNote())
         return;
     cur = m_proj->GetCurLayer();
     if (!LayerFxActive(m_proj->GetLayerFx(cur, m_state)))
@@ -360,6 +638,9 @@ void CGUI :: CopyToOtherImage(int from)
         struct IconLayer *l = m_proj->GetLayer(i);
         struct Node *node;
 
+        /* A shared layer has both images from its file. */
+        if (m_proj->IsShared(i))
+            continue;
         IGraphics->BltBitMap(m_proj->LayerBitMap(i, from), 0, 0, m_proj->LayerBitMap(i, to),
             0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
         fx = *m_proj->GetLayerFx(i, from);
@@ -388,7 +669,8 @@ void CGUI :: RenameLayer()
     char buf[LAYERNAMELEN];
     uint32 result;
 
-    if (m_proj == NULL || m_proj->GetNumLayers() == 0)
+    /* A shared layer has its file's name. */
+    if (m_proj == NULL || m_proj->GetNumLayers() == 0 || SharedCurrentLayer())
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     l = m_proj->GetLayer(m_proj->GetCurLayer());
@@ -434,7 +716,7 @@ void CGUI :: UpdateLayerList()
     struct Window *win;
     struct Node *node;
     int i, n, cur;
-    BOOL off;
+    BOOL off, one;
 
     if (m_win == NULL || m_layerlist == NULL)
         return;
@@ -445,39 +727,70 @@ void CGUI :: UpdateLayerList()
     n = m_proj != NULL && !m_proj->IsImage() ? m_proj->GetNumLayers() : 0;
     cur = m_proj != NULL ? m_proj->GetCurLayer() : 0;
     for (i = n - 1; i >= 0; i--)
+    {
+        struct IconLayer *l = m_proj->GetLayer(i);
+        char label[SHAREDNAMELEN + 16];
+        BOOL shared = m_proj->IsShared(i);
+        BOOL red = shared && l->missing && m_redpen >= 0;
+
+        /* A shared layer: its file's name in italics, " - shared" after
+           it; red when the file is missing. */
+        if (shared)
+            snprintf(label, sizeof(label), "%s - shared", l->shared);
+        else
+            snprintf(label, sizeof(label), "%s", l->name);
         if (m_layercols == NULL)
         {
             /* No columns: the names only. */
-            if ((node = IListBrowser->AllocListBrowserNode(1, LBNCA_CopyText, TRUE, LBNCA_Text, m_proj->GetLayer(i)->name, TAG_DONE)) != NULL)
+            /* LBNCA_FGPen needs LBFLG_CUSTOMPENS. */
+            if ((node = IListBrowser->AllocListBrowserNode(1,
+                    red ? LBNA_Flags : TAG_IGNORE, LBFLG_CUSTOMPENS,
+                    LBNCA_CopyText, TRUE, LBNCA_Text, label,
+                    LBNCA_SoftStyle, shared ? FSF_ITALIC : FS_NORMAL,
+                    red ? LBNCA_FGPen : TAG_IGNORE, m_redpen,
+                    TAG_DONE)) != NULL)
                 IExec->AddTail(&m_layerlabels, node);
         }
         else if ((node = IListBrowser->AllocListBrowserNode(3,
             LBNA_CheckBox, TRUE,
-            LBNA_Checked, !m_proj->GetLayer(i)->hidden,
+            LBNA_Checked, !l->hidden,
+            red ? LBNA_Flags : TAG_IGNORE, LBFLG_CUSTOMPENS,
             LBNA_Column, 0,
                 LBNCA_Text, "",
             LBNA_Column, 1,
                 LBNCA_CopyText, TRUE,
-                LBNCA_Text, m_proj->GetLayer(i)->name,
+                LBNCA_Text, label,
+                LBNCA_SoftStyle, shared ? FSF_ITALIC : FS_NORMAL,
+                red ? LBNCA_FGPen : TAG_IGNORE, m_redpen,
             LBNA_Column, 2,
                 LBNCA_Text, m_proj->LayerHasFx(i) ? "fx" : "",
             TAG_DONE)) != NULL)
             IExec->AddTail(&m_layerlabels, node);
+    }
+    /* The columns fit the names again (a shared layer's is longer). */
     IIntuition->SetGadgetAttrs(m_layerlist, win, NULL,
         LISTBROWSER_Labels, &m_layerlabels,
+        LISTBROWSER_AutoFit, TRUE,
         LISTBROWSER_Selected, n > 0 ? n - 1 - cur : -1,
         LISTBROWSER_MakeVisible, n > 0 ? n - 1 - cur : 0,
         GA_Disabled, n == 0,
     TAG_DONE);
     IIntuition->RefreshGList(m_layerlist, win, NULL, 1);
     off = (m_proj == NULL || m_proj->GetNumLayers() == 0 || m_proj->IsImage());
-    IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || n >= MAXLAYERS, TAG_DONE);
+    /* A shared layer's own file gets no more layers (one copied in with
+       more can lose them). */
+    one = !off && IsSharedDoc(m_proj);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || one || n >= MAXLAYERS, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[1], win, NULL, GA_Disabled, off || n <= 1, TAG_DONE);
+    /* Not into a shared layer: it cannot change here. */
     IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0 ||
-        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off, TAG_DONE);
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1), TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off || m_proj->IsShared(cur), TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[4], win, NULL, GA_Disabled, off || cur >= n - 1, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[5], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);
+    if (m_layergad[6] != NULL)
+        IIntuition->RefreshSetGadgetAttrs(m_layergad[6], win, NULL, GA_Disabled, off || one || n >= MAXLAYERS ||
+            m_projfile[0] == '\0', TAG_DONE);
 }
 
 /* A row of the list was clicked: its checkbox shows or hides the layer,
@@ -581,6 +894,14 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
     m_changed = FALSE;
     ShowDoc();
     ExplorerSaved(TRUE, chosen);
+    /* A shared layer's file: the icons open with it show it as saved. */
+    if (IsSharedDoc(m_proj))
+    {
+        char rel[EXP_RELLEN];
+
+        if (InProject(m_proj, rel, sizeof(rel)))
+            SharedSaved(IDOS->FilePart(rel));
+    }
     return TRUE;
 }
 
@@ -592,7 +913,7 @@ BOOL CGUI :: OpenLayers(const char *path, BOOL quiet)
 {
     CProject *newproj;
     struct Window *win;
-    char name[1024];
+    char name[1024], shared[1024];
     int old;
     BOOL untouched;
     size_t n;
@@ -601,7 +922,7 @@ BOOL CGUI :: OpenLayers(const char *path, BOOL quiet)
     newproj = new CProject;
     strncpy(name, path, sizeof(name) - 1);
     name[sizeof(name) - 1] = '\0';
-    if (newproj->LoadProject(name) != SUCCESS)
+    if (newproj->LoadProject(name, SharedDir(shared, sizeof(shared)) ? shared : NULL) != SUCCESS)
     {
         if (quiet)
         {

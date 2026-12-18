@@ -1170,11 +1170,14 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
      normal image, selected image (width x height ARGB each). All numbers
      are 32 bit big endian. Version 3 is written only when a layer has
      effects, so that projects without them still open in older
-     builds. */
+     builds. Version 4 (only when a layer is shared): a layer with flag
+     2 is a shared layer; after its flags comes the name of its file in
+     the shared drawer (256 bytes), and nothing else. */
 
 #define PROJ_MAGIC 0x49454450   /* "IEDP" */
-#define PROJ_VERSION 3
+#define PROJ_VERSION 4
 #define LAYER_HIDDEN 1
+#define LAYER_SHARED 2
 
 /* A temporary icon file, named after this task so that two iconeds don't
    share it. */
@@ -1243,8 +1246,10 @@ int CProject :: SaveProject(char *name)
     hd.magic = PROJ_MAGIC;
     hd.version = 2;
     for (i = 0; i < m_numlayers; i++)
-        if (LayerFxStored(&m_layer[i]->fx[0]) || LayerFxStored(&m_layer[i]->fx[1]))
+        if (!IsShared(i) && (LayerFxStored(&m_layer[i]->fx[0]) || LayerFxStored(&m_layer[i]->fx[1])))
             hd.version = 3;
+    if (HasShared())
+        hd.version = 4;
     hd.width = m_width;
     hd.height = m_height;
     hd.numlayers = m_numlayers;
@@ -1265,9 +1270,16 @@ int CProject :: SaveProject(char *name)
     ri.Memory = m_tmpbuf;
     for (i = 0; ok && i < m_numlayers; i++)
     {
-        uint32 flags = m_layer[i]->hidden ? LAYER_HIDDEN : 0;
+        uint32 flags = (m_layer[i]->hidden ? LAYER_HIDDEN : 0) | (IsShared(i) ? LAYER_SHARED : 0);
 
         ok = WriteAll(fh, m_layer[i]->name, LAYERNAMELEN) && WriteAll(fh, &flags, 4);
+        /* A shared layer: only its file's name; the file has the rest. */
+        if (IsShared(i))
+        {
+            if (ok)
+                ok = WriteAll(fh, m_layer[i]->shared, SHAREDNAMELEN);
+            continue;
+        }
         if (ok && hd.version >= 3)
         {
             uint32 n = LFX_WORDS;
@@ -1324,10 +1336,13 @@ static void PutPixels(uint32 *buf, uint32 *grey, struct BitMap *bm, struct BitMa
 
 /* Loads a project into this (empty) CProject; on failure it is empty
    again. */
-int CProject :: LoadProject(char *name)
+int CProject :: LoadProject(char *name, const char *shareddir)
 {
     if (ReadProject(name) == SUCCESS)
+    {
+        ReloadShared(shareddir);
         return SUCCESS;
+    }
     FreeIcon();
     return FAILURE;
 }
@@ -1412,6 +1427,23 @@ int CProject :: ReadProject(char *name)
 
             ok = ReadAll(fh, &flags, 4);
             l->hidden = (flags & LAYER_HIDDEN) != 0;
+            /* A shared layer: its pixels come from its file (LoadProject),
+               until then none; the icon's own images are not its. */
+            if (ok && hd.version >= 4 && (flags & LAYER_SHARED))
+            {
+                ok = ReadAll(fh, l->shared, SHAREDNAMELEN);
+                l->shared[SHAREDNAMELEN - 1] = '\0';
+                if (ok && l->shared[0] == '\0')
+                    ok = FALSE;
+                l->missing = TRUE;
+                if (ok && i == hd.curlayer)
+                    for (s = 0; s < 2; s++)
+                    {
+                        ClearBitMap(m_bm[s]);
+                        ClearBitMap(m_alphabm[s]);
+                    }
+                continue;
+            }
         }
         if (ok && hd.version >= 3)
         {
@@ -1449,4 +1481,282 @@ int CProject :: ReadProject(char *name)
     strncpy(m_projname, name, sizeof(m_projname) - 1);
     m_projname[sizeof(m_projname) - 1] = '\0';
     return SUCCESS;
+}
+
+/* ---- shared layers ------------------------------------------------------ */
+
+BOOL CProject :: HasShared()
+{
+    for (int i = 0; i < m_numlayers; i++)
+        if (IsShared(i))
+            return TRUE;
+    return FALSE;
+}
+
+int CProject :: FirstMissing()
+{
+    for (int i = 0; i < m_numlayers; i++)
+        if (IsShared(i) && m_layer[i]->missing)
+            return i;
+    return -1;
+}
+
+BOOL CProject :: SharedDate(struct DateStamp *ds)
+{
+    BOOL any = FALSE;
+
+    for (int i = 0; i < m_numlayers; i++)
+        if (IsShared(i) && !m_layer[i]->missing &&
+            (!any || IDOS->CompareDates(ds, &m_layer[i]->shareddate) > 0))
+        {
+            *ds = m_layer[i]->shareddate;
+            any = TRUE;
+        }
+    return any;
+}
+
+/* Reads an .iced file's header and skips its icon file; FALSE when it
+   is not one. */
+static BOOL ReadHeader(BPTR fh, struct ProjHeader *hd)
+{
+    return ReadAll(fh, hd, sizeof(*hd)) && hd->magic == PROJ_MAGIC &&
+        hd->version >= 1 && hd->version <= PROJ_VERSION &&
+        hd->width >= 1 && hd->width <= LSIZE && hd->height >= 1 && hd->height <= LSIZE &&
+        hd->numlayers >= 1 && hd->numlayers <= MAXLAYERS &&
+        hd->infosize > 0 && hd->infosize <= 16 * 1024 * 1024 &&
+        IDOS->ChangeFilePosition(fh, hd->infosize, OFFSET_CURRENT);
+}
+
+/* Goes past one layer of an .iced file after its name and flags (a
+   shared layer's name is read into shared, when given). */
+static BOOL SkipLayer(BPTR fh, const struct ProjHeader *hd, uint32 flags, char *shared)
+{
+    char name[SHAREDNAMELEN];
+    uint32 n = 0;
+
+    if (hd->version >= 4 && (flags & LAYER_SHARED))
+    {
+        if (!ReadAll(fh, name, SHAREDNAMELEN))
+            return FALSE;
+        if (shared != NULL)
+        {
+            memcpy(shared, name, SHAREDNAMELEN);
+            shared[SHAREDNAMELEN - 1] = '\0';
+        }
+        return TRUE;
+    }
+    if (hd->version >= 3 && (!ReadAll(fh, &n, 4) || n > 64 ||
+        !IDOS->ChangeFilePosition(fh, n * 4 * 2, OFFSET_CURRENT)))
+        return FALSE;
+    return IDOS->ChangeFilePosition(fh, (int64)hd->width * hd->height * 4 * 2, OFFSET_CURRENT);
+}
+
+int CProject :: IcedLayers(const char *path, BOOL *shared)
+{
+    struct ProjHeader hd;
+    BPTR fh;
+    uint32 i, flags;
+    char name[LAYERNAMELEN];
+    int n = -1;
+
+    if (shared != NULL)
+        *shared = FALSE;
+    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
+        return -1;
+    if (ReadHeader(fh, &hd))
+    {
+        n = (int)hd.numlayers;
+        /* Only version 4 can have shared layers. */
+        for (i = 0; hd.version >= 4 && i < hd.numlayers; i++)
+        {
+            if (!ReadAll(fh, name, LAYERNAMELEN) || !ReadAll(fh, &flags, 4))
+            {
+                n = -1;
+                break;
+            }
+            if ((flags & LAYER_SHARED) && shared != NULL)
+                *shared = TRUE;
+            if (!SkipLayer(fh, &hd, flags, NULL))
+            {
+                n = -1;
+                break;
+            }
+        }
+    }
+    IDOS->Close(fh);
+    return n;
+}
+
+int CProject :: SharedRefs(const char *path, const char *oldname, const char *newname)
+{
+    struct ProjHeader hd;
+    BPTR fh;
+    uint32 i, flags;
+    char name[LAYERNAMELEN], shared[SHAREDNAMELEN], to[SHAREDNAMELEN];
+    int count = 0;
+
+    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
+        return -1;
+    if (!ReadHeader(fh, &hd))
+    {
+        IDOS->Close(fh);
+        return -1;
+    }
+    if (newname != NULL)
+    {
+        memset(to, 0, sizeof(to));
+        strncpy(to, newname, SHAREDNAMELEN - 1);
+    }
+    for (i = 0; hd.version >= 4 && i < hd.numlayers; i++)
+    {
+        if (!ReadAll(fh, name, LAYERNAMELEN) || !ReadAll(fh, &flags, 4))
+        {
+            count = -1;
+            break;
+        }
+        if (hd.version >= 4 && (flags & LAYER_SHARED))
+        {
+            if (!ReadAll(fh, shared, SHAREDNAMELEN))
+            {
+                count = -1;
+                break;
+            }
+            shared[SHAREDNAMELEN - 1] = '\0';
+            if (strcasecmp(shared, oldname) != 0)
+                continue;
+            count++;
+            /* The name in place: the file stays as it is otherwise. */
+            if (newname != NULL &&
+                (!IDOS->ChangeFilePosition(fh, -SHAREDNAMELEN, OFFSET_CURRENT) || !WriteAll(fh, to, SHAREDNAMELEN)))
+            {
+                count = -1;
+                break;
+            }
+        }
+        else if (!SkipLayer(fh, &hd, flags, NULL))
+        {
+            count = -1;
+            break;
+        }
+    }
+    IDOS->Close(fh);
+    return count;
+}
+
+/* Reads layer i's shared file into its images and effects, centred when
+   the sizes differ; FALSE (and nothing drawn) when it is not there or
+   not an .iced file with one layer of its own. */
+BOOL CProject :: ReadShared(int i, const char *shareddir)
+{
+    struct IconLayer *l = m_layer[i];
+    struct ProjHeader hd;
+    struct ExamineData *ed;
+    struct LayerFx fx[2];
+    char path[1100], name[LAYERNAMELEN];
+    uint32 flags = 0, n = 0, s, y, ox, oy, w, h;
+    uint32 *pix = NULL;
+    uint8 fxw[64 * 4];
+    BPTR fh = ZERO;
+    BOOL ok = FALSE;
+
+    memset(fx, 0, sizeof(fx));
+    for (s = 0; s < 2; s++)
+    {
+        ClearBitMap(LayerBitMap(i, s));
+        ClearBitMap(i == m_curlayer ? m_alphabm[s] : l->alphabm[s]);
+    }
+    l->missing = TRUE;
+    /* A name only, never a path (a damaged file must not point
+       elsewhere). */
+    if (shareddir == NULL || !Buffers() || l->shared[0] == '\0' || strpbrk(l->shared, ":/") != NULL)
+        goto done;
+    snprintf(path, sizeof(path), "%s", shareddir);
+    if (!IDOS->AddPart(path, l->shared, sizeof(path) - 8))
+        goto done;
+    strcat(path, ".iced");
+    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO || !ReadHeader(fh, &hd) || hd.numlayers != 1 ||
+        !ReadAll(fh, name, LAYERNAMELEN) || (hd.version >= 2 && !ReadAll(fh, &flags, 4)) ||
+        (flags & LAYER_SHARED) || (pix = (uint32 *)malloc(hd.width * hd.height * 4)) == NULL)
+        goto done;
+    if (hd.version >= 3)
+    {
+        if (!ReadAll(fh, &n, 4) || n > 64)
+            goto done;
+        for (s = 0; s < 2; s++)
+        {
+            if (!ReadAll(fh, fxw, n * 4))
+                goto done;
+            LayerFxUnpack(&fx[s], fxw, (int)n);
+        }
+    }
+    /* Centred: as much of it as the icon holds. */
+    w = hd.width < m_width ? hd.width : m_width;
+    h = hd.height < m_height ? hd.height : m_height;
+    ox = (m_width - w) / 2;
+    oy = (m_height - h) / 2;
+    for (s = 0; s < 2; s++)
+    {
+        uint32 sx = (hd.width - w) / 2, sy = (hd.height - h) / 2;
+
+        if (!ReadAll(fh, pix, hd.width * hd.height * 4))
+            goto done;
+        memset(m_tmpbuf, 0, LSIZE * LSIZE * 4);
+        for (y = 0; y < h; y++)
+            memcpy(m_tmpbuf + (oy + y) * LSIZE + ox, pix + (sy + y) * hd.width + sx, w * 4);
+        PutPixels(m_tmpbuf, m_viewbuf, LayerBitMap(i, s), i == m_curlayer ? m_alphabm[s] : l->alphabm[s], LSIZE, LSIZE);
+    }
+    if ((ed = IDOS->ExamineObjectTags(EX_StringNameInput, path, TAG_DONE)) != NULL)
+    {
+        l->shareddate = ed->Date;
+        IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);
+    }
+    ok = TRUE;
+done:
+    if (fh != ZERO)
+        IDOS->Close(fh);
+    free(pix);
+    /* Missing: no effects, and nothing of what was read before the error. */
+    for (s = 0; s < 2; s++)
+    {
+        if (!ok)
+            memset(&fx[s], 0, sizeof(fx[s]));
+        l->fx[s] = fx[s];
+        l->fxdirty[s] = TRUE;
+    }
+    if (!ok)
+    {
+        for (s = 0; s < 2; s++)
+        {
+            ClearBitMap(LayerBitMap(i, s));
+            ClearBitMap(i == m_curlayer ? m_alphabm[s] : l->alphabm[s]);
+        }
+    }
+    l->missing = !ok;
+    return ok;
+}
+
+BOOL CProject :: ReloadShared(const char *shareddir, const char *only)
+{
+    BOOL any = FALSE;
+
+    for (int i = 0; i < m_numlayers; i++)
+        if (IsShared(i) && (only == NULL || strcasecmp(m_layer[i]->shared, only) == 0))
+        {
+            ReadShared(i, shareddir);
+            any = TRUE;
+        }
+    return any;
+}
+
+struct IconLayer *CProject :: NewSharedLayer(const char *name)
+{
+    struct IconLayer *l;
+
+    if ((l = NewLayer()) == NULL)
+        return NULL;
+    m_layerseq--;           /* it has a name of its own */
+    strncpy(l->shared, name, SHAREDNAMELEN - 1);
+    snprintf(l->name, LAYERNAMELEN, "%s", name);
+    l->missing = TRUE;
+    return l;
 }

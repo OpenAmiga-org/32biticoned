@@ -903,7 +903,7 @@ void CGUI :: Paste()
 {
     int32 px, py, x0, y0, x1, y1, iw, ih;
 
-    if (m_proj == NULL || g_clip == NULL)
+    if (m_proj == NULL || g_clip == NULL || SharedNote())
         return;
     if (m_mode == GADID_FILLED_POLYGON)
         RestoreTemp();
@@ -1008,11 +1008,14 @@ void CGUI :: UpdateClipGadgets()
     if (m_win == NULL)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    /* An image tab is read-only: no Paste, no Brush. */
+    /* An image tab is read-only: no Paste, no Brush; so is a shared
+       layer in an icon. */
+    BOOL ro = m_proj != NULL && (m_proj->IsImage() || SharedCurrentLayer());
+
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled,
-        m_proj == NULL || g_clip == NULL || m_proj->IsImage(), TAG_DONE);
+        m_proj == NULL || g_clip == NULL || ro, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled,
-        g_clip == NULL || (m_proj != NULL && m_proj->IsImage()), TAG_DONE);
+        g_clip == NULL || ro, TAG_DONE);
 }
 
 /* The pen size and anti-alias are shown for the tools that use them. */

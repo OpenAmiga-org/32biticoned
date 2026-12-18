@@ -49,6 +49,7 @@ struct FxLayer
     struct LayerFx orig;    /* its stored effects (with the colour the
                                window starts from when it has none) */
     BOOL hidden;            /* left out of the picture, never changed */
+    BOOL locked;            /* a shared layer: shown, never changed */
     BOOL ok;                /* dst holds the effects (not out of memory) */
 };
 
@@ -559,15 +560,17 @@ void CGUI :: Effects()
 
     if (m_proj == NULL || m_proj->GetNumLayers() == 0)
         return;
-    for (i = 0; i < m_proj->GetNumLayers() && m_proj->GetLayer(i)->hidden; i++)
+    /* Effects only go on visible layers of the icon's own: a shared
+       layer has its effects in its file. */
+    for (i = 0; i < m_proj->GetNumLayers() && (m_proj->GetLayer(i)->hidden || m_proj->IsShared(i)); i++)
         ;
     if (i == m_proj->GetNumLayers())
     {
-        /* Effects only go on visible layers. */
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "All layers are hidden. Show a layer in the\nLayers panel to give it effects.", "OK"
+            "No layer can get effects here: a hidden layer\nmust be shown in the Layers panel first, and a\n"
+            "shared layer gets them in its own file.", "OK"
         };
 
         IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&mainwin);
@@ -610,6 +613,7 @@ void CGUI :: Effects()
         ri.Memory = l->src;
         IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
         l->hidden = m_proj->GetLayer(i)->hidden;
+        l->locked = m_proj->IsShared(i);
         /* Its stored effects; one with none starts with the current
            colour for the shadow. */
         l->orig = *m_proj->GetLayerFx(i, m_state);
@@ -623,7 +627,7 @@ void CGUI :: Effects()
     /* The chooser: the visible layers, the top one first. It starts at the
        current layer, or the top visible one when that is hidden. */
     for (i = fx->n - 1; i >= 0; i--)
-        if (!fx->layer[i].hidden)
+        if (!fx->layer[i].hidden && !fx->layer[i].locked)
         {
             if (i == fx->sel)
                 chosen = fx->nvis;
@@ -631,7 +635,7 @@ void CGUI :: Effects()
             fx->vis[fx->nvis++] = i;
         }
     layernames[fx->nvis] = NULL;
-    if (fx->layer[fx->sel].hidden)
+    if (fx->layer[fx->sel].hidden || fx->layer[fx->sel].locked)
         fx->sel = fx->vis[0];
     FxStack(fx);
     FxCompose(fx);
@@ -920,7 +924,7 @@ void CGUI :: Effects()
             struct FxLayer *l = &fx->layer[i];
             struct LayerFx f = l->hist[l->pos];
 
-            if (l->hidden || FxSame(&f, &l->orig))
+            if (l->hidden || l->locked || FxSame(&f, &l->orig))
                 continue;
             /* Nothing at all: stored as none, so that the project file
                needs no effects for it. */
@@ -933,7 +937,7 @@ void CGUI :: Effects()
             ok = StoreEffects(m_proj->GetLayerFx(i, m_state), &f);
         }
         SelectLayer(cur);
-        if (ok && apply && !fx->layer[fx->sel].hidden)
+        if (ok && apply && !fx->layer[fx->sel].hidden && !fx->layer[fx->sel].locked)
         {
             SelectLayer(fx->sel);
             ApplyEffects();

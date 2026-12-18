@@ -39,6 +39,7 @@
 #define GADID_LAYERLIST  115
 #define GADID_EXPLORER   116   /* the project explorer */
 #define GADID_BRUSHPAGE  117   /* the brush buttons in the toolbar */
+#define GADID_LAYERSHARED 118  /* the Layers panel: Add shared layer */
 
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
@@ -64,6 +65,8 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
    what iconed draws itself; so it follows the screen's colours, dark
    ones too. */
 UWORD UIPen(int which);
+/* Whether a screen's background is dark (explorer.cpp). */
+BOOL DarkBackground(struct Screen *s);
 
 enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_NUMGADS};
 
@@ -154,7 +157,7 @@ struct ExpEntry
 };
 
 /* The explorer's context menus. */
-enum {CTXM_DRAWER, CTXM_ICON, CTXM_ICONNOEXPORT, CTXM_PICTURE, CTXM_ROOT, CTXM_NUM};
+enum {CTXM_DRAWER, CTXM_ICON, CTXM_ICONNOEXPORT, CTXM_PICTURE, CTXM_ROOT, CTXM_SHARED, CTXM_SHAREDICON, CTXM_NUM};
 
 /* An open icon that is not the current one. The current icon's state is
    in CGUI's own members (m_proj, m_undobm, ...), so the paint code works
@@ -168,6 +171,9 @@ struct Document
     BOOL changed;
     int scale;                  /* its zoom */
 };
+
+/* The gadgets of the small dialogs (CGUI::RunDialog). */
+enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET, DLG_TYPE};
 
 /* Whether a file is a picture that datatypes can read (explorer.cpp). */
 BOOL IsPicture(const char *path);
@@ -243,7 +249,8 @@ private:
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage;
         struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
         int     m_brushmode;                    /* BRUSHM_... */
-        struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Rename, Up, Down */
+        struct Gadget *m_layerlist, *m_layergad[7];    /* Add, Remove, Merge, Rename, Up, Down, Add shared */
+        int16   m_redpen;                       /* a missing shared layer's name; -1: none */
         struct List m_layerlabels;
         struct ColumnInfo *m_layercols;         /* shown, name */
         uint32  *m_sbase, *m_sbuf, *m_slayer;   /* 256 x 256 ARGB */
@@ -282,6 +289,14 @@ public:
         void    MoveLayer(int dir);
         void    UpdateLayerList();
         void    LayerClicked();
+        /* Shared layers (layers.cpp). */
+        void    AddSharedLayer();
+        BOOL    SharedDir(char *out, size_t size);
+        BOOL    IsSharedDoc(CProject *p);
+        BOOL    SharedCurrentLayer();
+        BOOL    SharedNote();
+        void    SharedSaved(const char *name);
+        int     SharedUsers(const char *name, const char *newname);
         BOOL    SaveLayers(BOOL ask, const char *to = NULL);
         BOOL    OpenLayers(const char *path, BOOL quiet = FALSE);
         BOOL    OpenPath(const char *path, BOOL quiet);
@@ -403,6 +418,9 @@ private:
         BOOL    IconExists(const char *rel);
         void    ExpNewIcon(const char *dirrel);
         void    ExpNewDrawer(const char *dirrel);
+        void    ExpNewShared();
+        void    ExpAddInfo();
+        BOOL    MakeSharedFrom(const char *info, const char *name);
         BOOL    MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name, BOOL rebuild = TRUE);
         void    MoveEntries(struct ExpEntry *list, int n, const char *dirrel);
         void    ExpRename(struct ExpEntry *e);
@@ -576,6 +594,7 @@ public:
                 memset(m_layergad, 0, sizeof(m_layergad));
                 IExec->NewList(&m_layerlabels);
                 m_layercols = NULL;
+                m_redpen = -1;
                 m_sbase = m_sbuf = m_slayer = NULL;
                 m_smask = NULL;
                 m_stroking = FALSE;

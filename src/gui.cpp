@@ -1462,8 +1462,12 @@ void CGUI :: UpdateGadgets()
         GADID_ERASER, GADID_BRUSH
     };
     struct Window *win;
-    int state = m_proj == NULL ? 1 : !m_proj->IsImage() ? 0 : m_proj->HasPalette() ? 4 : 3;
-    BOOL off, image = state >= 3;
+    /* 5: an icon whose current layer is shared (read-only here): only
+       Select of the tools, and nothing that changes its pixels. */
+    static const int lockedoff[] = {GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT,
+        GADID_CLEAR, GADID_PASTE};
+    int state = m_proj == NULL ? 1 : !m_proj->IsImage() ? (SharedCurrentLayer() ? 5 : 0) : m_proj->HasPalette() ? 4 : 3;
+    BOOL off, image = state == 3 || state == 4, locked = state == 5;
     unsigned int i, j;
 
     if (state == m_gadsoff)
@@ -1480,11 +1484,15 @@ void CGUI :: UpdateGadgets()
                 if (ids[i] == imageon[j])
                     off = FALSE;
         }
+        if (locked)
+            for (j = 0; j < sizeof(lockedoff) / sizeof(lockedoff[0]); j++)
+                if (ids[i] == lockedoff[j])
+                    off = TRUE;
         IIntuition->RefreshSetGadgetAttrs(m_gad[ids[i]], win, NULL, GA_Disabled, off, TAG_DONE);
     }
     for (i = 0; i < sizeof(painttools) / sizeof(painttools[0]); i++)
-        IIntuition->RefreshSetGadgetAttrs(m_gad[painttools[i]], win, NULL, GA_Disabled, image, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, state != 0, TAG_DONE);
+        IIntuition->RefreshSetGadgetAttrs(m_gad[painttools[i]], win, NULL, GA_Disabled, image || locked, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, state != 0 && state != 5, TAG_DONE);
     /* Choosing transparent colours: palette pictures only. */
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PALTRANSP], win, NULL, GA_Disabled, state != 4, TAG_DONE);
     for (i = 0; i < sizeof(menus) / sizeof(menus[0]); i++)
@@ -1502,7 +1510,7 @@ void CGUI :: UpdateGadgets()
             (Object *)IIntuition->IDoMethod(m_prevmenu[i], MM_FINDID, 0, PREVM_COPY);
 
         if (item != NULL)
-            IIntuition->SetAttrs(item, MA_Disabled, state != 0, TAG_DONE);
+            IIntuition->SetAttrs(item, MA_Disabled, state != 0 && state != 5, TAG_DONE);
     }
     /* A new icon from a picture: in image tabs only. */
     if (image)
@@ -1518,12 +1526,15 @@ void CGUI :: ImageTools()
     struct Window *win;
     int mode = m_mode;
 
-    if (IsImageTab() && m_mode != GADID_SELECT)
+    /* A shared layer (read-only here) too. */
+    BOOL selectonly = IsImageTab() || SharedCurrentLayer();
+
+    if (selectonly && m_mode != GADID_SELECT)
     {
         m_iconmode = m_mode;
         mode = GADID_SELECT;
     }
-    else if (m_proj != NULL && !IsImageTab() && m_iconmode != 0)
+    else if (m_proj != NULL && !selectonly && m_iconmode != 0)
     {
         if (m_mode == GADID_SELECT)
             mode = m_iconmode;
@@ -1558,7 +1569,7 @@ static BOOL ImageGadget(uint32 id)
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
-    return !(id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
+    return !(id >= GADID_LAYERADD && id <= GADID_LAYERLIST) && id != GADID_LAYERSHARED;
 }
 
 /* Gadgets that do nothing without an icon. */
@@ -1567,7 +1578,7 @@ static BOOL NeedsIcon(uint32 id)
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
-        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
+        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) || id == GADID_LAYERSHARED;
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -1834,6 +1845,13 @@ void CGUI :: IconSize()
         RestoreTemp();
     m_proj->SetWidth(w);
     m_proj->SetHeight(h);
+    /* Shared layers stay centred. */
+    if (m_proj->HasShared())
+    {
+        char dir[1024];
+
+        m_proj->ReloadShared(SharedDir(dir, sizeof(dir)) ? dir : NULL);
+    }
     MarkChanged();
     ShowDoc();
 }
@@ -2017,6 +2035,9 @@ int CGUI :: Handle()
                 break;
             case GADID_LAYERADD:
                 AddLayer();
+                break;
+            case GADID_LAYERSHARED:
+                AddSharedLayer();
                 break;
             case GADID_LAYERREM:
                 RemoveLayer();
@@ -2639,6 +2660,7 @@ Object *CGUI :: CreateView()
                                 LAYOUT_AddChild, HGroupObject,
                                         LAYOUT_EvenSize, TRUE,
                                         LAYOUT_AddChild, m_layergad[0] = LayerButton(GADID_LAYERADD, "layeradd", "Adds a layer above the current one"),
+                                        LAYOUT_AddChild, m_layergad[6] = LayerButton(GADID_LAYERSHARED, "layershared", "Adds a shared layer of the project above the current one"),
                                         LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
                                         LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
                                         LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Renames the current layer"),
@@ -2796,6 +2818,11 @@ BOOL CGUI :: ObtainPens(CConfig *cfg)
         return FALSE;
     }
     m_haspens = TRUE;
+    /* A missing shared layer's name in the Layers panel: red, lighter on
+       a dark screen. */
+    m_redpen = DarkBackground(m_s) ?
+        IGraphics->ObtainBestPen(m_s->ViewPort.ColorMap, 0xFFFFFFFF, 0x70707070, 0x70707070, OBP_Precision, PRECISION_GUI, TAG_DONE) :
+        IGraphics->ObtainBestPen(m_s->ViewPort.ColorMap, 0xC0C0C0C0, 0, 0, OBP_Precision, PRECISION_GUI, TAG_DONE);
     return TRUE;
 }
 

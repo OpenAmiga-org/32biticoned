@@ -37,6 +37,11 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
 
 #define MAXLAYERS 16
 #define LAYERNAMELEN 32
+/* Shared layers: .iced files with one layer in the project's drawer
+   SHARED_DIR; an icon's layer names one by its file's name there,
+   without .iced. */
+#define SHARED_DIR "Shared"
+#define SHAREDNAMELEN 256
 
 /* The icon's Workbench data, as Edit icon data shows it. */
 #define MAXTOOLTYPES 256
@@ -78,6 +83,13 @@ struct IconLayer
         uint32 fxw[2], fxh[2];                  /* the icon size fxbuf was made at */
         BOOL fxrset[2];                         /* fxr: a part of fxbuf to make again */
         int fxr[2][4];                          /* x0, y0, x1, y1 */
+        /* A shared layer: its file's name in the shared drawer ("": a
+           layer of the icon's own). Its pixels and effects are the
+           file's, read when the icon is opened; missing: the file is
+           not there (or not one layer), and nothing is drawn. */
+        char shared[SHAREDNAMELEN];
+        BOOL missing;
+        struct DateStamp shareddate;            /* the file's, when read */
 };
 
 void ClearBitMap(struct BitMap *bm);
@@ -263,9 +275,30 @@ public:
             return GetViewBitMap(state, 0, 0, m_width - 1, m_height - 1);
         }
         int SaveProject(char *name);
-        int LoadProject(char *name);
+        /* shareddir: the project's shared drawer, where shared layers
+           are read from (NULL: none, they are missing). */
+        int LoadProject(char *name, const char *shareddir = NULL);
+        /* Shared layers. */
+        BOOL IsShared(int i) { return m_layer[i]->shared[0] != '\0'; }
+        BOOL HasShared();
+        /* The first shared layer whose file is missing, or -1. */
+        int FirstMissing();
+        /* Reads shared layers from their files again: all, or those named
+           only (NULL: all). TRUE when one was read. */
+        BOOL ReloadShared(const char *shareddir, const char *only = NULL);
+        /* A new layer that is the shared layer name (not in the list yet). */
+        struct IconLayer *NewSharedLayer(const char *name);
+        /* The newest date of the shared layers' files; FALSE: none. */
+        BOOL SharedDate(struct DateStamp *ds);
+        /* The number of layers in an .iced file, -1 when it is not one;
+           shared: it has shared layers. */
+        static int IcedLayers(const char *path, BOOL *shared = NULL);
+        /* In an .iced file, the shared layers named oldname: renamed to
+           newname (NULL: only counted). Returns how many, -1 on error. */
+        static int SharedRefs(const char *path, const char *oldname, const char *newname);
     private:
         int ReadProject(char *name);
+        BOOL ReadShared(int i, const char *shareddir);
     public:
         char *GetProjName() { return m_projname; }
         void SetProjName(const char *name)

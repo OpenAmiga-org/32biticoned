@@ -1461,6 +1461,9 @@ void CGUI :: CloseScreenPart()
         for (i = 0; i < COLORS; i++)
             IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_pens[i]);
     m_haspens = FALSE;
+    if (m_redpen >= 0)
+        IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_redpen);
+    m_redpen = -1;
     if (m_menustrip != NULL)
         IGadTools->FreeMenus(m_menustrip);
     m_menustrip = NULL;

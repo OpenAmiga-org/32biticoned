@@ -604,7 +604,7 @@ Each step is useful on its own.
       size, worked out from the original copy (FxTransform), and Reset.
     - 12h. (Done) The Effects button moved to the layer buttons (after
       Rename), out of the main toolbar.
-    - 12i. Global layers, for graphics shared between icons, such as a
+    - 12i. (Done) Global layers, for graphics shared between icons, such as a
       drawer. Decided so far: shared layers belong to one project (no
       library across projects). A shared layer is an ordinary .iced file
       locked to one layer (no New, Delete, Merge or move in the Layers

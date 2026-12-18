@@ -1,7 +1,9 @@
 /* Build: the project's icons into build/, with the same drawers. The
    source of an icon is its .iced file, else its .info file. Build makes
-   those whose source is newer than their output; Rebuild all first
-   empties build/ and makes them all. A window shows how it goes. */
+   those whose source (or one of its shared layers) is newer than their
+   output; Rebuild all first empties build/ and makes them all. The
+   shared drawer holds layers, not icons: it is not built, and an icon
+   whose shared layer is missing fails. A window shows how it goes. */
 
 #define ALL_REACTION_CLASSES
 #define ALL_REACTION_MACROS
@@ -68,7 +70,7 @@ static void Collect(struct BuildList *bl, const char *path, const char *rel, int
             continue;
         if (EXD_IS_DIRECTORY(ed))
         {
-            if (rel[0] == '\0' && strcasecmp(ed->Name, BUILD_DIR) == 0)
+            if (rel[0] == '\0' && (strcasecmp(ed->Name, BUILD_DIR) == 0 || strcasecmp(ed->Name, SHARED_DIR) == 0))
                 continue;
             snprintf(child, sizeof(child), "%s", path);
             snprintf(crel, sizeof(crel), "%s%s%s", rel, rel[0] != '\0' ? "/" : "", ed->Name);
@@ -130,21 +132,54 @@ static BOOL MakeDrawers(const char *base, const char *rel)
     return TRUE;
 }
 
-/* One icon: from src (.iced or .info) to out (without .info). */
-static BOOL BuildIcon(const char *src, BOOL iced, const char *out)
+/* What became of one icon. */
+enum {BUILT, UPTODATE, FAILED, MISSING};
+
+/* One icon: from src (.iced, its shared layers in shareddir, or .info)
+   to out (without .info); not when out (with .info) is newer than all
+   of them, unless always. MISSING: a shared layer is not there (its
+   name in missing). */
+static int BuildIcon(const char *src, BOOL iced, const char *out, const char *shareddir, BOOL always,
+    char *missing, size_t msize)
 {
     char s[1024], o[1024];
     CProject *p = new CProject;
-    BOOL ok;
+    struct DateStamp sd, od, shd;
+    BOOL ok, have;
+    int m;
 
     snprintf(s, sizeof(s), "%s", src);
+    snprintf(o, sizeof(o), "%s.info", out);
+    have = FileDate(o, &od);
     snprintf(o, sizeof(o), "%s", out);
+    /* CompareDates >= 0: the first is not the later one. */
+    if (!always && have && FileDate(src, &sd) && IDOS->CompareDates(&sd, &od) >= 0 && !iced)
+    {
+        delete p;
+        return UPTODATE;
+    }
     if (iced)
     {
-        if (p->LoadProject(s) != SUCCESS)
+        if (p->LoadProject(s, shareddir) != SUCCESS)
         {
             delete p;
-            return FALSE;
+            return FAILED;
+        }
+        if ((m = p->FirstMissing()) >= 0)
+        {
+            snprintf(missing, msize, "%s", p->GetLayer(m)->shared);
+            FreeLayersUndo(p);
+            p->FreeIcon();
+            delete p;
+            return MISSING;
+        }
+        if (!always && have && FileDate(src, &sd) && IDOS->CompareDates(&sd, &od) >= 0 &&
+            (!p->SharedDate(&shd) || IDOS->CompareDates(&shd, &od) >= 0))
+        {
+            FreeLayersUndo(p);
+            p->FreeIcon();
+            delete p;
+            return UPTODATE;
         }
         ok = p->SaveIcon(o) != 0;
         FreeLayersUndo(p);
@@ -161,7 +196,7 @@ static BOOL BuildIcon(const char *src, BOOL iced, const char *out)
     }
     p->FreeIcon();
     delete p;
-    return ok;
+    return ok ? BUILT : FAILED;
 }
 
 /* A line in the window's list. */
@@ -194,9 +229,11 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     struct Requester block;
     struct Gadget *list, *status, *button;
     struct Window *mainwin = MainWindow(), *win;
-    struct DateStamp sd, od;
     Object *wobj;
     char path[1024], build[1024], src[1024], out[1024], text[160], trel[EXP_RELLEN];
+    char shared[1024], missing[SHAREDNAMELEN];
+    BOOL haveshared = SharedDir(shared, sizeof(shared));
+    int r;
     uint32 sigmask = 0, othersig = 0, result;
     uint16 code;
     int i, n, built = 0, uptodate = 0, failed = 0, changed = 0, cur;
@@ -210,6 +247,13 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     /* What to build: drawers with their drawers, and icons. */
     for (i = 0; i < count; i++)
     {
+        size_t sl = strlen(SHARED_DIR);
+
+        /* The shared drawer holds layers, not icons (also when it or one
+           of its entries is in a selection). */
+        if (strncasecmp(entries[i].rel, SHARED_DIR, sl) == 0 &&
+            (entries[i].rel[sl] == '\0' || entries[i].rel[sl] == '/'))
+            continue;
         if (entries[i].rel[0] == '\0')
             all = TRUE;
         if (entries[i].kind == EXP_DRAWER || entries[i].rel[0] == '\0')
@@ -390,28 +434,42 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
             continue;
         }
         snprintf(out, sizeof(out), "%s", build);
-        if (!IDOS->AddPart(out, bl.rel[i], sizeof(out)) || strlen(out) + 5 >= sizeof(out))
+        if (!IDOS->AddPart(out, bl.rel[i], sizeof(out)) || strlen(out) + 6 >= sizeof(out))
         {
             failed++;
             AddLine(win, list, &labels, "Failed", bl.rel[i]);
             continue;
         }
-        strcat(out, ".info");
-        if (!rebuild && FileDate(out, &od) && FileDate(src, &sd) && IDOS->CompareDates(&sd, &od) >= 0)
+        if (!MakeDrawers(build, bl.rel[i]))
+            r = FAILED;
+        else
+            r = BuildIcon(src, iced, out, haveshared ? shared : NULL, rebuild, missing, sizeof(missing));
+        switch (r)
         {
-            uptodate++;     /* the source is not newer */
-            continue;
-        }
-        out[strlen(out) - 5] = '\0';
-        if (MakeDrawers(build, bl.rel[i]) && BuildIcon(src, iced, out))
-        {
+        case BUILT:
             built++;
             AddLine(win, list, &labels, "Built", bl.rel[i]);
-        }
-        else
-        {
+            break;
+        case UPTODATE:
+            uptodate++;     /* the sources are not newer */
+            break;
+        case MISSING:
+            {
+                char line[EXP_RELLEN + SHAREDNAMELEN + 40];
+
+                /* An old output would count as up to date later, when
+                   a file older than it becomes the shared layer. */
+                strcat(out, ".info");
+                IDOS->Delete(out);
+                failed++;
+                snprintf(line, sizeof(line), "%s: missing shared layer %s", bl.rel[i], missing);
+                AddLine(win, list, &labels, "Failed", line);
+            }
+            break;
+        default:
             failed++;
             AddLine(win, list, &labels, "Failed", bl.rel[i]);
+            break;
         }
     }
 
