@@ -212,7 +212,8 @@ domain.
 - The project explorer: the project's drawers, icons (name.info and
   name.iced as one entry) and pictures in a tree at the left of the
   window, with a bar to drag for its width. Double-click opens an icon;
-  drag an entry onto a drawer to move it.
+  drag an entry onto a drawer to move it. Ctrl+click and Shift+click
+  select several entries to move or delete together.
   The right mouse button gives New icon, New drawer, Rename, Move,
   Delete and Export. In a project, Save writes the .iced file and
   Export writes the icon (.info), asking before it replaces one.

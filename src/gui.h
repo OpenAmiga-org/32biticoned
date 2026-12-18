@@ -118,6 +118,7 @@ void FreeLayersUndo(CProject *proj);
 #define EXP_RELLEN 512
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
 struct TreeNode;
+struct TreeEvent;
 struct ExpEntry
 {
     char rel[EXP_RELLEN];   /* from the project's drawer: "Gfx/foo"; "" is the root */
@@ -310,7 +311,9 @@ private:
         void    FillExplorer(struct Window *win);
         int     ScanInto(struct TreeNode *parent, const char *rel, struct Window *win);
         void    LoadDrawer(struct TreeNode *node, struct Window *win);
-        void    DropEntry(struct TreeNode *node, struct TreeNode *target);
+        void    DropEntry(const struct TreeEvent *ev);
+        int     CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list);
+        void    SelectMoved(char (*rels)[EXP_RELLEN], int n);
         void    ExplorerEvent();
         void    ExplorerCommand(uint32 id, APTR context);
         struct ExpEntry *SelectedEntry();
@@ -324,10 +327,11 @@ private:
         BOOL    IconExists(const char *rel);
         void    ExpNewIcon(const char *dirrel);
         void    ExpNewDrawer(const char *dirrel);
-        BOOL    MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name);
+        BOOL    MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name, BOOL rebuild = TRUE);
+        void    MoveEntries(struct ExpEntry *list, int n, const char *dirrel);
         void    ExpRename(struct ExpEntry *e);
-        void    ExpMove(struct ExpEntry *e);
-        void    ExpDelete(struct ExpEntry *e);
+        void    ExpMove(struct ExpEntry *list, int n);
+        void    ExpDelete(struct ExpEntry *list, int n);
         BOOL    ExportEntry(const char *rel);
         void    SyncCurrent();
         BOOL    ReopenWindow();

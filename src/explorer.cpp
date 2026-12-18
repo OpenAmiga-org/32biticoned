@@ -482,6 +482,7 @@ Object *CGUI :: CreateExplorer()
     m_expgad = (struct Gadget *)IIntuition->NewObject(treeclass, NULL,
         GA_ID, GADID_EXPLORER,
         GA_RelVerify, TRUE,
+        TREEA_MultiSelect, TRUE,
     TAG_DONE);
     FillExplorer(NULL);
     return (Object *)m_expgad;
@@ -533,19 +534,89 @@ void CGUI :: OpenEntry(struct ExpEntry *e)
     /* Pictures open in image tabs (step 7). */
 }
 
-/* An entry dragged onto a drawer (target NULL: the project's drawer):
-   its files move there, as with Move. */
-void CGUI :: DropEntry(struct TreeNode *node, struct TreeNode *target)
+/* Entries dragged onto a drawer (target NULL: the project's drawer): one,
+   or a whole selection. Their files move there, as with Move. */
+void CGUI :: DropEntry(const struct TreeEvent *ev)
 {
-    struct ExpEntry *e = Entry(node), *t = Entry(target), copy;
+    struct ExpEntry *t = Entry(ev->te_Target), *e, *list;
+    struct TreeNode *n;
     char dir[EXP_RELLEN];
+    int count = 0;
 
-    if (e == NULL || (target != NULL && (t == NULL || t->kind != EXP_DRAWER)))
+    if (ev->te_Target != NULL && (t == NULL || t->kind != EXP_DRAWER))
         return;
     snprintf(dir, sizeof(dir), "%s", t != NULL ? t->rel : "");
-    /* MoveEntry builds the tree again: work on a copy. */
-    copy = *e;
-    MoveEntry(&copy, dir, RelName(copy.rel));
+    /* Copies, taken before anything moves: the tree is built again. */
+    for (n = NULL; (n = TreeNextDropped((Object *)m_expgad, ev, n)) != NULL; )
+        count++;
+    if (count == 0 || (list = (struct ExpEntry *)malloc(count * sizeof(*list))) == NULL)
+        return;
+    count = 0;
+    for (n = NULL; (n = TreeNextDropped((Object *)m_expgad, ev, n)) != NULL; )
+        if ((e = Entry(n)) != NULL)
+            list[count++] = *e;
+    MoveEntries(list, count, dir);
+    free(list);
+}
+
+/* What a context-menu command works on: the whole selection when the
+   entry it was given (ctx) is part of it, else that entry alone. Copies (the tree is built again by most
+   commands), without the entries inside a selected drawer (they go with
+   it). Returns how many; *list is freed by the caller. */
+int CGUI :: CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list)
+{
+    struct TreeNode *n, *p;
+    struct ExpEntry *e;
+    int count = 0;
+
+    *list = NULL;
+    if (ctx->node != NULL && m_expgad != NULL && (ctx->node->tn_Flags & TNF_SELECTED) != 0)
+    {
+        for (n = NULL; (n = TreeNextSelected((Object *)m_expgad, n)) != NULL; )
+            count++;
+        if ((*list = (struct ExpEntry *)malloc(count * sizeof(**list))) == NULL)
+            return 0;
+        count = 0;
+        for (n = NULL; (n = TreeNextSelected((Object *)m_expgad, n)) != NULL; )
+        {
+            for (p = n->tn_Parent; p != NULL && (p->tn_Flags & TNF_SELECTED) == 0; p = p->tn_Parent)
+                ;
+            if (p == NULL && (e = Entry(n)) != NULL)
+                (*list)[count++] = *e;
+        }
+        return count;
+    }
+    if ((*list = (struct ExpEntry *)malloc(sizeof(**list))) == NULL)
+        return 0;
+    (*list)[0] = *ctx;
+    return 1;
+}
+
+/* After entries moved: all of them selected, where they are now. */
+void CGUI :: SelectMoved(char (*rels)[EXP_RELLEN], int n)
+{
+    struct ExpEntry *e;
+    int i;
+
+    if (n == 0)
+        return;
+    BuildExplorer(rels[0], -1);
+    if (m_expgad == NULL || n < 2)
+        return;
+    for (i = 1; i < n; i++)
+        for (e = m_expentries; e != NULL; e = e->next)
+            if (e->node != NULL && strcasecmp(e->rel, rels[i]) == 0)
+            {
+                TreeSelect((Object *)m_expgad, MainWindow(), e->node, TREESEL_ADD);
+                break;
+            }
+    /* The first stays the current one. */
+    for (e = m_expentries; e != NULL; e = e->next)
+        if (e->node != NULL && strcasecmp(e->rel, rels[0]) == 0)
+        {
+            TreeSelect((Object *)m_expgad, MainWindow(), e->node, TREESEL_ADD);
+            break;
+        }
 }
 
 /* The tree's events, after its WMHI_GADGETUP. */
@@ -576,7 +647,7 @@ void CGUI :: ExplorerEvent()
             }
             break;
         case TREEV_DROP:
-            DropEntry(ev.te_Node, ev.te_Target);
+            DropEntry(&ev);
             break;
         }
     }
@@ -706,6 +777,9 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
             }
     if (e == NULL)
         return;
+    /* A command over an entry outside the selection: that entry alone. */
+    if (e != &m_exproot && e->node != NULL && m_expgad != NULL && (e->node->tn_Flags & TNF_SELECTED) == 0)
+        TreeSelect((Object *)m_expgad, MainWindow(), e->node, TREESEL_ONLY);
     /* The tree is built again by most commands: work on a copy. */
     copy = *e;
     switch (id)
@@ -727,10 +801,21 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         ExpRename(&copy);
         break;
     case CTX_MOVE:
-        ExpMove(&copy);
-        break;
     case CTX_DELETE:
-        ExpDelete(&copy);
+        {
+            struct ExpEntry *list;
+            int n = e == &m_exproot ? 0 : CollectEntries(e, &list);
+
+            if (n > 0)
+            {
+                if (id == CTX_MOVE)
+                    ExpMove(list, n);
+                else
+                    ExpDelete(list, n);
+            }
+            if (e != &m_exproot)
+                free(list);
+        }
         break;
     }
 }
@@ -1189,8 +1274,11 @@ void CGUI :: ExpNewDrawer(const char *dirrel)
 static const char *const entryparts[] = {"", ".info", LAYERS_SUFFIX};
 
 /* Renames or moves an entry with everything that belongs to it; open tabs
-   follow. FALSE (said already) when it cannot. */
-BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name)
+   follow. FALSE when it cannot: said already, unless rebuild is FALSE
+   (one of several: MoveEntries says it once for all). */
+#define Say(loud, ...) ((loud) ? (void)Ask(MainWindow(), __VA_ARGS__) : (void)0)
+
+BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name, BOOL rebuild)
 {
     char newrel[EXP_RELLEN], from[3][1024], to[3][1024], tabrel[MAXDOCS][EXP_RELLEN], path[1024];
     BOOL has[3], tab[MAXDOCS], same;
@@ -1205,7 +1293,7 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name)
     if (e->kind == EXP_DRAWER && (strcasecmp(dirrel, e->rel) == 0 ||
         (strncasecmp(dirrel, e->rel, rl) == 0 && dirrel[rl] == '/')))
     {
-        Ask(MainWindow(), "A drawer cannot go into itself\nor into one of its own drawers.", "OK", NULL);
+        Say(rebuild, "A drawer cannot go into itself\nor into one of its own drawers.", "OK", NULL);
         return FALSE;
     }
     for (i = first; i < 3; i++)
@@ -1216,14 +1304,14 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name)
         has[i] = Exists(from[i]);
         if (!same && Exists(to[i]))
         {
-            Ask(MainWindow(), "%s\nexists already.", "OK", to[i]);
+            Say(rebuild, "%s\nexists already.", "OK", to[i]);
             return FALSE;
         }
     }
     /* An icon may not take the name of a drawer or picture. */
     if (first == 1 && !same && ProjPath(newrel, "", path, sizeof(path)) && Exists(path))
     {
-        Ask(MainWindow(), "%s\nexists already.", "OK", path);
+        Say(rebuild, "%s\nexists already.", "OK", path);
         return FALSE;
     }
     /* The tabs, before the files move (InProject looks at the disk). */
@@ -1235,7 +1323,7 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name)
             for (k = first; k < i; k++)
                 if (has[k])
                     IDOS->Rename(to[k], from[k]);
-            Ask(MainWindow(), "Could not rename\n%s", "OK", from[i]);
+            Say(rebuild, "Could not rename\n%s", "OK", from[i]);
             return FALSE;
         }
     for (i = 0; i < m_numdocs; i++)
@@ -1261,8 +1349,41 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name)
     }
     UpdateTabs();
     SetTitle();
-    BuildExplorer(newrel, e->kind);
+    if (rebuild)
+        BuildExplorer(newrel, e->kind);
     return TRUE;
+}
+
+/* Moves entries (copies, none inside another) into the drawer dirrel; the
+   tree is built again once, with those that moved selected. */
+void CGUI :: MoveEntries(struct ExpEntry *list, int n, const char *dirrel)
+{
+    char (*moved)[EXP_RELLEN], dir[EXP_RELLEN], firstfail[EXP_RELLEN];
+    int i, m = 0, failed = 0;
+
+    if (n == 1)
+    {
+        MoveEntry(&list[0], dirrel, RelName(list[0].rel));
+        return;
+    }
+    if ((moved = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN)) == NULL)
+        return;
+    for (i = 0; i < n; i++)
+    {
+        RelParent(list[i].rel, dir, sizeof(dir));
+        if (strcasecmp(dir, dirrel) == 0)
+            continue;       /* there already */
+        if (MoveEntry(&list[i], dirrel, RelName(list[i].rel), FALSE))
+            RelJoin(dirrel, RelName(list[i].rel), moved[m++], EXP_RELLEN);
+        else if (failed++ == 0)
+            snprintf(firstfail, sizeof(firstfail), "%s", list[i].rel);
+    }
+    SelectMoved(moved, m);
+    if (failed == 1)
+        Ask(MainWindow(), "%s\ncould not be moved: something of that name\nis there already, or it could not be renamed.", "OK", (APTR)firstfail);
+    else if (failed > 1)
+        Ask(MainWindow(), "%ld entries could not be moved: something of\nthe same name is there already, or they could\nnot be renamed.", "OK", (APTR)(long)failed);
+    free(moved);
 }
 
 void CGUI :: ExpRename(struct ExpEntry *e)
@@ -1285,15 +1406,30 @@ void CGUI :: ExpRename(struct ExpEntry *e)
     MoveEntry(e, dir, name);
 }
 
-void CGUI :: ExpMove(struct ExpEntry *e)
+void CGUI :: ExpMove(struct ExpEntry *list, int n)
 {
     char dir[EXP_RELLEN], to[EXP_RELLEN], title[NAMELEN + 16];
+    int i;
 
-    RelParent(e->rel, dir, sizeof(dir));
-    snprintf(title, sizeof(title), "Move %s to", RelName(e->rel));
-    if (!PickDrawer(title, dir, to, sizeof(to)) || strcasecmp(to, dir) == 0)
+    RelParent(list[0].rel, dir, sizeof(dir));
+    if (n == 1)
+        snprintf(title, sizeof(title), "Move %s to", RelName(list[0].rel));
+    else
+        snprintf(title, sizeof(title), "Move %ld entries to", (long)n);
+    if (!PickDrawer(title, dir, to, sizeof(to)) || (n == 1 && strcasecmp(to, dir) == 0))
         return;
-    MoveEntry(e, to, RelName(e->rel));
+    for (i = 0; n > 1 && i < n; i++)
+    {
+        size_t rl = strlen(list[i].rel);
+
+        if (list[i].kind == EXP_DRAWER && (strcasecmp(to, list[i].rel) == 0 ||
+            (strncasecmp(to, list[i].rel, rl) == 0 && to[rl] == '/')))
+        {
+            Ask(MainWindow(), "A drawer cannot go into itself\nor into one of its own drawers.", "OK", NULL);
+            return;
+        }
+    }
+    MoveEntries(list, n, to);
 }
 
 /* The files in a drawer and the drawers in it. */
@@ -1378,37 +1514,73 @@ static BOOL DeleteTree(const char *path, int depth)
     return ok && IDOS->Delete(path);
 }
 
-/* Delete...: always asks; open tabs of what goes are closed. */
-void CGUI :: ExpDelete(struct ExpEntry *e)
+/* Whether the tab's file is the entry, or in it (a drawer). */
+static BOOL TabIn(const char *tabrel, const struct ExpEntry *e)
+{
+    size_t rl = strlen(e->rel);
+
+    return strcasecmp(tabrel, e->rel) == 0 ||
+        (e->kind == EXP_DRAWER && strncasecmp(tabrel, e->rel, rl) == 0 && tabrel[rl] == '/');
+}
+
+/* Delete...: always asks, once for all the entries (copies, none inside
+   another); open tabs of what goes are closed. */
+void CGUI :: ExpDelete(struct ExpEntry *list, int n)
 {
     char text[NAMELEN + 200], parts[3][1024], tabrel[EXP_RELLEN], dir[EXP_RELLEN];
-    size_t rl = strlen(e->rel), l;
-    int i, first = e->kind == EXP_ICON ? 1 : 0, changed = 0;
-    BOOL affected[MAXDOCS], ok = TRUE;
+    size_t l;
+    int i, j, first, changed = 0, drawers = 0, failed = 0;
+    int32 files = 0;
+    BOOL affected[MAXDOCS], ok;
+    struct ExpEntry *e = &list[0];
 
-    for (i = first; i < 3; i++)
-        if (!ProjPath(e->rel, entryparts[i], parts[i], sizeof(parts[i])))
+    for (j = 0; j < n; j++)
+    {
+        if (!ProjPath(list[j].rel, "", parts[0], sizeof(parts[0])))
             return;
+        if (list[j].kind == EXP_DRAWER)
+        {
+            drawers++;
+            files += CountFiles(parts[0], 0);
+        }
+    }
     for (i = 0; i < m_numdocs; i++)
     {
-        affected[i] = InProject(i == m_curdoc ? m_proj : m_docs[i].proj, tabrel, sizeof(tabrel)) &&
-            (strcasecmp(tabrel, e->rel) == 0 ||
-             (e->kind == EXP_DRAWER && strncasecmp(tabrel, e->rel, rl) == 0 && tabrel[rl] == '/'));
+        affected[i] = FALSE;
+        if (InProject(i == m_curdoc ? m_proj : m_docs[i].proj, tabrel, sizeof(tabrel)))
+            for (j = 0; j < n && !affected[i]; j++)
+                affected[i] = TabIn(tabrel, &list[j]);
         if (affected[i] && (i == m_curdoc ? m_changed : m_docs[i].changed))
             changed++;
     }
-    if (e->kind == EXP_DRAWER)
+    if (n > 1)
+    {
+        snprintf(text, sizeof(text), "Delete these %ld entries?", (long)n);
+        if (drawers > 0)
+        {
+            l = strlen(text);
+            snprintf(text + l, sizeof(text) - l, "\n%ld of them are drawers, with %ld file(s) in them.",
+                (long)drawers, (long)files);
+        }
+    }
+    else if (e->kind == EXP_DRAWER)
         snprintf(text, sizeof(text), "Delete the drawer \"%s\"\nwith the %ld file(s) in it?",
-            RelName(e->rel), (long)CountFiles(parts[0], 0));
+            RelName(e->rel), (long)files);
     else if (e->kind == EXP_PICTURE)
+    {
+        ProjPath(e->rel, ".info", parts[1], sizeof(parts[1]));
+        ProjPath(e->rel, LAYERS_SUFFIX, parts[2], sizeof(parts[2]));
         snprintf(text, sizeof(text), "Delete the picture \"%s\"%s?", RelName(e->rel),
             Exists(parts[1]) || Exists(parts[2]) ? " and its icon" : "");
+    }
     else
         snprintf(text, sizeof(text), "Delete the icon \"%s\"?", RelName(e->rel));
     if (changed > 0)
     {
         l = strlen(text);
-        if (e->kind == EXP_DRAWER)
+        if (n > 1)
+            snprintf(text + l, sizeof(text) - l, "\n%ld of the open icons have changes that are not saved.", (long)changed);
+        else if (e->kind == EXP_DRAWER)
             snprintf(text + l, sizeof(text) - l, "\n%ld of its open icons have changes that are not saved.", (long)changed);
         else
             snprintf(text + l, sizeof(text) - l, "\nIts open tab has changes that are not saved.");
@@ -1421,17 +1593,32 @@ void CGUI :: ExpDelete(struct ExpEntry *e)
             SwitchDoc(i);
             CloseDoc(FALSE);
         }
-    for (i = first; i < 3; i++)
+    for (j = 0; j < n; j++)
     {
-        if (!Exists(parts[i]))
-            continue;
-        if (i == 0 && e->kind == EXP_DRAWER ? !DeleteTree(parts[i], 0) : !IDOS->Delete(parts[i]))
-            ok = FALSE;
+        e = &list[j];
+        first = e->kind == EXP_ICON ? 1 : 0;
+        ok = TRUE;
+        for (i = first; i < 3; i++)
+        {
+            if (!ProjPath(e->rel, entryparts[i], parts[i], sizeof(parts[i])))
+            {
+                ok = FALSE;
+                continue;
+            }
+            if (!Exists(parts[i]))
+                continue;
+            if (i == 0 && e->kind == EXP_DRAWER ? !DeleteTree(parts[i], 0) : !IDOS->Delete(parts[i]))
+                ok = FALSE;
+        }
+        if (!ok && failed++ == 0)
+            snprintf(tabrel, sizeof(tabrel), "%s", e->rel);
     }
-    if (!ok)
-        Ask(MainWindow(), "Not everything of\n%s\ncould be deleted.", "OK", (APTR)e->rel);
+    if (failed == 1)
+        Ask(MainWindow(), "Not everything of\n%s\ncould be deleted.", "OK", (APTR)tabrel);
+    else if (failed > 1)
+        Ask(MainWindow(), "Not everything of %ld entries\ncould be deleted.", "OK", (APTR)(long)failed);
     UpdateTabs();
-    RelParent(e->rel, dir, sizeof(dir));
+    RelParent(list[0].rel, dir, sizeof(dir));
     BuildExplorer(dir, EXP_DRAWER);
 }
 

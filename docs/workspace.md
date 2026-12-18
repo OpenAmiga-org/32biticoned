@@ -265,10 +265,20 @@ vary per entry.) What it offers depends on the entry:
   If the drawer already has an entry of that name, it says so and
   moves nothing. A drawer cannot be moved into itself or into one of
   its own drawers.
+- Several entries can be selected: Ctrl+click adds or takes out one,
+  Shift+click selects the rows from the last plain click (or the last
+  entry added with Ctrl+click). Move...
+  and Delete... from the menu of a selected entry work on the whole
+  selection (the other items on that entry alone); an item picked from
+  the menu of an entry outside the selection works on that entry, which
+  becomes the selection. Delete... asks once for all of them, and a
+  move that fails for some says so once. Entries inside a selected
+  drawer go with the drawer.
 - Dragging an entry onto a drawer entry moves it there, as Move...
-  does; dropping it below the last entry moves it to the project's own
-  drawer. The tree refuses a drop onto the drawer the entry is already
-  in, onto itself or into its own drawers.
+  does (a selected entry drags the whole selection); dropping it below
+  the last entry moves it to the project's own drawer. The tree refuses
+  a drop onto the drawer the entry is already in, onto itself or into
+  its own drawers.
 - **Delete...** always asks. For an icon it deletes both `foo.info` and
   `foo.iced`; a drawer or picture goes with its own icon; for a drawer
   it says how many files are in it. An open tab of a deleted file
