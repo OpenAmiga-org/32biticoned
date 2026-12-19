@@ -199,7 +199,9 @@ and flips; drag it to move the centre, the centre button puts it back
 in the middle. Use asks whether you are
 sure, then writes the changes into the layers' pixels (one step of the
 main Undo for each layer). The icon keeps its size: what moves past
-its edges is lost.
+its edges is lost. Apply to: Whole icon turns all the icon's own
+layers together (hidden ones too, shared ones stay), with Both images
+for the normal and the selected image at once.
 
 iconed keeps the window position and the palette in
 `ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
@@ -238,7 +240,8 @@ domain.
 - Transform window: size, rotation (exact quarter and half turns, or
   any angle), flips and moves of the layers about a centre marker that
   can be dragged, shown live, written into the pixels on Use after an
-  "are you sure".
+  "are you sure". Apply to Whole icon turns all the icon's own layers
+  together, on one image or both.
 - Select, Copy, Paste (between icons too), Brush (paints with the
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.
@@ -359,8 +362,9 @@ domain.
 - Batch actions in the explorer's menu, on the selection (a drawer: all
   its icons): Export, Make layered, add or remove a shared layer, icon
   data (only the ticked fields, tool types set or removed one by one),
-  icon size (centred or from the top left) and live effects on one
-  layer. Over pictures: new icons from pictures, saved beside them.
+  icon size (centred or from the top left), live effects on one layer
+  and Transform (size, rotation, flips, move of whole icons). Over
+  pictures: new icons from pictures, saved beside them.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window. A project file (name.icedp) opens its

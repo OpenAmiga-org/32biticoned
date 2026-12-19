@@ -40,7 +40,7 @@ extern char defname[];
 /* Context menu items. */
 enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH,
     CTX_CUT, CTX_COPY, CTX_PASTE, CTX_BATCH, CTX_BEXPORT, CTX_BLAYERED, CTX_BSHARED, CTX_BDATA,
-    CTX_BSIZE, CTX_BEFFECTS, CTX_BPICTURES};
+    CTX_BSIZE, CTX_BEFFECTS, CTX_BTRANSFORM, CTX_BPICTURES};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -1424,7 +1424,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
         "Transparency...", "New icon from image...", "Build", "New shared layer...", "Shared layer from .info...", "Collapse all", "Expand all",
         "Show in Workbench", "Copy path", "Cut", "Copy", "Paste", "Batch", "Export", "Make layered",
-        "Shared layer...", "Icon data...", "Icon size...", "Effects...", "New icons from pictures..."
+        "Shared layer...", "Icon data...", "Icon size...", "Effects...", "Transform...", "New icons from pictures..."
     };
     Object *strip, *title, *item;
     int i;
@@ -1748,9 +1748,10 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
     case CTX_BDATA:
     case CTX_BSIZE:
     case CTX_BEFFECTS:
+    case CTX_BTRANSFORM:
         Batch(e, id == CTX_BEXPORT ? BATCH_EXPORT : id == CTX_BLAYERED ? BATCH_LAYERED :
             id == CTX_BSHARED ? BATCH_SHARED : id == CTX_BDATA ? BATCH_DATA :
-            id == CTX_BSIZE ? BATCH_SIZE : BATCH_EFFECTS);
+            id == CTX_BSIZE ? BATCH_SIZE : id == CTX_BEFFECTS ? BATCH_EFFECTS : BATCH_TRANSFORM);
         break;
     case CTX_BPICTURES:
         BatchPictures(e);

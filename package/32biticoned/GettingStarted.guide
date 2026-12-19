@@ -862,6 +862,17 @@ what it did and names the icons it left out or could not change.
                     file have layers with effects: use Make layered
                     first. A shared layer's effects are its own file's
                     and are left alone.
+   Transform...     Size (50% to 150%), rotation (-179 to 180
+                    degrees, clockwise), flips and a move in pixels
+                    for every icon, about the middle of each, on the
+                    normal image, the selected one or both. All of an
+                    icon's own layers turn together, hidden ones too;
+                    shared layers stay as they are. As in the
+                    @{"Transform" LINK Transform} window, quarter turns
+                    and flips are exact, other angles and sizes soften
+                    the picture a little. An icon with a .iced file
+                    gets it there; an icon with only a .info gets that
+                    .info written anew.
 
 Over pictures, the Batch submenu has New icons from pictures...: one
 size and fit for all the pictures of the selection (as New icon from
@@ -1005,13 +1016,23 @@ the icon. Drag it with the mouse to put it elsewhere, for example on
 the point of the picture that should stay where it is; it snaps to
 pixel middles and pixel corners.
 
-   @{b}Layer@{ub}        The layer the settings work on; it starts at
-                the current layer. Each layer keeps its own
-                settings and its own Undo and Redo while the
-                window is open. Only the visible layers are
-                offered: hidden layers are not shown and not
-                changed. To turn the whole icon, give each layer
-                the same setting.
+   @{b}Apply to@{ub}     @{b}Chosen layer@{ub} works on the layer in the
+                Layer chooser. @{b}Whole icon@{ub} turns all the
+                icon's own layers together with one set of
+                settings, hidden layers too (they still line up
+                when shown again); shared layers stay as they are.
+                With Whole icon, @{b}Both images@{ub} changes the
+                normal and the selected image the same way; the
+                preview shows the image you edit. Each way keeps
+                its own settings while the window is open; Use
+                applies only the one shown (with Whole icon, the
+                settings given to single layers are not used).
+   @{b}Layer@{ub}        The layer the settings work on with Chosen
+                layer; it starts at the current layer. Each layer
+                keeps its own settings and its own Undo and Redo
+                while the window is open. Only the visible layers
+                are offered: hidden layers are not shown and not
+                changed.
    @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
                 about the marker, 50% to 150%. Its
                 @{b}Default@{ub} button shrinks the picture just
@@ -1043,13 +1064,16 @@ is softened at most once, then moved.
 The buttons at the bottom:
 
    @{b}Undo, Redo@{ub}   Step through your changes to the chosen layer
-                in this window (keys u and o).
-   @{b}Reset@{ub}        Removes all changes from the chosen layer and
-                puts the marker back in the middle.
+                (with Whole icon: to the whole icon) in this
+                window (keys u and o).
+   @{b}Reset@{ub}        Removes all changes from the chosen layer (or
+                the whole icon) and puts the marker back in the
+                middle.
    @{b}Use@{ub}          Asks whether you are sure, then changes every
-                layer that has a change; the main Undo takes each
-                layer's back in one step (choose the layer in the
-                Layers panel first).
+                layer that has a change (with Whole icon: every own
+                layer); the main Undo takes each layer's back in
+                one step (choose the layer in the Layers panel
+                first), in each image.
    @{b}Cancel@{ub}       Closes the window and leaves the image as it
                 was.
 

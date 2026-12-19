@@ -3,7 +3,10 @@
    dragged, shown live, with its own undo/redo. Modal to the main
    window. Unlike the effects, these are written into the pixels on Use,
    after an "are you sure". A chooser picks the layer (only the visible
-   ones); each keeps its own settings and undo while the window is open. */
+   ones); each keeps its own settings and undo while the window is open.
+   "Apply to: Whole icon" instead turns all the icon's own layers together
+   (hidden ones too; shared ones stay as they are) with one set of
+   settings, on the image you edit or on both. */
 
 #define ALL_REACTION_CLASSES
 #define ALL_REACTION_MACROS
@@ -25,7 +28,7 @@
 enum
 {
     TFID_SIZE = FXPV_NATURAL + 1, TFID_SIZEDEF, TFID_ANGLE, TFID_LEFT, TFID_RIGHT, TFID_HALF,
-    TFID_FLIPX, TFID_FLIPY, TFID_UP, TFID_DOWN, TFID_MOVELEFT, TFID_MOVERIGHT, TFID_CENTRE, TFID_UNDO, TFID_REDO, TFID_RESET, TFID_USE, TFID_CANCEL, TFID_LAYER,
+    TFID_FLIPX, TFID_FLIPY, TFID_UP, TFID_DOWN, TFID_MOVELEFT, TFID_MOVERIGHT, TFID_CENTRE, TFID_UNDO, TFID_REDO, TFID_RESET, TFID_USE, TFID_CANCEL, TFID_LAYER, TFID_SCOPE, TFID_BOTH,
     TFID_COUNT
 };
 
@@ -52,7 +55,18 @@ struct TfState
                                chosen one */
     struct FxXform cur;     /* the chosen layer's settings: the gadgets'
                                values and the centre and move */
+    BOOL whole;             /* Whole icon: every own layer with `all` */
+    struct TfLayer all;     /* the whole icon's settings and undo (no pixels) */
+    uint32_t *flat;         /* the own layers as they are (hidden ones too),
+                               together: Default for the whole icon */
 };
+
+/* The settings and undo the gadgets show: the chosen layer's, or the
+   whole icon's. */
+static struct TfLayer *TfHist(struct TfState *tf)
+{
+    return tf->whole ? &tf->all : &tf->layer[tf->sel];
+}
 
 static BOOL TfChanged(const struct FxXform *t)
 {
@@ -91,8 +105,23 @@ static void TfStack(struct TfState *tf)
 
 static void TfCompose(struct TfState *tf)
 {
-    int x, y;
+    int x, y, i;
 
+    if (tf->whole)
+    {
+        for (y = 0; y < tf->pv.h; y++)
+            for (x = 0; x < tf->pv.w; x++)
+            {
+                int k = y * 256 + x;
+                uint32_t c = 0;
+
+                for (i = 0; i < tf->n; i++)
+                    if (!tf->layer[i].hidden)
+                        c = OverPixel(c, TfPixel(&tf->layer[i], k));
+                tf->pv.comp[k] = c;
+            }
+        return;
+    }
     for (y = 0; y < tf->pv.h; y++)
         for (x = 0; x < tf->pv.w; x++)
         {
@@ -116,6 +145,7 @@ static void TfFree(struct TfState *tf)
     free(tf->pv.comp);
     free(tf->below);
     free(tf->above);
+    free(tf->flat);
     free(tf);
 }
 
@@ -165,13 +195,22 @@ static void TfSet(struct TfState *tf, Object **gad, struct Window *win, const st
 }
 
 /* The chosen layer with the gadgets' values (unchanged when out of
-   memory), and the picture. */
+   memory), or every visible own layer for the whole icon, and the
+   picture. */
 static void TfShow(struct TfState *tf, Object **gad, struct Window *win)
 {
     struct FxXform t;
+    int i;
 
     TfGet(tf, gad, &t);
-    TfRun(tf, &tf->layer[tf->sel], &t);
+    if (tf->whole)
+    {
+        for (i = 0; i < tf->n; i++)
+            if (!tf->layer[i].hidden && !tf->layer[i].locked)
+                TfRun(tf, &tf->layer[i], &t);
+    }
+    else
+        TfRun(tf, &tf->layer[tf->sel], &t);
     TfCompose(tf);
     IIntuition->RefreshGList((struct Gadget *)gad[FXPV_ZOOMED], win, NULL, 1);
     IIntuition->RefreshGList((struct Gadget *)gad[FXPV_NATURAL], win, NULL, 1);
@@ -180,7 +219,7 @@ static void TfShow(struct TfState *tf, Object **gad, struct Window *win)
 /* Remembers the gadgets' values as a new undo step. */
 static void TfPush(struct TfState *tf, Object **gad)
 {
-    struct TfLayer *l = &tf->layer[tf->sel];
+    struct TfLayer *l = TfHist(tf);
     struct FxXform t;
 
     TfGet(tf, gad, &t);
@@ -197,7 +236,7 @@ static void TfPush(struct TfState *tf, Object **gad)
 
 static void TfUndoButtons(struct TfState *tf, Object **gad, struct Window *win)
 {
-    struct TfLayer *l = &tf->layer[tf->sel];
+    struct TfLayer *l = TfHist(tf);
 
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_UNDO], win, NULL, GA_Disabled, l->pos == 0, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_REDO], win, NULL, GA_Disabled, l->pos == l->top, TAG_DONE);
@@ -239,21 +278,23 @@ void CGUI :: Transform()
     BOOL done = FALSE;
     int i;
     STRPTR layernames[MAXLAYERS + 1];
+    static CONST_STRPTR scopes[] = {"Chosen layer", "Whole icon", NULL};
+    static char noneshown[] = "(no layer shown)";
+    BOOL both = FALSE, anylocked = FALSE;
     int chosen = 0, x2, y2;
     BOOL dragging = FALSE;      /* the marker is being moved */
 
     if (m_proj == NULL || m_proj->GetNumLayers() == 0)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&mainwin);
-    for (i = 0; i < m_proj->GetNumLayers() && (m_proj->GetLayer(i)->hidden || m_proj->IsShared(i)); i++)
+    for (i = 0; i < m_proj->GetNumLayers() && m_proj->IsShared(i); i++)
         ;
     if (i == m_proj->GetNumLayers())
     {
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "No layer can be transformed here: a hidden layer\nmust be shown in the Layers panel first, and a\n"
-            "shared layer is changed in its own file.", "OK"
+            "No layer can be transformed here: a shared\nlayer is changed in its own file.", "OK"
         };
 
         IIntuition->EasyRequest(mainwin, &es, 0);
@@ -267,7 +308,8 @@ void CGUI :: Transform()
     tf->pv.comp = (uint32_t *)calloc(256 * 256, 4);
     tf->below = (uint32_t *)calloc(256 * 256, 4);
     tf->above = (uint32_t *)calloc(256 * 256, 4);
-    if (tf->layer == NULL || tf->pv.comp == NULL || tf->below == NULL || tf->above == NULL)
+    tf->flat = (uint32_t *)calloc(256 * 256, 4);
+    if (tf->layer == NULL || tf->pv.comp == NULL || tf->below == NULL || tf->above == NULL || tf->flat == NULL)
     {
         TfFree(tf);
         return;
@@ -293,8 +335,13 @@ void CGUI :: Transform()
         IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
         l->hidden = m_proj->GetLayer(i)->hidden;
         l->locked = m_proj->IsShared(i);
+        anylocked |= l->locked;
         FxXformReset(&l->hist[0]);
+        if (!l->locked)
+            for (int k = 0; k < 256 * 256; k++)
+                tf->flat[k] = OverPixel(tf->flat[k], l->src[k]);
     }
+    FxXformReset(&tf->all.hist[0]);
     /* The chooser: the visible layers, the top one first, starting at the
        current layer or the top visible one when that is hidden. */
     for (i = tf->n - 1; i >= 0; i--)
@@ -306,7 +353,16 @@ void CGUI :: Transform()
             tf->vis[tf->nvis++] = i;
         }
     layernames[tf->nvis] = NULL;
-    if (tf->layer[tf->sel].hidden || tf->layer[tf->sel].locked)
+    if (tf->nvis == 0)
+    {
+        /* Only hidden own layers: the whole icon is all there is. */
+        layernames[0] = noneshown;
+        layernames[1] = NULL;
+        tf->whole = TRUE;
+        for (tf->sel = 0; tf->layer[tf->sel].locked; tf->sel++)
+            ;
+    }
+    else if (tf->layer[tf->sel].hidden || tf->layer[tf->sel].locked)
         tf->sel = tf->vis[0];
     FxXformReset(&tf->cur);
     tf->pv.marker = TRUE;
@@ -338,10 +394,28 @@ void CGUI :: Transform()
             LAYOUT_AddChild, FxPreviewGroup(gad, &renderhook, &tf->pv),
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, gad[TFID_SCOPE] = ChooserObject,
+                        GA_ID, TFID_SCOPE,
+                        GA_RelVerify, TRUE,
+                        GA_Disabled, tf->nvis == 0,
+                        CHOOSER_LabelArray, scopes,
+                        CHOOSER_Selected, tf->whole ? 1 : 0,
+                    EndObject,
+                    LAYOUT_AddChild, gad[TFID_BOTH] = CheckBoxObject,
+                        GA_ID, TFID_BOTH,
+                        GA_RelVerify, TRUE,
+                        GA_Text, "_Both images",
+                        GA_Selected, FALSE,
+                        GA_Disabled, !tf->whole || m_proj->IsImage(),
+                    EndObject,
+                    CHILD_WeightedWidth, 0,
+                EndObject,
+                CHILD_Label, LabelObject, LABEL_Text, "Apply to", LabelEnd,
                 LAYOUT_AddChild, gad[TFID_LAYER] = ChooserObject,
                     GA_ID, TFID_LAYER,
                     GA_RelVerify, TRUE,
-                    GA_Disabled, tf->nvis < 2,
+                    GA_Disabled, tf->nvis < 2 || tf->whole,
                     CHOOSER_LabelArray, layernames,
                     CHOOSER_Selected, chosen,
                 EndObject,
@@ -416,7 +490,7 @@ void CGUI :: Transform()
                 ;
             while ((result = IIntuition->IDoMethod(tfwin, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
             {
-                struct TfLayer *l = &tf->layer[tf->sel];
+                struct TfLayer *l = TfHist(tf);
 
                 switch (result & WMHI_CLASSMASK)
                 {
@@ -479,7 +553,7 @@ void CGUI :: Transform()
                         /* Small enough for the glow to fit; a little
                            smaller when it fits already. */
                         TfGet(tf, gad, &t);
-                        t.size = FxDefaultSize(l->src, tf->pv.w, tf->pv.h, 256, fx_default_glow);
+                        t.size = FxDefaultSize(tf->whole ? tf->flat : l->src, tf->pv.w, tf->pv.h, 256, fx_default_glow);
                         if (t.size == 100)
                             t.size = 90;
                         TfSet(tf, gad, win, &t);
@@ -563,6 +637,34 @@ void CGUI :: Transform()
                             }
                         }
                         break;
+                    case TFID_SCOPE:
+                        {
+                            uint32 k = 0;
+
+                            IIntuition->GetAttr(CHOOSER_Selected, gad[TFID_SCOPE], &k);
+                            if ((k == 1) != (tf->whole != FALSE))
+                            {
+                                /* The settings left keep their place; each
+                                   way has its own. Back to one layer: the
+                                   layers as their own settings have them. */
+                                TfPush(tf, gad);
+                                TfGet(tf, gad, &l->hist[l->pos]);
+                                tf->whole = k == 1;
+                                if (!tf->whole)
+                                {
+                                    for (i = 0; i < tf->n; i++)
+                                        if (!tf->layer[i].hidden && !tf->layer[i].locked)
+                                            TfRun(tf, &tf->layer[i], &tf->layer[i].hist[tf->layer[i].pos]);
+                                    TfStack(tf);
+                                }
+                                l = TfHist(tf);
+                                TfSet(tf, gad, win, &l->hist[l->pos]);
+                                IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_LAYER], win, NULL, GA_Disabled, tf->nvis < 2 || tf->whole, TAG_DONE);
+                                IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_BOTH], win, NULL, GA_Disabled, !tf->whole || m_proj->IsImage(), TAG_DONE);
+                                tf->pv.dirty = TRUE;
+                            }
+                        }
+                        break;
                     case TFID_RESET:
                         FxXformReset(&t);
                         TfSet(tf, gad, win, &t);
@@ -574,9 +676,12 @@ void CGUI :: Transform()
                             BOOL any = FALSE;
 
                             TfGet(tf, gad, &l->hist[l->pos]);
-                            for (i = 0; i < tf->n; i++)
-                                if (!tf->layer[i].hidden && !tf->layer[i].locked && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
-                                    any = TRUE;
+                            if (tf->whole)
+                                any = TfChanged(&tf->all.hist[tf->all.pos]);
+                            else
+                                for (i = 0; i < tf->n; i++)
+                                    if (!tf->layer[i].hidden && !tf->layer[i].locked && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
+                                        any = TRUE;
                             if (any)
                             {
                                 struct EasyStruct es =
@@ -586,8 +691,24 @@ void CGUI :: Transform()
                                     "the layers; pixels moved outside the icon\n"
                                     "are lost. Undo takes each layer back.", "Transform|Cancel"
                                 };
+                                struct EasyStruct eswhole =
+                                {
+                                    sizeof(struct EasyStruct), 0, "32BitIconEd",
+                                    "Are you sure? This replaces the pixels of\n"
+                                    "every layer of the %s, hidden ones too%s.\n"
+                                    "Pixels moved outside it are lost; Undo\n"
+                                    "takes each layer back.%s", "Transform|Cancel"
+                                };
+                                uint32 v = 0;
 
-                                if (IIntuition->EasyRequest(win, &es, 0) == 0)
+                                IIntuition->GetAttr(GA_Selected, gad[TFID_BOTH], &v);
+                                both = tf->whole && v != 0 && !m_proj->IsImage();
+                                if (tf->whole ? IIntuition->EasyRequest(win, &eswhole, 0,
+                                        m_proj->IsImage() ? "picture" : "icon",
+                                        m_proj->IsImage() ? "" : both ? ",\nin both images" :
+                                        (m_state ? ",\nin the selected image" : ",\nin the normal image"),
+                                        anylocked ? "\nShared layers are left as they are." : "") == 0 :
+                                    IIntuition->EasyRequest(win, &es, 0) == 0)
                                     break;
                             }
                             use = any;
@@ -612,7 +733,8 @@ void CGUI :: Transform()
         {
             /* Every changed layer worked out; out of memory: leave all alone. */
             for (i = 0; i < tf->n && use; i++)
-                if (!tf->layer[i].hidden && !tf->layer[i].locked && !TfRun(tf, &tf->layer[i], &tf->layer[i].hist[tf->layer[i].pos]))
+                if (!tf->layer[i].locked && (tf->whole || !tf->layer[i].hidden) &&
+                    !TfRun(tf, &tf->layer[i], tf->whole ? &tf->all.hist[tf->all.pos] : &tf->layer[i].hist[tf->layer[i].pos]))
                     use = FALSE;
         }
         IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
@@ -625,14 +747,45 @@ void CGUI :: Transform()
         /* Each changed layer in turn, as its own undo step; then the layer
            that was current before. */
         int cur = m_proj->GetCurLayer();
-        BOOL ok = TRUE;
+        BOOL ok = TRUE, otherfailed = FALSE;
 
         for (i = 0; i < tf->n && ok; i++)
-            if (!tf->layer[i].hidden && !tf->layer[i].locked && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
+            if (!tf->layer[i].locked && (tf->whole || (!tf->layer[i].hidden && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))))
             {
                 SelectLayer(i);
                 ok = ApplyImage((const uint32 *)tf->layer[i].dst);
             }
+        if (ok && both)
+        {
+            /* The other image the same way, each layer as its own undo
+               step there, written as Merge down does. */
+            int other = m_state ^ 1, oldstate = m_state, oldalpha;
+
+            IGraphics->InitRastPort(&rp);
+            for (i = 0; i < tf->n && ok; i++)
+                if (!tf->layer[i].locked)
+                {
+                    rp.BitMap = m_proj->LayerBitMap(i, other);
+                    ri.Memory = tf->layer[i].src;
+                    IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
+                    FxTransform(tf->layer[i].src, tf->layer[i].dst, tf->pv.w, tf->pv.h, 256, &tf->all.hist[tf->all.pos]);
+                    SelectLayer(i);
+                    oldalpha = m_alphamode;
+                    m_alphamode = 0;
+                    m_state = other;
+                    if (StoreRegion((const uint32 *)tf->layer[i].dst, 256, 0, 0, 256, 256))
+                        WriteRegion((const uint32 *)tf->layer[i].dst, 256, 0, 0, 256, 256);
+                    else
+                    {
+                        ok = FALSE;
+                        otherfailed = TRUE;
+                    }
+                    m_state = oldstate;
+                    m_alphamode = oldalpha;
+                    if (m_alphamode)
+                        CopyARGBToAlpha();
+                }
+        }
         SelectLayer(cur);
         LayersChanged();
         if (!ok)
@@ -640,10 +793,11 @@ void CGUI :: Transform()
             struct EasyStruct es =
             {
                 sizeof(struct EasyStruct), 0, "32BitIconEd",
-                "Not enough memory: layer \"%s\" and the layers\nabove it were not transformed.", "OK"
+                "Not enough memory: layer \"%s\" and the layers\nabove it were not transformed%s.", "OK"
             };
 
-            IIntuition->EasyRequest(mainwin, &es, 0, m_proj->GetLayer(i - 1)->name);
+            IIntuition->EasyRequest(mainwin, &es, 0, m_proj->GetLayer(i - 1)->name,
+                otherfailed ? " in the other image" : both ? ",\nand the other image not at all" : "");
         }
     }
     TfFree(tf);

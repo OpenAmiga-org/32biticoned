@@ -135,7 +135,8 @@ struct BatchIcon;
 struct BatchNotes;
 struct BatchSet;
 struct BatchFx;
-enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_EFFECTS, BATCH_PICTURES};
+struct BatchXf;
+enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_EFFECTS, BATCH_PICTURES, BATCH_TRANSFORM};
 /* Where an icon's pixels stay when its size changes. */
 enum {ANCHOR_CENTRE, ANCHOR_TOPLEFT};
 /* Fills dst (w x h) from a picture's part (newfrompic.cpp). */
@@ -357,6 +358,8 @@ public:
         void    BatchSize(char (*rels)[EXP_RELLEN], int n);
         BOOL    AskBatchEffects(struct BatchFx *bf);
         void    BatchEffects(char (*rels)[EXP_RELLEN], int n);
+        BOOL    AskBatchTransform(struct BatchXf *bx);
+        void    BatchTransform(char (*rels)[EXP_RELLEN], int n);
         void    BatchPictures(struct ExpEntry *e);
         static int BatchFxGadget(struct Window *win, uint32 id, uint16 code, void *data);
         void    DeletePicSettings(const char *rel, BOOL drawer);

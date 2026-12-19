@@ -39,6 +39,7 @@ enum
     BID_SETON, BID_SET, BID_REMON, BID_REM, BID_POSON, BID_FRAMEON, BID_FRAME,
     BID_FXBRIGHTM, BID_FXBRIGHT, BID_FXGLOWM, BID_FXGLOW, BID_FXSHADOWM, BID_FXSX, BID_FXSY,
     BID_FXSOFT, BID_FXCOLOUR, BID_FXIMAGE, BID_FXLAYER, BID_FXNAME,
+    BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFIMAGE,
     BID_NUM
 };
 
@@ -1415,6 +1416,233 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
     BatchReport(text, &bn);
 }
 
+/* ---- 9. Transform many icons ------------------------------------------ */
+
+struct BatchXf
+{
+    struct FxXform t;   /* about the middle of each icon */
+    int image;          /* FXI_... */
+};
+
+/* One image of a layer transformed in its 256 x 256 bitmap, the icon
+   w x h: FALSE when out of memory. */
+static BOOL XformBitMap(struct BitMap *bm, int w, int h, const struct FxXform *t)
+{
+    uint32 *in, *out;
+
+    if (bm == NULL)
+        return TRUE;
+    in = (uint32 *)malloc(256 * 256 * 4);
+    out = (uint32 *)calloc(256 * 256, 4);
+    if (in == NULL || out == NULL)
+    {
+        free(in);
+        free(out);
+        return FALSE;
+    }
+    IGraphics->BltBitMapTags(BLITA_Source, bm, BLITA_SrcType, BLITT_BITMAP,
+        BLITA_Dest, in, BLITA_DestType, BLITT_ARGB32, BLITA_DestBytesPerRow, 256 * 4,
+        BLITA_Width, 256, BLITA_Height, 256, TAG_DONE);
+    FxTransform((const uint32_t *)in, (uint32_t *)out, w, h, 256, t);
+    IGraphics->BltBitMapTags(BLITA_Source, out, BLITA_SrcType, BLITT_ARGB32, BLITA_SrcBytesPerRow, 256 * 4,
+        BLITA_Dest, bm, BLITA_DestType, BLITT_BITMAP, BLITA_UseSrcAlpha, FALSE,
+        BLITA_Width, 256, BLITA_Height, 256, TAG_DONE);
+    free(in);
+    free(out);
+    return TRUE;
+}
+
+static Object *XfCheck(struct Gadget **g, uint32 id, const char *text, BOOL on)
+{
+    return (Object *)(g[id] = (struct Gadget *)CheckBoxObject,
+        GA_ID, id, GA_RelVerify, TRUE, GA_Text, text, GA_Selected, on,
+    EndObject);
+}
+
+BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
+{
+    static CONST_STRPTR images[] = {"Normal image", "Selected image", "Both images", NULL};
+    struct Gadget *g[BID_NUM];
+    Object *dlg;
+    BOOL ok;
+
+    memset(g, 0, sizeof(g));
+    dlg = WindowObject,
+        WA_Title, "Transform many icons",
+        WA_ScreenTitle, "32BitIconEd",
+        ScreenTag(), m_s,
+        WA_CloseGadget, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_DragBar, TRUE,
+        WA_Activate, TRUE,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
+        WINDOW_RefWindow, MainWindow(),
+        WINDOW_Position, WPOS_CENTERWINDOW,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_AddChild, FxInt(g, BID_XFSIZE, FX_SIZE_MIN, FX_SIZE_MAX, bx->t.size),
+                CHILD_Label, LabelObject, LABEL_Text, "_Size (%)", LabelEnd,
+                LAYOUT_AddChild, FxInt(g, BID_XFANGLE, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX, bx->t.angle),
+                CHILD_Label, LabelObject, LABEL_Text, "_Rotate (degrees)", LabelEnd,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, XfCheck(g, BID_XFFLIPX, "Hori_zontally", bx->t.flipx),
+                    LAYOUT_AddChild, XfCheck(g, BID_XFFLIPY, "_Vertically", bx->t.flipy),
+                EndGroup,
+                CHILD_Label, LabelObject, LABEL_Text, "Flip", LabelEnd,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxInt(g, BID_XFDX, -256, 256, bx->t.dx),
+                    CHILD_Label, LabelObject, LABEL_Text, "_X", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_XFDY, -256, 256, bx->t.dy),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Y", LabelEnd,
+                EndGroup,
+                CHILD_Label, LabelObject, LABEL_Text, "Move (pixels)", LabelEnd,
+                LAYOUT_AddImage, LabelObject, LABEL_Text,
+                    "About the middle of each icon; positive angles\nturn clockwise, X moves right and Y down.", LabelEnd,
+            EndGroup,
+            LAYOUT_AddChild, g[BID_XFIMAGE] = (struct Gadget *)ChooserObject,
+                GA_ID, BID_XFIMAGE, GA_RelVerify, TRUE,
+                CHOOSER_LabelArray, images,
+                CHOOSER_Selected, bx->image,
+            EndObject,
+            CHILD_Label, LabelObject, LABEL_Text, "_On", LabelEnd,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, ButtonObject, GA_ID, BID_OK, GA_RelVerify, TRUE, GA_Text, "_Use", EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+                LAYOUT_AddChild, ButtonObject, GA_ID, BID_CANCEL, GA_RelVerify, TRUE, GA_Text, "_Cancel", EndObject,
+                CHILD_WeightedWidth, 0,
+            EndGroup,
+            CHILD_WeightedHeight, 0,
+        EndGroup,
+    EndObject;
+    if (dlg == NULL)
+        return FALSE;
+    if ((ok = RunDialog(dlg, NULL)))
+    {
+        bx->t.size = (int)(int32)GetG(g[BID_XFSIZE], INTEGER_Number);
+        bx->t.angle = (int)(int32)GetG(g[BID_XFANGLE], INTEGER_Number);
+        bx->t.flipx = GetG(g[BID_XFFLIPX], GA_Selected) != 0;
+        bx->t.flipy = GetG(g[BID_XFFLIPY], GA_Selected) != 0;
+        bx->t.dx = (int)(int32)GetG(g[BID_XFDX], INTEGER_Number);
+        bx->t.dy = (int)(int32)GetG(g[BID_XFDY], INTEGER_Number);
+        bx->image = (int)GetG(g[BID_XFIMAGE], CHOOSER_Selected);
+    }
+    IIntuition->DisposeObject(dlg);
+    return ok;
+}
+
+/* Size, rotation, flips and a move for all the own layers of many icons
+   (hidden ones too), about each icon's middle, on the image(s) chosen.
+   Shared layers stay as they are. As Icon size: icons with a .iced file
+   get it there (Export afterwards), icons with only a .info get the
+   .info written anew. */
+void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
+{
+    static struct BatchXf bx = {{100, 0, 0, 0, FX_MIDDLE, FX_MIDDLE, 0, 0}, FXI_BOTH};
+    struct BatchNotes bn = {"", 0, 0};
+    struct BatchIcon bi;
+    char text[300], what[160], shared[1024];
+    BOOL haveshared = SharedDir(shared, sizeof(shared));
+    int i, todo = 0, done = 0;
+    CProject *p;
+    BOOL ok;
+
+    for (i = 0; i < n; i++)
+        if (BatchIconState(rels[i], &bi) && (bi.hasiced || bi.hasinfo) && !bi.unsaved)
+            todo++;
+    if (todo == 0)
+    {
+        Ask(MainWindow(), "All of these icons are open with changes that are not saved.", "OK", NULL);
+        return;
+    }
+    if (!AskBatchTransform(&bx))
+        return;
+    bx.t.cx2 = bx.t.cy2 = FX_MIDDLE;
+    if (!FxXformChanges(&bx.t))
+    {
+        Ask(MainWindow(), "Size 100%%, no rotation, flip or move: nothing changes.", "OK", NULL);
+        return;
+    }
+    what[0] = '\0';
+    if (bx.t.size != 100)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", size %ld%%", (long)bx.t.size);
+    if (bx.t.angle != 0)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", turned %ld degrees", (long)bx.t.angle);
+    if (bx.t.flipx)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", flipped horizontally");
+    if (bx.t.flipy)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", flipped vertically");
+    if (bx.t.dx != 0 || bx.t.dy != 0)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", moved %ld, %ld", (long)bx.t.dx, (long)bx.t.dy);
+    snprintf(text, sizeof(text), "Transform %ld icon(s) (%s)%s?\nPixels moved outside an icon are lost.",
+        (long)todo, bx.image == FXI_BOTH ? "both images" : bx.image == FXI_NORMAL ? "normal image" : "selected image",
+        what);
+    if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
+        return;
+    Busy(m_win, TRUE);
+    for (i = 0; i < n; i++)
+    {
+        if (!BatchIconState(rels[i], &bi) || (!bi.hasiced && !bi.hasinfo))
+            continue;
+        if (bi.unsaved)
+        {
+            Note(&bn, rels[i], "changes not saved");
+            continue;
+        }
+        p = new CProject;
+        if ((bi.hasiced ? p->LoadProject(bi.iced, haveshared ? shared : NULL) :
+            p->LoadDiskIcon(bi.base)) != SUCCESS)
+        {
+            delete p;
+            Note(&bn, rels[i], "could not be read");
+            continue;
+        }
+        ok = FALSE;
+        if (!p->InitLayers())
+            Note(&bn, rels[i], "not enough memory");
+        else
+        {
+            BOOL any = FALSE, mem = TRUE;
+
+            for (int j = 0; j < p->GetNumLayers(); j++)
+                if (!p->IsShared(j))
+                {
+                    any = TRUE;
+                    for (int st = 0; st < 2; st++)
+                        if ((bx.image == FXI_BOTH || bx.image == st) &&
+                            !XformBitMap(p->LayerBitMap(j, st), p->GetWidth(), p->GetHeight(), &bx.t))
+                            mem = FALSE;
+                }
+            if (!any)
+                Note(&bn, rels[i], "only shared layers");
+            else if (!mem)
+                Note(&bn, rels[i], "not enough memory");
+            else
+            {
+                p->FxDirty(-1);
+                /* SaveIcon gives TRUE when it wrote the icon. */
+                if (bi.hasiced ? p->SaveProject(bi.iced) == SUCCESS : p->SaveIcon(bi.base) != 0)
+                {
+                    done++;
+                    ok = TRUE;
+                }
+                else
+                    Note(&bn, rels[i], "could not be written");
+            }
+        }
+        FreeLayersUndo(p);
+        p->FreeIcon();
+        delete p;
+        if (ok && bi.tab >= 0)
+            ReloadTabs(rels[i], &bn);
+    }
+    Busy(m_win, FALSE);
+    BuildExplorer(NULL, -1);
+    snprintf(text, sizeof(text), "%ld icon(s) transformed.", (long)done);
+    BatchReport(text, &bn);
+}
+
 /* ---- 2. New icons from pictures --------------------------------------- */
 
 /* A picture's icon: its path without the ending (logo.png -> logo). */
@@ -1610,6 +1838,9 @@ void CGUI :: Batch(struct ExpEntry *e, int what)
         break;
     case BATCH_EFFECTS:
         BatchEffects(rels, n);
+        break;
+    case BATCH_TRANSFORM:
+        BatchTransform(rels, n);
         break;
     }
     free(rels);

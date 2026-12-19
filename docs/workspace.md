@@ -582,8 +582,12 @@ Each step is useful on its own.
          layer (an empty layer shows no effects).
       Deferred: 7 (one transparency for several palette pictures, by
       colour number or RGB): only if users ask for it.
-      With 12m and 12g part 2: 9 (Transform many icons) stays an item
-      of its own, decided together with those two.
+      9. (Done) Transform many icons: Batch > Transform... with size,
+         angle, flips and a move, about each icon's middle, on the
+         normal image, the selected one or both; all own layers (hidden
+         ones too), shared layers left alone; .iced or .info-only (as
+         Icon size). Decided with 12m (user 2026-12-19): 12m became an
+         Apply to chooser in the Transform window.
       For all of them: an icon open in a tab with unsaved changes is
       skipped (iconed lists them); an open tab without changes is
       loaded again afterwards; no undo (as Icon Size and Icon Data),
@@ -748,9 +752,12 @@ Each step is useful on its own.
       Done (2026-12-18) with a new Edit menu (Undo Amiga+Z, Redo
       Amiga+Y, Copy Amiga+C, Copy Merged, Paste Amiga+V) and
       Ctrl+Shift+C.
-    - 12m. Rotate the whole icon: all its layers (and both images)
-      turned together, not one layer as in the Transform window. Details
-      to be decided.
+    - 12m. (Done) Rotate the whole icon: the Transform window's Apply to
+      chooser (user 2026-12-19): Chosen layer, or Whole icon (all own
+      layers together, hidden ones too, shared ones left alone; one set
+      of settings and undo in the window; a Both images tick box). The
+      main Undo stays per layer (each layer has its own undo list), so
+      Use is one step per layer, in each image.
     - 12n. (Done) IFF file formats: the icon with its layers (.iced) and the
       project file (.icedp) become IFF files (FORM chunks, even padding,
       registered-style ids), instead of today's own formats (.iced: an
