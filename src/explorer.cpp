@@ -39,7 +39,7 @@ extern char defname[];
 
 /* Context menu items. */
 enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH,
-    CTX_CUT, CTX_COPY, CTX_PASTE};
+    CTX_CUT, CTX_COPY, CTX_PASTE, CTX_BATCH, CTX_BEXPORT, CTX_BLAYERED, CTX_BSHARED, CTX_BDATA};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -1422,7 +1422,8 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
         "Transparency...", "New icon from image...", "Build", "New shared layer...", "Shared layer from .info...", "Collapse all", "Expand all",
-        "Show in Workbench", "Copy path", "Cut", "Copy", "Paste"
+        "Show in Workbench", "Copy path", "Cut", "Copy", "Paste", "Batch", "Export", "Make layered",
+        "Shared layer...", "Icon data..."
     };
     Object *strip, *title, *item;
     int i;
@@ -1438,7 +1439,18 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     IIntuition->SetAttrs(strip, MA_AddChild, title, TAG_DONE);
     for (i = 0; i < n; i++)
         if ((item = MenuItem(labels[ids[i]], ids[i], (ids[i] == CTX_EXPORT && noexport) || ids[i] == CTX_PASTE)) != NULL)
+        {
+            /* Batch: a submenu of its own. */
+            if (ids[i] == CTX_BATCH)
+                for (uint32 b = CTX_BEXPORT; b <= CTX_BDATA; b++)
+                {
+                    Object *sub = MenuItem(labels[b], b, FALSE);
+
+                    if (sub != NULL)
+                        IIntuition->SetAttrs(item, MA_AddChild, sub, TAG_DONE);
+                }
             IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+        }
     return strip;
 }
 
@@ -1482,12 +1494,13 @@ void CGUI :: CreateContextMenus()
 {
     treeclass = InitTreeGadgetClass();
     static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
-        CTX_DELETE, CTX_BUILD, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
+        CTX_DELETE, CTX_BUILD, CTX_BATCH, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
+    static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_BATCH, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
         CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
         CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_BUILD, CTX_COLLAPSEALL};
+    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_BUILD, CTX_BATCH,
+        CTX_COLLAPSEALL};
     static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
         CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 sharedicon[] = {CTX_OPEN, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE, CTX_DELETE,
@@ -1719,6 +1732,13 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
         break;
     case CTX_RENAME:
         ExpRename(&copy);
+        break;
+    case CTX_BEXPORT:
+    case CTX_BLAYERED:
+    case CTX_BSHARED:
+    case CTX_BDATA:
+        Batch(e, id == CTX_BEXPORT ? BATCH_EXPORT : id == CTX_BLAYERED ? BATCH_LAYERED :
+            id == CTX_BSHARED ? BATCH_SHARED : BATCH_DATA);
         break;
     case CTX_MOVE:
     case CTX_DELETE:

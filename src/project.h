@@ -198,6 +198,9 @@ public:
         int LoadBitMappedIcon();
         int LoadPaletteMappedIcon();
         int SaveIcon(char *name);
+        /* Writes the icon as it was read (LoadDiskIcon), with the icon
+           data set since, to name.info: its images are not touched. */
+        BOOL PutInfo(const char *name);
         /* An image of the icon from ARGB (w x h, at most 256 x 256); the
            icon gets that size. */
         BOOL SetImageARGB(const uint32 *argb, int w, int h, int state);

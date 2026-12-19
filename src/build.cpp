@@ -218,6 +218,34 @@ static void AddLine(struct Window *win, struct Gadget *list, struct List *labels
     TAG_DONE);
 }
 
+/* The icons of entries (rel "" is the whole project): icons, and the
+   icons in drawers and their drawers; build/ and the shared drawer
+   (layers, not icons, also when it or one of its entries is among
+   them) are left out. Returns how many; *rels is freed by the caller
+   (NULL when none). */
+int CGUI :: CollectIcons(const struct ExpEntry *entries, int count, char (**rels)[EXP_RELLEN])
+{
+    struct BuildList bl = {NULL, 0, 0};
+    char path[1024];
+    size_t sl = strlen(SHARED_DIR);
+
+    for (int i = 0; i < count; i++)
+    {
+        if (strncasecmp(entries[i].rel, SHARED_DIR, sl) == 0 &&
+            (entries[i].rel[sl] == '\0' || entries[i].rel[sl] == '/'))
+            continue;
+        if (entries[i].kind == EXP_DRAWER || entries[i].rel[0] == '\0')
+        {
+            if (ProjPath(entries[i].rel, "", path, sizeof(path)))
+                Collect(&bl, path, entries[i].rel, 0);
+        }
+        else if (entries[i].kind == EXP_ICON)
+            AddRel(&bl, entries[i].rel);
+    }
+    *rels = bl.rel;
+    return bl.n;
+}
+
 /* Project/Build (rebuild: Rebuild all, with the root alone) and the
    explorer's Build: icons and drawers (with their drawers) of the
    project; the root (rel "") is all of it. */
@@ -230,7 +258,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     struct Gadget *list, *status, *button;
     struct Window *mainwin = MainWindow(), *win;
     Object *wobj;
-    char path[1024], build[1024], src[1024], out[1024], text[160], trel[EXP_RELLEN];
+    char build[1024], src[1024], out[1024], text[160], trel[EXP_RELLEN];
     char shared[1024], missing[SHAREDNAMELEN];
     BOOL haveshared = SharedDir(shared, sizeof(shared));
     int r;
@@ -245,25 +273,10 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
         return;
 
     /* What to build: drawers with their drawers, and icons. */
+    bl.n = CollectIcons(entries, count, &bl.rel);
     for (i = 0; i < count; i++)
-    {
-        size_t sl = strlen(SHARED_DIR);
-
-        /* The shared drawer holds layers, not icons (also when it or one
-           of its entries is in a selection). */
-        if (strncasecmp(entries[i].rel, SHARED_DIR, sl) == 0 &&
-            (entries[i].rel[sl] == '\0' || entries[i].rel[sl] == '/'))
-            continue;
         if (entries[i].rel[0] == '\0')
             all = TRUE;
-        if (entries[i].kind == EXP_DRAWER || entries[i].rel[0] == '\0')
-        {
-            if (ProjPath(entries[i].rel, "", path, sizeof(path)))
-                Collect(&bl, path, entries[i].rel, 0);
-        }
-        else if (entries[i].kind == EXP_ICON)
-            AddRel(&bl, entries[i].rel);
-    }
     rebuild = rebuild && all;
 
     /* build/ must be a drawer of its own (not a link, not a file). */

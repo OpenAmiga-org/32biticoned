@@ -794,6 +794,7 @@ menu:
    Build            Builds the icon, or the icons in the drawer and
                     its drawers (below the last entry: all of them);
                     on a selected entry, the whole selection.
+   Batch            Actions on many icons at once (see below).
    Expand all       Over a drawer: opens it and all the drawers in
                     it (* on the keypad does the same for the
                     selected drawer, after a click in the
@@ -804,6 +805,47 @@ menu:
                     files when it has no .info).
    Copy path        Puts the entry's full path in the clipboard as
                     text (an icon: its .info, else its .iced file).
+
+@{b}Batch actions@{ub}
+
+The Batch submenu of the explorer's menu works on the icons of the
+selection, as Build does: a drawer means all the icons in it and its
+drawers, and below the last entry the whole project. The shared
+drawer is left out. Each action changes the files on disk and cannot
+be undone: iconed says how many icons will change and asks once. An
+icon open in a tab with changes that are not saved is left out; an
+open tab without changes shows the new state. At the end iconed says
+what it did and names the icons it left out or could not change.
+
+   Export           Writes each icon's .info from its visible layers,
+                    beside its .iced file. When some have a .info
+                    already, iconed asks once: Replace all, or Skip
+                    existing (a project set not to ask replaces
+                    them). An icon with a missing shared layer is
+                    not exported.
+   Make layered     Each icon with only a .info gets its .iced file,
+                    its images as the first layer, as opening and
+                    saving it would do. The .info files stay as they
+                    are.
+   Shared layer...  Choose a shared layer and whether to add it at the
+                    bottom (a base, such as a drawer), add it at the
+                    top (a badge), or remove it. Icons that have it
+                    already, or do not use it, stay as they are. Only
+                    icons with a .iced file can have shared layers:
+                    use Make layered first.
+   Icon data...     The icon data window for many icons: only what you
+                    tick is set, the rest of each icon's data stays
+                    (typing in a field ticks it).
+                    Type, Default tool, Stack, Frameless, Clear the
+                    fixed position (Workbench places the icons), Set
+                    tool type (NAME=value: changed where the icon has
+                    NAME, added where it has not) and Remove tool type
+                    (NAME, with or without a value). An icon with a
+                    .iced file gets it there (Export or Build then
+                    writes the .info); an icon with only a .info gets
+                    it in that file, its images untouched. An icon
+                    whose tool types or default tool are too many or
+                    too long to keep whole is left out.
 
 @{b}Save and Export in a project@{ub}
 

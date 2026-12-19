@@ -407,6 +407,13 @@ int CProject :: LoadDefaultIcon(int type)
     return FAILURE;
 }
 
+BOOL CProject :: PutInfo(const char *name)
+{
+    if (m_dobj == NULL)
+        return FALSE;
+    return IIcon->PutIconTags(name, m_dobj, ICONPUTA_NotifyWorkbench, TRUE, TAG_DONE) != FALSE;
+}
+
 int CProject :: LoadDiskIcon(char *name)
 {
         uint32 format;

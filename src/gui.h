@@ -128,6 +128,13 @@ struct Operation
 };
 
 void FreeOperation(struct Node *node);
+/* The project's shared layers as listbrowser nodes (layers.cpp). */
+int SharedLayerList(const char *dir, struct List *list);
+void FreeSharedLayerList(struct List *list);
+struct BatchIcon;
+struct BatchNotes;
+struct BatchSet;
+enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA};
 void FreeClipboard();
 void MoveList(struct List *from, struct List *to);
 class CProject;
@@ -326,6 +333,21 @@ public:
         Object *EntryThumb(const struct ExpEntry *e, BOOL fresh = FALSE);
         /* build.cpp */
         void    BuildProject(const struct ExpEntry *entries, int count, BOOL rebuild);
+        int     CollectIcons(const struct ExpEntry *entries, int count, char (**rels)[EXP_RELLEN]);
+        /* Batch actions (batch.cpp). */
+        void    Batch(struct ExpEntry *e, int what);
+        int     BatchIcons(struct ExpEntry *e, char (**rels)[EXP_RELLEN]);
+        BOOL    BatchIconState(const char *rel, struct BatchIcon *bi);
+        void    BatchReport(const char *done, struct BatchNotes *bn);
+        BOOL    ReloadTab(int i);
+        BOOL    TabOf(int i, const char *rel);
+        BOOL    ReloadTabs(const char *rel, struct BatchNotes *bn);
+        void    BatchExport(char (*rels)[EXP_RELLEN], int n);
+        void    BatchLayered(char (*rels)[EXP_RELLEN], int n);
+        BOOL    AskBatchShared(char *name, size_t size, int *mode);
+        void    BatchShared(char (*rels)[EXP_RELLEN], int n);
+        BOOL    AskBatchData(struct BatchSet *bd);
+        void    BatchIconData(char (*rels)[EXP_RELLEN], int n);
         void    DeletePicSettings(const char *rel, BOOL drawer);
         /* workspace.cpp */
         void    StartWindow();

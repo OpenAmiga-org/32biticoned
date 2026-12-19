@@ -251,31 +251,19 @@ int CGUI :: SharedUsers(const char *name, const char *newname)
     return n;
 }
 
-/* A shared layer of the project (one-layer .iced files in its shared
-   drawer), picked in a list, goes at the bottom (most often a base, such
-   as a drawer, under the icon). The current layer stays current: a
-   shared layer is not painted in the icon. */
-void CGUI :: AddSharedLayer()
+/* The project's shared layers (one-layer .iced files in dir) by name,
+   as listbrowser nodes whose user data is the name (strdup). Returns
+   how many; free the list with FreeSharedLayerList. */
+int SharedLayerList(const char *dir, struct List *list)
 {
-    struct List list;
     struct Node *node;
-    struct Gadget *lb = NULL;
-    struct IconLayer *l;
     struct ExamineData *ed;
-    Object *dlg;
     APTR ctx;
-    char dir[1024], path[1024], name[SHAREDNAMELEN], *r;
-    int s, count = 0;
+    char path[1024], name[SHAREDNAMELEN], *r;
+    int count = 0;
     BOOL sh;
 
-    if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj) || !SharedDir(dir, sizeof(dir)))
-        return;
-    if (m_proj->GetNumLayers() >= MAXLAYERS)
-    {
-        Ask(MainWindow(), "An icon can have %ld layers at most.", "OK", (APTR)(long)MAXLAYERS);
-        return;
-    }
-    IExec->NewList(&list);
+    IExec->NewList(list);
     if ((ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, dir,
             EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) != NULL)
     {
@@ -300,19 +288,58 @@ void CGUI :: AddSharedLayer()
                 struct Node *at;
                 char *o;
 
-                for (at = list.lh_Head; at->ln_Succ != NULL; at = at->ln_Succ)
+                for (at = list->lh_Head; at->ln_Succ != NULL; at = at->ln_Succ)
                 {
                     o = NULL;
                     IListBrowser->GetListBrowserNodeAttrs(at, LBNA_UserData, &o, TAG_DONE);
                     if (o != NULL && strcasecmp(o, name) > 0)
                         break;
                 }
-                IExec->Insert(&list, node, at->ln_Pred);
+                IExec->Insert(list, node, at->ln_Pred);
             }
             count++;
         }
         IDOS->ReleaseDirContext(ctx);
     }
+    return count;
+}
+
+void FreeSharedLayerList(struct List *list)
+{
+    struct Node *node;
+    char *r;
+
+    for (node = list->lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
+    {
+        r = NULL;
+        IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
+        free(r);
+    }
+    IListBrowser->FreeListBrowserList(list);
+}
+
+/* A shared layer of the project (one-layer .iced files in its shared
+   drawer), picked in a list, goes at the bottom (most often a base, such
+   as a drawer, under the icon). The current layer stays current: a
+   shared layer is not painted in the icon. */
+void CGUI :: AddSharedLayer()
+{
+    struct List list;
+    struct Node *node;
+    struct Gadget *lb = NULL;
+    struct IconLayer *l;
+    Object *dlg;
+    char dir[1024], name[SHAREDNAMELEN], *r;
+    int s, count = 0;
+
+    if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj) || !SharedDir(dir, sizeof(dir)))
+        return;
+    if (m_proj->GetNumLayers() >= MAXLAYERS)
+    {
+        Ask(MainWindow(), "An icon can have %ld layers at most.", "OK", (APTR)(long)MAXLAYERS);
+        return;
+    }
+    count = SharedLayerList(dir, &list);
     if (count == 0)
     {
         Ask(MainWindow(), "This project has no shared layers yet.\n"
@@ -366,13 +393,7 @@ void CGUI :: AddSharedLayer()
         }
         IIntuition->DisposeObject(dlg);
     }
-    for (node = list.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-    {
-        r = NULL;
-        IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-        free(r);
-    }
-    IListBrowser->FreeListBrowserList(&list);
+    FreeSharedLayerList(&list);
     if (name[0] == '\0')
         return;
     CancelStroke();
