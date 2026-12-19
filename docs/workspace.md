@@ -585,9 +585,10 @@ Each step is useful on its own.
       go in a Batch submenu of the explorer's menu and work on the
       selection as Build does (a selected drawer: every icon in it and
       its drawers).
-      Also (user 2026-12-19): the Layers panel's Add shared should put
+      Also (user 2026-12-19, done): the Layers panel's Add shared puts
       the shared layer at the bottom, not above the current layer (the
-      common use is a drawer base under an existing icon).
+      common use is a drawer base under an existing icon); the current
+      layer stays current.
     - 12c. The explorer working like IntelliJ IDEA's project tree.
       Decided item by item with the user (2026-12-18):
       Part 1 (done): 1, 2 (it was already so), 5, 8, 9 (already so),

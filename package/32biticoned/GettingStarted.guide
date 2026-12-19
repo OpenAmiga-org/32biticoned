@@ -473,7 +473,9 @@ The buttons above the list:
                New layers are named "Layer 1", "Layer 2" and so on
                (up to 16 layers).
    @{b}Add shared@{ub}  Puts a @{"shared layer" LINK Shared} of the
-               project above the current one, chosen from a list.
+               project at the bottom, chosen from a list (a base,
+               such as a drawer, under the icon); the current
+               layer stays current.
    @{b}Remove@{ub}      Deletes the current layer. It asks first; this
                cannot be undone.
    @{b}Merge@{ub}       Puts the current layer onto the one below and
@@ -570,8 +572,9 @@ have only one defined layer".
 
 In an icon of the project, the @{b}Add shared@{ub} button of the
 @{"Layers" LINK Layers} panel lists the shared layers; the one you add
-goes above the current layer. Its row shows the name of its file in
-italics with " - shared" after it. The icon keeps only where the layer
+goes at the bottom, under the icon's own layers (choose it and use
+Move up to raise it). Its row shows the name of its file in italics
+with " - shared" after it. The icon keeps only where the layer
 is in the stack and whether it is shown: the pixels and effects come
 from the shared file, so each change to it (once saved) shows in the
 icons at once. A shared layer of another size is centred.

@@ -252,7 +252,9 @@ int CGUI :: SharedUsers(const char *name, const char *newname)
 }
 
 /* A shared layer of the project (one-layer .iced files in its shared
-   drawer), picked in a list, goes above the current layer. */
+   drawer), picked in a list, goes at the bottom (most often a base, such
+   as a drawer, under the icon). The current layer stays current: a
+   shared layer is not painted in the icon. */
 void CGUI :: AddSharedLayer()
 {
     struct List list;
@@ -263,7 +265,7 @@ void CGUI :: AddSharedLayer()
     Object *dlg;
     APTR ctx;
     char dir[1024], path[1024], name[SHAREDNAMELEN], *r;
-    int cur, s, count = 0;
+    int s, count = 0;
     BOOL sh;
 
     if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj) || !SharedDir(dir, sizeof(dir)))
@@ -387,15 +389,13 @@ void CGUI :: AddSharedLayer()
         }
         ClearBitMap(l->undobm[s]);
     }
-    cur = m_proj->GetCurLayer();
-    if (!m_proj->InsertLayer(cur + 1, l))
+    if (!m_proj->InsertLayer(0, l))
     {
         FreeLayerUndo(l);
         m_proj->FreeLayer(l);
         return;
     }
     m_proj->ReloadShared(dir, name);
-    SelectLayer(cur + 1);
     MarkChanged();
     LayersChanged();
 }

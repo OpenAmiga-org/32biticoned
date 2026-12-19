@@ -2725,7 +2725,7 @@ Object *CGUI :: CreateView()
                                 LAYOUT_AddChild, HGroupObject,
                                         LAYOUT_EvenSize, TRUE,
                                         LAYOUT_AddChild, m_layergad[0] = LayerButton(GADID_LAYERADD, "layeradd", "Adds a layer above the current one"),
-                                        LAYOUT_AddChild, m_layergad[6] = LayerButton(GADID_LAYERSHARED, "layershared", "Adds a shared layer of the project above the current one"),
+                                        LAYOUT_AddChild, m_layergad[6] = LayerButton(GADID_LAYERSHARED, "layershared", "Adds a shared layer of the project at the bottom"),
                                         LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
                                         LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
                                         LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Renames the current layer"),

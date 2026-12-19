@@ -354,6 +354,8 @@ domain.
 - The shared layers' drawer is now ".shared" (shown as Shared), so a
   drawer of your own called Shared stays yours; it can be renamed,
   moved or deleted after a warning.
+- Add shared (Layers panel) puts the shared layer at the bottom, as a
+  base under the icon.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window. A project file (name.icedp) opens its
