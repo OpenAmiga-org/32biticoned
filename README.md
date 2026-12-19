@@ -138,7 +138,7 @@ The OpenAmiga.org project page described the goal like this:
   - The Settings window (Settings > Settings...): the screen, Dark Mode, the preview background, and the colours iconed draws with: the transparency checkerboard (and its square size), the grid, the explorer's marks and Dark Mode's colours.
   - An Edit menu: Undo, Redo, Copy, Copy Merged and Paste. Copy Merged (also Ctrl+Shift+C) copies what you see: all shown layers with their effects, from the selection or the whole icon.
   - .iced files and the project file (.icedp) are IFF files (FORM ICED, FORM ICDP). 2.0 beta 1's .iconproject files still open.
-  - The explorer: Home, End, Page Up and Page Down; after a click in it, Return opens the selected entries, Del deletes them and typing a name jumps to it. A right-click selects at once, and renamed or moved drawers stay open.
+  - The explorer: Home, End, Page Up and Page Down; after a click in it, Return opens the selected entries, Del deletes them, Shift+F6 renames and F6 moves them (a setting turns these two off) and typing a name jumps to it. A right-click selects at once, and renamed or moved drawers stay open.
   - The project remembers the explorer's open drawers, selection and scroll position. Expand all (and * on the keypad) opens a drawer and all drawers in it; Collapse all closes every drawer.
   - The explorer shows drawers (Shared in gold) and pictures with small symbols; Show in Workbench and Copy path in its menu; a setting selects the shown tab's entry in it.
   - Copy, cut and paste of explorer entries (Amiga+C, X, V after a click in the explorer, and in its menu); Copy Merged on Amiga+M.

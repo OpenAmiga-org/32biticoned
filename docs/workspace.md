@@ -610,7 +610,8 @@ Each step is useful on its own.
         letters, and a type with no symbol of its own the same symbol
         without letters. State stays in the name's colour and style:
         no badges on images.
-      - Later: Shift+F6 rename and F6 move keys (6, 7).
+      - Shift+F6 rename and F6 move keys (6, 7), with a setting to turn
+        them off.
       - To look into (25): AmigaOS shortcuts use the Amiga key, not
         Ctrl. Copy, cut and paste of entries (16, 17) go on Amiga+C/X/V
         (the Edit menu's items acting on the tree when it is active,

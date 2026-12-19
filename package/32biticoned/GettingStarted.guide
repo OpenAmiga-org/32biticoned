@@ -729,9 +729,11 @@ Delete... in the menu of a selected entry work on all of them.
 
 After a click in the explorer (until the next click in the image), more
 keys go to it: Return or Enter opens the selected entries (a drawer
-opens or closes), Del deletes them (asking first), and typing a name
-jumps to the first entry shown that starts with it (after a pause of a
-second, typing starts a new name; Esc ends it).
+opens or closes), Del deletes them (asking first), Shift+F6 renames
+the selected entry and F6 moves the selection (a setting turns these
+two off), and typing a name jumps to the first entry shown that starts
+with it (after a pause of a second, typing starts a new name; Esc ends
+it).
 
 A renamed or moved drawer stays open if it was, and so do the drawers
 in it. The project remembers which drawers were open, what was selected
@@ -759,7 +761,8 @@ menu:
                     layers.
    Rename...        Renames the entry together with what belongs to it
                     (name.info and name.iced; a drawer or picture with
-                    its icon). Open tabs follow.
+                    its icon). Open tabs follow. Shift+F6 does
+                    the same after a click in the explorer.
    Cut, Copy        Keeps the entries (the selection) to paste;
                     nothing changes on disk yet. Amiga+X and Amiga+C
                     do the same after a click in the explorer.
@@ -776,6 +779,8 @@ menu:
                     icons go, as new shared layers.
    Move...          Moves the entry to another drawer of the project,
                     chosen from a list of the project's drawers.
+                    F6 moves the selection, after a click in the
+                    explorer.
    Delete...        Asks first, then deletes the entry with what
                     belongs to it, and closes its open tabs.
    Build            Builds the icon, or the icons in the drawer and
@@ -1106,6 +1111,10 @@ Cancel (or Esc) leaves everything as it was.
                        When on (it is off at first), switching tabs
                        selects the tab's icon or picture in the
                        explorer, opening its drawers.
+   Shift+F6 renames, F6 moves
+                       The explorer's keys for Rename... and
+                       Move... (as in IntelliJ IDEA). On at first;
+                       off, the two keys do nothing.
 
 Below them, the @{b}colours@{ub} iconed draws with. Click one in the
 list and set it with the Red, Green and Blue sliders; the box above

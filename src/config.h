@@ -22,6 +22,7 @@ enum {PREVBG_CHECKERED, PREVBG_GREY, PREVBG_BLACK, PREVBG_WHITE, PREVBG_NUM};
 #define CFGF_NEWTYPE_SHIFT 5
 #define CFGF_NEWTYPE_MASK  (15 << CFGF_NEWTYPE_SHIFT)
 #define CFGF_SELOPEN 512   /* the explorer selects the entry of the tab shown */
+#define CFGF_NOF6KEYS 1024 /* the explorer's Shift+F6 (Rename) and F6 (Move) keys off */
 
 /* The colours of the Settings window (0x00RRGGBB each): the
    transparency checkerboard, the grid, the explorer's marks (on a light
@@ -145,6 +146,14 @@ public:
         void SetSelectOpen(BOOL on)
         {
                 flags = on ? (flags | CFGF_SELOPEN) : (flags & ~CFGF_SELOPEN);
+        }
+        BOOL GetF6Keys()
+        {
+                return (flags & CFGF_NOF6KEYS) == 0;
+        }
+        void SetF6Keys(BOOL on)
+        {
+                flags = on ? (flags & ~CFGF_NOF6KEYS) : (flags | CFGF_NOF6KEYS);
         }
         BOOL GetDark()
         {

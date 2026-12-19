@@ -423,6 +423,7 @@ private:
         char  (*m_expren)[2][EXP_RELLEN]; /* drawers renamed or moved: old, new */
         int     m_expnren;
         void    ExplorerDeleteSelected();
+        void    ExplorerRenameMove(BOOL rename);
         void    ExpClipboard(struct ExpEntry *e, BOOL cut);
         void    ExpPaste(const struct ExpEntry *at);
         BOOL    CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newrel, BOOL loud);

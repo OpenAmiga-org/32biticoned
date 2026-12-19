@@ -338,7 +338,8 @@ domain.
 - .iced files and the project file (.icedp) are IFF files (FORM ICED,
   FORM ICDP). 2.0 beta 1's .iconproject files still open.
 - The explorer: Home, End, Page Up and Page Down; after a click in it,
-  Return opens the selected entries, Del deletes them and typing a name
+  Return opens the selected entries, Del deletes them, Shift+F6 renames
+  and F6 moves them (a setting turns these two off) and typing a name
   jumps to it. A right-click selects at once, and renamed or moved
   drawers stay open.
 - The project remembers the explorer's open drawers, selection and

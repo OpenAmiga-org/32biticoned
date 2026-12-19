@@ -946,7 +946,8 @@ static struct TreeNode *NextShown(struct TreeNode *n)
    Page Down always move and change its selection (Shift extends it);
    the edit view does not use them. When the explorer has the focus (it
    was clicked last, not the view): Return or Enter opens the selected
-   entries, Del deletes them (asking first), and typing jumps to the
+   entries, Del deletes them (asking first), Shift+F6 renames and F6
+   moves (unless the setting turns them off), and typing jumps to the
    first entry shown whose name starts with the letters typed (a pause
    of a second starts again). TRUE if the explorer took the key. */
 BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
@@ -997,6 +998,14 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
             return FALSE;
         m_typelen = 0;
         ExplorerDeleteSelected();
+        return TRUE;
+    case 0x55:                                      /* F6: Move, Shift+F6: Rename */
+        if (!m_expfocus || !m_cfg->GetF6Keys() ||
+            (ie->ie_Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) != 0)
+            return FALSE;
+        m_typelen = 0;
+        if ((ie->ie_Qualifier & IEQUALIFIER_REPEAT) == 0)
+            ExplorerRenameMove((ie->ie_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
         return TRUE;
     case 0x45:                                      /* Esc: ends typing */
         if (!m_expfocus || m_typelen == 0)
@@ -1064,7 +1073,7 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
     return ev != TREEV_NONE;
 }
 
-/* The entry Return and Del work on: the current one if it is selected,
+/* The entry Return, Del and the F6 keys work on: the current one if it is selected,
    else the first selected. */
 struct ExpEntry *CGUI :: KeyEntry()
 {
@@ -1119,6 +1128,27 @@ void CGUI :: ExplorerDeleteSelected()
         return;
     ExpDelete(list, n);
     free(list);
+}
+
+/* Shift+F6 (rename): the entry the keys work on; F6 (move): the
+   selection, as Move... takes it. */
+void CGUI :: ExplorerRenameMove(BOOL rename)
+{
+    struct ExpEntry *e = KeyEntry(), *list, copy;
+    int n;
+
+    if (e == NULL || e == &m_exproot)
+        return;
+    if (rename)
+    {
+        copy = *e;
+        ExpRename(&copy);
+    }
+    else if ((n = CollectEntries(e, &list)) > 0)
+    {
+        ExpMove(list, n);
+        free(list);
+    }
 }
 
 static void ExpandUnder(CGUI *gui, struct TreeNode *node);
