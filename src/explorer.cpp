@@ -39,7 +39,8 @@ extern char defname[];
 
 /* Context menu items. */
 enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH,
-    CTX_CUT, CTX_COPY, CTX_PASTE, CTX_BATCH, CTX_BEXPORT, CTX_BLAYERED, CTX_BSHARED, CTX_BDATA};
+    CTX_CUT, CTX_COPY, CTX_PASTE, CTX_BATCH, CTX_BEXPORT, CTX_BLAYERED, CTX_BSHARED, CTX_BDATA,
+    CTX_BSIZE, CTX_BEFFECTS, CTX_BPICTURES};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -1423,7 +1424,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
         "Transparency...", "New icon from image...", "Build", "New shared layer...", "Shared layer from .info...", "Collapse all", "Expand all",
         "Show in Workbench", "Copy path", "Cut", "Copy", "Paste", "Batch", "Export", "Make layered",
-        "Shared layer...", "Icon data..."
+        "Shared layer...", "Icon data...", "Icon size...", "Effects...", "New icons from pictures..."
     };
     Object *strip, *title, *item;
     int i;
@@ -1440,10 +1441,18 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     for (i = 0; i < n; i++)
         if ((item = MenuItem(labels[ids[i]], ids[i], (ids[i] == CTX_EXPORT && noexport) || ids[i] == CTX_PASTE)) != NULL)
         {
-            /* Batch: a submenu of its own. */
+            /* Batch: a submenu of its own; over pictures, only what
+               makes icons of them. */
             if (ids[i] == CTX_BATCH)
-                for (uint32 b = CTX_BEXPORT; b <= CTX_BDATA; b++)
+                for (uint32 b = CTX_BEXPORT; b <= CTX_BPICTURES; b++)
                 {
+                    BOOL pics = FALSE;
+
+                    for (int k = 0; k < n; k++)
+                        if (ids[k] == CTX_NEWFROMPIC)
+                            pics = TRUE;
+                    if (pics != (b == CTX_BPICTURES))
+                        continue;
                     Object *sub = MenuItem(labels[b], b, FALSE);
 
                     if (sub != NULL)
@@ -1497,7 +1506,7 @@ void CGUI :: CreateContextMenus()
         CTX_DELETE, CTX_BUILD, CTX_BATCH, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_BATCH, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
         CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
+    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_BATCH, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
         CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_BUILD, CTX_BATCH,
         CTX_COLLAPSEALL};
@@ -1737,8 +1746,14 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
     case CTX_BLAYERED:
     case CTX_BSHARED:
     case CTX_BDATA:
+    case CTX_BSIZE:
+    case CTX_BEFFECTS:
         Batch(e, id == CTX_BEXPORT ? BATCH_EXPORT : id == CTX_BLAYERED ? BATCH_LAYERED :
-            id == CTX_BSHARED ? BATCH_SHARED : BATCH_DATA);
+            id == CTX_BSHARED ? BATCH_SHARED : id == CTX_BDATA ? BATCH_DATA :
+            id == CTX_BSIZE ? BATCH_SIZE : BATCH_EFFECTS);
+        break;
+    case CTX_BPICTURES:
+        BatchPictures(e);
         break;
     case CTX_MOVE:
     case CTX_DELETE:
@@ -2074,8 +2089,10 @@ static int SizeGadget(struct Window *win, uint32 id, uint16 code, void *data)
 /* The size window: a choice of common sizes, or any width and height
    from 16 to 256, then Use or Cancel; with type (New Icon), the type
    first, as in Edit Icon Data. FALSE: cancelled. */
-BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type)
+BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type, int *anchor)
 {
+    static CONST_STRPTR anchors[] = {"Centre", "Top left", NULL};
+    struct Gadget *ag = NULL;
     struct SizeGads sg;
     struct Gadget *tg = NULL;
     Object *dlg, *tc = NULL;
@@ -2107,6 +2124,13 @@ BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h, in
                 EndObject,
                 Label("Height"),
             EndGroup,
+            anchor != NULL ? LAYOUT_AddChild : TAG_IGNORE, anchor != NULL ? ag = (struct Gadget *)ChooserObject,
+                GA_ID, DLG_ANCHOR,
+                GA_HintInfo, "Where the pixels stay: around the middle, or at the top left corner",
+                CHOOSER_LabelArray, anchors,
+                CHOOSER_Selected, *anchor,
+            EndObject : NULL,
+            anchor != NULL ? CHILD_Label : TAG_IGNORE, anchor != NULL ? LabelObject, LABEL_Text, "_Anchor", LabelEnd : NULL,
             LAYOUT_AddChild, Buttons("_Use"),
             CHILD_WeightedHeight, 0,
         EndGroup,
@@ -2125,6 +2149,11 @@ BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h, in
         {
             IIntuition->GetAttr(CHOOSER_Selected, (Object *)tg, &v);
             *type = (int)v + WBDISK;
+        }
+        if (ag != NULL)
+        {
+            IIntuition->GetAttr(CHOOSER_Selected, (Object *)ag, &v);
+            *anchor = v == ANCHOR_TOPLEFT ? ANCHOR_TOPLEFT : ANCHOR_CENTRE;
         }
     }
     IIntuition->DisposeObject(dlg);

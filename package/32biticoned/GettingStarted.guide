@@ -846,6 +846,30 @@ what it did and names the icons it left out or could not change.
                     it in that file, its images untouched. An icon
                     whose tool types or default tool are too many or
                     too long to keep whole is left out.
+   Icon size...     One width and height for all, with an Anchor:
+                    Centre (the pixels stay around the middle) or Top
+                    left (as Icon Size). Shared layers keep their own
+                    size, centred. An icon with a .iced file gets it
+                    there; an icon with only a .info gets that .info
+                    written anew.
+   Effects...       Live effects on one layer of each icon: the top
+                    layer, the bottom layer or the layer of a name you
+                    give (icons without it are named at the end), on
+                    the normal image, the selected one or both. Each
+                    effect (Brightness, Glow, Shadow) is left as it
+                    is, set to the values given, or turned off;
+                    changing a value sets it. Only icons with a .iced
+                    file have layers with effects: use Make layered
+                    first. A shared layer's effects are its own file's
+                    and are left alone.
+
+Over pictures, the Batch submenu has New icons from pictures...: one
+size and fit for all the pictures of the selection (as New icon from
+image, and kept for each picture), each icon saved at once beside its
+picture as name.iced (logo.png gives logo.iced), not opened. When some
+of the names have an icon already, iconed asks once: Replace all, or
+Skip existing. A palette picture's transparency, when one was chosen,
+is used.
 
 @{b}Save and Export in a project@{ub}
 

@@ -33,9 +33,9 @@ extern char defname[];
 /* The last choice, for a picture without one of its own. */
 static int32 lastw = 64, lasth = 64, lastfit = FIT_FIT;
 
-/* The size window: icon width and height, and how the picture fits.
-   FALSE: cancelled. */
-BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit)
+/* The size window: icon width and height, and how the picture fits
+   (what: its line of text, NULL: the picture's size). FALSE: cancelled. */
+BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *what)
 {
     static CONST_STRPTR fits[] =
     {
@@ -47,9 +47,12 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit)
     uint32 v;
     BOOL ok;
 
-    snprintf(text, sizeof(text), "A new icon from %ld x %ld pixels:", (long)sw, (long)sh);
+    if (what != NULL)
+        snprintf(text, sizeof(text), "%s", what);
+    else
+        snprintf(text, sizeof(text), "A new icon from %ld x %ld pixels:", (long)sw, (long)sh);
     dlg = WindowObject,
-        WA_Title, "New icon from picture",
+        WA_Title, what != NULL ? "New icons from pictures" : "New icon from picture",
         WA_ScreenTitle, "32BitIconEd",
         ScreenTag(), m_s,
         WA_CloseGadget, TRUE,
@@ -190,7 +193,7 @@ static uint32 *ReadSource(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32
 }
 
 /* Fills dst (w x h, cleared) from the picture's part (x0, y0, sw, sh). */
-static BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
+BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
     uint32 *dst, int32 w, int32 h, int32 fit)
 {
     uint32 *src;

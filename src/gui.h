@@ -134,7 +134,13 @@ void FreeSharedLayerList(struct List *list);
 struct BatchIcon;
 struct BatchNotes;
 struct BatchSet;
-enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA};
+struct BatchFx;
+enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_EFFECTS, BATCH_PICTURES};
+/* Where an icon's pixels stay when its size changes. */
+enum {ANCHOR_CENTRE, ANCHOR_TOPLEFT};
+/* Fills dst (w x h) from a picture's part (newfrompic.cpp). */
+BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
+    uint32 *dst, int32 w, int32 h, int32 fit);
 void FreeClipboard();
 void MoveList(struct List *from, struct List *to);
 class CProject;
@@ -185,7 +191,7 @@ struct Document
 };
 
 /* The gadgets of the small dialogs (CGUI::RunDialog). */
-enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET, DLG_TYPE};
+enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET, DLG_TYPE, DLG_ANCHOR};
 
 /* Whether a file is a picture that datatypes can read (explorer.cpp). */
 BOOL IsPicture(const char *path);
@@ -326,7 +332,7 @@ public:
         void    SetPicSize(const char *rel, int32 w, int32 h, int32 fit);
         struct PicSetting *PicEntry(const char *rel, BOOL add);
         /* newfrompic.cpp */
-        BOOL    AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit);
+        BOOL    AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *text = NULL);
         void    NewIconFromPicture(BOOL whole);
         /* thumbs.cpp */
         int     ThumbSize();
@@ -348,6 +354,11 @@ public:
         void    BatchShared(char (*rels)[EXP_RELLEN], int n);
         BOOL    AskBatchData(struct BatchSet *bd);
         void    BatchIconData(char (*rels)[EXP_RELLEN], int n);
+        void    BatchSize(char (*rels)[EXP_RELLEN], int n);
+        BOOL    AskBatchEffects(struct BatchFx *bf);
+        void    BatchEffects(char (*rels)[EXP_RELLEN], int n);
+        void    BatchPictures(struct ExpEntry *e);
+        static int BatchFxGadget(struct Window *win, uint32 id, uint16 code, void *data);
         void    DeletePicSettings(const char *rel, BOOL drawer);
         /* workspace.cpp */
         void    StartWindow();
@@ -486,7 +497,7 @@ private:
         int     FindTab(const char *rel, BOOL image = FALSE);
         BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL,
                     int (*other)(struct Window *, uint32, uint16, void *) = NULL, void *data = NULL);
-        BOOL    AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type = NULL);
+        BOOL    AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type = NULL, int *anchor = NULL);
         void    EditIconData();
         void    IconSize();
         void    CopyToOtherImage(int from);

@@ -546,7 +546,11 @@ Each step is useful on its own.
     - 12b. Batch actions in the explorer, such as one effect on many
       icons.
       First round done (2026-12-19): 1, 3, 5, 6 in a Batch submenu
-      (batch.cpp; CollectIcons shared with Build). Left: 2, 4, 8.
+      (batch.cpp; CollectIcons shared with Build). Second round done
+      (2026-12-19): 4 and 8 in the same submenu; 2 in the picture menu's
+      Batch submenu (only picture entries of the selection). Effects:
+      each effect Leave/Set/Turn off; Icon size on a .info-only icon
+      writes its .info anew.
       Decided item by item with the user (2026-12-19). Already on the
       selection: Build, Move, Delete, Open (Enter), Cut/Copy/Paste.
       Taken:

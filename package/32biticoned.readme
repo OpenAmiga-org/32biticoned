@@ -357,9 +357,10 @@ domain.
 - Add shared (Layers panel) puts the shared layer at the bottom, as a
   base under the icon.
 - Batch actions in the explorer's menu, on the selection (a drawer: all
-  its icons): Export, Make layered, add or remove a shared layer, and
-  icon data (only the ticked fields, tool types set or removed one by
-  one).
+  its icons): Export, Make layered, add or remove a shared layer, icon
+  data (only the ticked fields, tool types set or removed one by one),
+  icon size (centred or from the top left) and live effects on one
+  layer. Over pictures: new icons from pictures, saved beside them.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window. A project file (name.icedp) opens its

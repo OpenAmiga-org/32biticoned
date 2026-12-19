@@ -144,7 +144,7 @@ The OpenAmiga.org project page described the goal like this:
   - Copy, cut and paste of explorer entries (Amiga+C, X, V after a click in the explorer, and in its menu); cut entries are greyed until pasted. Copy Merged on Amiga+M.
   - The shared layers' drawer is now ".shared" (shown as Shared), so a drawer of your own called Shared stays yours; it can be renamed, moved or deleted after a warning.
   - Add shared (Layers panel) puts the shared layer at the bottom, as a base under the icon.
-  - Batch actions in the explorer's menu, on the selection (a drawer: all its icons): Export, Make layered, add or remove a shared layer, and icon data (only the ticked fields, tool types set or removed one by one).
+  - Batch actions in the explorer's menu, on the selection (a drawer: all its icons): Export, Make layered, add or remove a shared layer, icon data (only the ticked fields, tool types set or removed one by one), icon size (centred or from the top left) and live effects on one layer. Over pictures: new icons from pictures, saved beside them.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window. A project file (name.icedp) opens its project.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.

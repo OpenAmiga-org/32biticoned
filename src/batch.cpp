@@ -21,9 +21,12 @@
 #include <proto/intuition.h>
 #include <proto/listbrowser.h>
 #include <proto/dos.h>
+#include <proto/graphics.h>
+#include <graphics/blitattr.h>
 #include "gui.h"
 #include "project.h"
 #include "workspace.h"
+#include "effects.h"
 
 /* RunDialog's ids: 1 OK, 2 Cancel, 3 and 4 its text field and list. */
 #define BID_OK      1
@@ -34,6 +37,8 @@ enum
     BID_MODE = 20,
     BID_TYPEON, BID_TYPE, BID_TOOLON, BID_TOOL, BID_STACKON, BID_STACK,
     BID_SETON, BID_SET, BID_REMON, BID_REM, BID_POSON, BID_FRAMEON, BID_FRAME,
+    BID_FXBRIGHTM, BID_FXBRIGHT, BID_FXGLOWM, BID_FXGLOW, BID_FXSHADOWM, BID_FXSX, BID_FXSY,
+    BID_FXSOFT, BID_FXCOLOUR, BID_FXIMAGE, BID_FXLAYER, BID_FXNAME,
     BID_NUM
 };
 
@@ -598,9 +603,8 @@ static uint32 GetG(struct Gadget *g, uint32 attr)
     return v;
 }
 
-/* Changing a value ticks its box. */
-/* The tick boxes the user clicked: a field typed into does not tick
-   them again at Use. */
+/* Changing a value ticks its box. The tick boxes the user clicked: a
+   field typed into does not tick them again at Use. */
 static BOOL datatouched[BID_NUM];
 
 static int DataGadget(struct Window *win, uint32 id, uint16, void *data)
@@ -902,6 +906,679 @@ void CGUI :: BatchIconData(char (*rels)[EXP_RELLEN], int n)
     BatchReport(text, &bn);
 }
 
+/* ---- 4. Icon size ------------------------------------------------------ */
+
+/* An image moved by dx, dy within its 256 x 256 bitmap: what goes over
+   the edge is lost, what comes in is transparent. */
+static BOOL ShiftBitMap(struct BitMap *bm, int dx, int dy)
+{
+    uint32 *in, *out;
+
+    if (bm == NULL || (dx == 0 && dy == 0))
+        return TRUE;
+    in = (uint32 *)malloc(256 * 256 * 4);
+    out = (uint32 *)calloc(256 * 256, 4);
+    if (in == NULL || out == NULL)
+    {
+        free(in);
+        free(out);
+        return FALSE;
+    }
+    IGraphics->BltBitMapTags(BLITA_Source, bm, BLITA_SrcType, BLITT_BITMAP,
+        BLITA_Dest, in, BLITA_DestType, BLITT_ARGB32, BLITA_DestBytesPerRow, 256 * 4,
+        BLITA_Width, 256, BLITA_Height, 256, TAG_DONE);
+    for (int y = 0; y < 256; y++)
+    {
+        int sy = y - dy;
+
+        if (sy < 0 || sy >= 256)
+            continue;
+        for (int x = 0; x < 256; x++)
+        {
+            int sx = x - dx;
+
+            if (sx >= 0 && sx < 256)
+                out[y * 256 + x] = in[sy * 256 + sx];
+        }
+    }
+    IGraphics->BltBitMapTags(BLITA_Source, out, BLITA_SrcType, BLITT_ARGB32, BLITA_SrcBytesPerRow, 256 * 4,
+        BLITA_Dest, bm, BLITA_DestType, BLITT_BITMAP, BLITA_UseSrcAlpha, FALSE,
+        BLITA_Width, 256, BLITA_Height, 256, TAG_DONE);
+    free(in);
+    free(out);
+    return TRUE;
+}
+
+/* One width and height for all: icons with a .iced file get it there
+   (Export afterwards), icons with only a .info get the .info written
+   anew. Centre keeps the pixels around the middle, Top left where they
+   are (as Icon Size); shared layers keep their own size, centred. */
+void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
+{
+    static int32 w = 64, h = 64;
+    static int anchor = ANCHOR_CENTRE;
+    struct BatchNotes bn = {"", 0, 0};
+    struct BatchIcon bi;
+    char text[200], shared[1024];
+    BOOL haveshared = SharedDir(shared, sizeof(shared));
+    int i, todo = 0, done = 0, same = 0;
+    CProject *p;
+    BOOL ok;
+
+    for (i = 0; i < n; i++)
+        if (BatchIconState(rels[i], &bi) && (bi.hasiced || bi.hasinfo) && !bi.unsaved)
+            todo++;
+    if (todo == 0)
+    {
+        Ask(MainWindow(), "All of these icons are open with changes that are not saved.", "OK", NULL);
+        return;
+    }
+    snprintf(text, sizeof(text), "The size of %ld icon(s):", (long)todo);
+    if (!AskSize("Icon size for many icons", text, &w, &h, NULL, &anchor))
+        return;
+    snprintf(text, sizeof(text), "Make %ld icon(s) %ld x %ld (%s)?", (long)todo, (long)w, (long)h,
+        anchor == ANCHOR_CENTRE ? "centred" : "from the top left");
+    if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
+        return;
+    Busy(m_win, TRUE);
+    for (i = 0; i < n; i++)
+    {
+        if (!BatchIconState(rels[i], &bi) || (!bi.hasiced && !bi.hasinfo))
+            continue;
+        if (bi.unsaved)
+        {
+            Note(&bn, rels[i], "changes not saved");
+            continue;
+        }
+        p = new CProject;
+        if ((bi.hasiced ? p->LoadProject(bi.iced, haveshared ? shared : NULL) :
+            p->LoadDiskIcon(bi.base)) != SUCCESS)
+        {
+            delete p;
+            Note(&bn, rels[i], "could not be read");
+            continue;
+        }
+        ok = FALSE;
+        if ((int32)p->GetWidth() == w && (int32)p->GetHeight() == h)
+            same++;
+        else if (!p->InitLayers())
+            Note(&bn, rels[i], "not enough memory");
+        else
+        {
+            int dx = anchor == ANCHOR_CENTRE ? (w - (int32)p->GetWidth()) / 2 : 0;
+            int dy = anchor == ANCHOR_CENTRE ? (h - (int32)p->GetHeight()) / 2 : 0;
+            BOOL moved = TRUE;
+
+            for (int j = 0; j < p->GetNumLayers(); j++)
+                if (!p->IsShared(j))
+                    for (int st = 0; st < 2; st++)
+                        if (!ShiftBitMap(p->LayerBitMap(j, st), dx, dy))
+                            moved = FALSE;
+            if (!moved)
+                Note(&bn, rels[i], "not enough memory");
+            else
+            {
+                p->SetWidth(w);
+                p->SetHeight(h);
+                if (p->HasShared())
+                    p->ReloadShared(haveshared ? shared : NULL);
+                p->FxDirty(-1);
+                /* SaveIcon gives TRUE when it wrote the icon. */
+                if (bi.hasiced ? p->SaveProject(bi.iced) == SUCCESS : p->SaveIcon(bi.base) != 0)
+                {
+                    done++;
+                    ok = TRUE;
+                }
+                else
+                    Note(&bn, rels[i], "could not be written");
+            }
+        }
+        FreeLayersUndo(p);
+        p->FreeIcon();
+        delete p;
+        if (ok && bi.tab >= 0)
+            ReloadTabs(rels[i], &bn);
+    }
+    Busy(m_win, FALSE);
+    BuildExplorer(NULL, -1);
+    snprintf(text, sizeof(text), "%ld icon(s) changed, %ld had that size already.", (long)done, (long)same);
+    BatchReport(text, &bn);
+}
+
+/* ---- 8. Effects on many icons --------------------------------------------- */
+
+enum {FXM_LEAVE, FXM_SET, FXM_OFF};
+enum {FXL_TOP, FXL_BOTTOM, FXL_NAMED};
+enum {FXI_NORMAL, FXI_SELECTED, FXI_BOTH};
+#define BFX_NUM 3       /* brightness, glow, shadow */
+
+struct BatchFx
+{
+    int mode[BFX_NUM];  /* FXM_... */
+    int32 bright, glow, sx, sy, soft;
+    uint32 colour;      /* 0x00RRGGBB */
+    int image;          /* FXI_... */
+    int layer;          /* FXL_... */
+    char name[LAYERNAMELEN];
+};
+
+/* The window's state for BatchFxGadget. */
+struct FxDlg
+{
+    CGUI *gui;
+    Object *dlg;
+    struct Gadget **g;
+    uint32 colour;
+    char coltext[16];
+    BOOL touched[BFX_NUM];  /* its chooser was set by the user */
+};
+
+static void ColourText(struct FxDlg *d)
+{
+    snprintf(d->coltext, sizeof(d->coltext), "#%06lX", (unsigned long)(d->colour & 0xFFFFFF));
+}
+
+/* An effect's values changed: its chooser to Set, unless the user chose
+   for it. */
+static void FxModeSet(struct FxDlg *d, struct Window *win, int k)
+{
+    static const uint32 ids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM};
+
+    if (!d->touched[k])
+        IIntuition->RefreshSetGadgetAttrs(d->g[ids[k]], win, NULL, CHOOSER_Selected, FXM_SET, TAG_DONE);
+}
+
+int CGUI :: BatchFxGadget(struct Window *win, uint32 id, uint16, void *data)
+{
+    struct FxDlg *d = (struct FxDlg *)data;
+
+    switch (id)
+    {
+    case BID_FXBRIGHTM: d->touched[0] = TRUE; break;
+    case BID_FXGLOWM: d->touched[1] = TRUE; break;
+    case BID_FXSHADOWM: d->touched[2] = TRUE; break;
+    case BID_FXBRIGHT: FxModeSet(d, win, 0); break;
+    case BID_FXGLOW: FxModeSet(d, win, 1); break;
+    case BID_FXSX: case BID_FXSY: case BID_FXSOFT: FxModeSet(d, win, 2); break;
+    case BID_FXNAME:
+        IIntuition->RefreshSetGadgetAttrs(d->g[BID_FXLAYER], win, NULL, CHOOSER_Selected, FXL_NAMED, TAG_DONE);
+        break;
+    case BID_FXCOLOUR:
+        /* The colour window (it becomes the current colour too). */
+        if (d->gui->ColourWindow(d->dlg))
+        {
+            d->colour = (uint32)(d->gui->m_red & 0xFF) << 16 | (uint32)(d->gui->m_green & 0xFF) << 8 |
+                (uint32)(d->gui->m_blue & 0xFF);
+            ColourText(d);
+            IIntuition->RefreshSetGadgetAttrs(d->g[BID_FXCOLOUR], win, NULL, GA_Text, d->coltext, TAG_DONE);
+            FxModeSet(d, win, 2);
+        }
+        break;
+    }
+    return 0;
+}
+
+static Object *FxInt(struct Gadget **g, uint32 id, int32 min, int32 max, int32 v)
+{
+    return (Object *)(g[id] = (struct Gadget *)IntegerObject,
+        GA_ID, id, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+        INTEGER_Minimum, min, INTEGER_Maximum, max, INTEGER_Number, v,
+        INTEGER_MaxChars, 5,
+    EndObject);
+}
+
+static Object *FxMode(struct Gadget **g, uint32 id, int v)
+{
+    static CONST_STRPTR modes[] = {"Leave as it is", "Set", "Turn off", NULL};
+
+    return (Object *)(g[id] = (struct Gadget *)ChooserObject,
+        GA_ID, id, GA_RelVerify, TRUE,
+        CHOOSER_LabelArray, modes,
+        CHOOSER_Selected, v,
+    EndObject);
+}
+
+BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
+{
+    static CONST_STRPTR images[] = {"Normal image", "Selected image", "Both images", NULL};
+    static CONST_STRPTR layers[] = {"The top layer", "The bottom layer", "The layer named", NULL};
+    struct Gadget *g[BID_NUM];
+    struct FxDlg d;
+    Object *dlg;
+    BOOL ok;
+
+    memset(g, 0, sizeof(g));
+    memset(&d, 0, sizeof(d));
+    d.gui = this;
+    d.g = g;
+    d.colour = bf->colour;
+    ColourText(&d);
+    dlg = WindowObject,
+        WA_Title, "Effects on many icons",
+        WA_ScreenTitle, "32BitIconEd",
+        ScreenTag(), m_s,
+        WA_CloseGadget, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_DragBar, TRUE,
+        WA_Activate, TRUE,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
+        WINDOW_RefWindow, MainWindow(),
+        WINDOW_Position, WPOS_CENTERWINDOW,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Brightness",
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxMode(g, BID_FXBRIGHTM, bf->mode[0]),
+                    LAYOUT_AddChild, FxInt(g, BID_FXBRIGHT, FX_BRIGHT_MIN, FX_BRIGHT_MAX, bf->bright),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Brightness", LabelEnd,
+                EndGroup,
+            EndGroup,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Glow",
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxMode(g, BID_FXGLOWM, bf->mode[1]),
+                    LAYOUT_AddChild, FxInt(g, BID_FXGLOW, 0, FX_GLOW_MAX, bf->glow),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Glow", LabelEnd,
+                EndGroup,
+            EndGroup,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Shadow",
+                LAYOUT_AddChild, FxMode(g, BID_FXSHADOWM, bf->mode[2]),
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxInt(g, BID_FXSX, -FX_SHADOW_MAX, FX_SHADOW_MAX, bf->sx),
+                    CHILD_Label, LabelObject, LABEL_Text, "_X", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_FXSY, -FX_SHADOW_MAX, FX_SHADOW_MAX, bf->sy),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Y", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_FXSOFT, 0, FX_SOFT_MAX, bf->soft),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Softness", LabelEnd,
+                    LAYOUT_AddChild, g[BID_FXCOLOUR] = (struct Gadget *)ButtonObject,
+                        GA_ID, BID_FXCOLOUR, GA_RelVerify, TRUE, GA_Text, d.coltext,
+                        GA_HintInfo, "The shadow's colour, chosen in the colour window", EndObject,
+                    CHILD_Label, LabelObject, LABEL_Text, "C_olour", LabelEnd,
+                EndGroup,
+                LAYOUT_AddImage, LabelObject, LABEL_Text, "Softness is in tenths (0 to 40).", LabelEnd,
+            EndGroup,
+            LAYOUT_AddChild, g[BID_FXIMAGE] = (struct Gadget *)ChooserObject,
+                GA_ID, BID_FXIMAGE, GA_RelVerify, TRUE,
+                CHOOSER_LabelArray, images,
+                CHOOSER_Selected, bf->image,
+            EndObject,
+            CHILD_Label, LabelObject, LABEL_Text, "_On", LabelEnd,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, g[BID_FXLAYER] = (struct Gadget *)ChooserObject,
+                    GA_ID, BID_FXLAYER, GA_RelVerify, TRUE,
+                    CHOOSER_LabelArray, layers,
+                    CHOOSER_Selected, bf->layer,
+                EndObject,
+                LAYOUT_AddChild, g[BID_FXNAME] = (struct Gadget *)StringObject,
+                    GA_ID, BID_FXNAME, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+                    STRINGA_MaxChars, LAYERNAMELEN - 1,
+                    STRINGA_TextVal, bf->name,
+                EndObject,
+            EndGroup,
+            CHILD_Label, LabelObject, LABEL_Text, "_Layer", LabelEnd,
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_AddChild, ButtonObject, GA_ID, BID_OK, GA_RelVerify, TRUE, GA_Text, "_Use", EndObject,
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, EndObject,
+                LAYOUT_AddChild, ButtonObject, GA_ID, BID_CANCEL, GA_RelVerify, TRUE, GA_Text, "_Cancel", EndObject,
+                CHILD_WeightedWidth, 0,
+            EndGroup,
+            CHILD_WeightedHeight, 0,
+        EndGroup,
+    EndObject;
+    if (dlg == NULL)
+        return FALSE;
+    d.dlg = dlg;
+    if ((ok = RunDialog(dlg, NULL, NULL, BatchFxGadget, &d)))
+    {
+        static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM};
+        int32 v[5];
+        BOOL changed[BFX_NUM];
+        STRPTR s;
+
+        v[0] = (int32)GetG(g[BID_FXBRIGHT], INTEGER_Number);
+        v[1] = (int32)GetG(g[BID_FXGLOW], INTEGER_Number);
+        v[2] = (int32)GetG(g[BID_FXSX], INTEGER_Number);
+        v[3] = (int32)GetG(g[BID_FXSY], INTEGER_Number);
+        v[4] = (int32)GetG(g[BID_FXSOFT], INTEGER_Number);
+        /* A value typed into (Tab or a click elsewhere sends no message
+           of its own) counts as Set, unless the user chose for it. */
+        changed[0] = v[0] != bf->bright;
+        changed[1] = v[1] != bf->glow;
+        changed[2] = v[2] != bf->sx || v[3] != bf->sy || v[4] != bf->soft || d.colour != bf->colour;
+        for (int k = 0; k < BFX_NUM; k++)
+        {
+            bf->mode[k] = (int)GetG(g[mids[k]], CHOOSER_Selected);
+            if (changed[k] && !d.touched[k] && bf->mode[k] == FXM_LEAVE)
+                bf->mode[k] = FXM_SET;
+        }
+        bf->bright = v[0];
+        bf->glow = v[1];
+        bf->sx = v[2];
+        bf->sy = v[3];
+        bf->soft = v[4];
+        bf->colour = d.colour;
+        bf->image = (int)GetG(g[BID_FXIMAGE], CHOOSER_Selected);
+        bf->layer = (int)GetG(g[BID_FXLAYER], CHOOSER_Selected);
+        s = (STRPTR)GetG(g[BID_FXNAME], STRINGA_TextVal);
+        if (strcmp(bf->name, s != NULL ? s : "") != 0)
+            bf->layer = FXL_NAMED;
+        snprintf(bf->name, sizeof(bf->name), "%s", s != NULL ? s : "");
+    }
+    IIntuition->DisposeObject(dlg);
+    return ok;
+}
+
+/* The effects on one layer's image: TRUE when they changed. */
+static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf)
+{
+    struct LayerFx old = *f;
+    static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW};
+
+    for (int k = 0; k < BFX_NUM; k++)
+        if (bf->mode[k] == FXM_OFF)
+            f->on &= ~bits[k];
+        else if (bf->mode[k] == FXM_SET)
+        {
+            f->on |= bits[k];
+            if (k == 0)
+                f->p.brightness = bf->bright;
+            else if (k == 1)
+                f->p.glow = bf->glow;
+            else
+            {
+                f->p.shadowx = bf->sx;
+                f->p.shadowy = bf->sy;
+                f->p.shadowsoft = bf->soft;
+                f->p.shadowcolor = bf->colour;
+            }
+        }
+    return memcmp(&old, f, sizeof(old)) != 0;
+}
+
+/* Live effects on one layer of many icons (they need a .iced file):
+   only the effects set or turned off change, on the image(s) chosen. */
+void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
+{
+    static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10, 0x000000, FXI_BOTH, FXL_TOP, ""};
+    struct BatchNotes bn = {"", 0, 0};
+    struct BatchIcon bi;
+    char text[LAYERNAMELEN + 200], shared[1024];
+    BOOL haveshared = SharedDir(shared, sizeof(shared));
+    int i, todo = 0, done = 0, same = 0;
+    CProject *p;
+    BOOL ok;
+
+    for (i = 0; i < n; i++)
+        if (BatchIconState(rels[i], &bi) && bi.hasiced && !bi.unsaved)
+            todo++;
+    if (todo == 0)
+    {
+        Ask(MainWindow(), "None of these icons has a .iced file, saved:\n"
+            "use Make layered first.", "OK", NULL);
+        return;
+    }
+    if (!AskBatchEffects(&bf))
+        return;
+    if (bf.mode[0] == FXM_LEAVE && bf.mode[1] == FXM_LEAVE && bf.mode[2] == FXM_LEAVE)
+    {
+        Ask(MainWindow(), "Every effect is left as it is, so nothing changes.", "OK", NULL);
+        return;
+    }
+    if (bf.layer == FXL_NAMED && bf.name[0] == '\0')
+    {
+        Ask(MainWindow(), "No layer name was given, so nothing changes.", "OK", NULL);
+        return;
+    }
+    if (bf.layer == FXL_NAMED)
+        snprintf(text, sizeof(text), "Change the effects of the layer \"%s\"\nin %ld icon(s)?", bf.name, (long)todo);
+    else
+        snprintf(text, sizeof(text), "Change the effects of the %s layer\nin %ld icon(s)?",
+            bf.layer == FXL_TOP ? "top" : "bottom", (long)todo);
+    if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
+        return;
+    Busy(m_win, TRUE);
+    for (i = 0; i < n; i++)
+    {
+        int j;
+
+        if (!BatchIconState(rels[i], &bi))
+            continue;
+        if (!bi.hasiced)
+        {
+            Note(&bn, rels[i], "no .iced file");
+            continue;
+        }
+        if (bi.unsaved)
+        {
+            Note(&bn, rels[i], "changes not saved");
+            continue;
+        }
+        p = new CProject;
+        if (p->LoadProject(bi.iced, haveshared ? shared : NULL) != SUCCESS)
+        {
+            delete p;
+            Note(&bn, rels[i], "could not be read");
+            continue;
+        }
+        ok = FALSE;
+        if (bf.layer == FXL_TOP)
+            j = p->GetNumLayers() - 1;
+        else if (bf.layer == FXL_BOTTOM)
+            j = 0;
+        else
+            for (j = p->GetNumLayers() - 1; j >= 0; j--)
+                if (strcasecmp(p->GetLayer(j)->name, bf.name) == 0)
+                    break;
+        if (j < 0)
+            Note(&bn, rels[i], "no layer of that name");
+        else if (p->IsShared(j))
+            Note(&bn, rels[i], "that layer is a shared layer\n  (its effects are its own file's)");
+        else
+        {
+            BOOL changed = FALSE;
+
+            for (int st = 0; st < 2; st++)
+                if (bf.image == FXI_BOTH || bf.image == st)
+                {
+                    struct LayerFx f = *p->GetLayerFx(j, st);
+
+                    if (ApplyFx(&f, &bf))
+                    {
+                        p->SetLayerFx(j, st, &f);
+                        changed = TRUE;
+                    }
+                }
+            if (!changed)
+                same++;
+            else if (p->SaveProject(bi.iced) == SUCCESS)
+            {
+                done++;
+                ok = TRUE;
+            }
+            else
+                Note(&bn, rels[i], "could not be written");
+        }
+        FreeLayersUndo(p);
+        p->FreeIcon();
+        delete p;
+        if (ok && bi.tab >= 0)
+            ReloadTabs(rels[i], &bn);
+    }
+    Busy(m_win, FALSE);
+    BuildExplorer(NULL, -1);
+    snprintf(text, sizeof(text), "%ld icon(s) changed, %ld had those effects already.", (long)done, (long)same);
+    BatchReport(text, &bn);
+}
+
+/* ---- 2. New icons from pictures --------------------------------------- */
+
+/* A picture's icon: its path without the ending (logo.png -> logo). */
+static BOOL PictureBase(const char *path, char *base, size_t size)
+{
+    const char *file = IDOS->FilePart(path);
+    const char *dot = strrchr(file, '.');
+
+    if (strlen(path) >= size)
+        return FALSE;
+    strcpy(base, path);
+    if (dot != NULL && dot != file)
+        base[dot - path] = '\0';
+    return TRUE;
+}
+
+/* Each picture of the selection (with e in it) an icon: one size and fit
+   for all (kept for each picture), saved at once as name.iced beside
+   it, not opened. */
+void CGUI :: BatchPictures(struct ExpEntry *e)
+{
+    struct BatchNotes bn = {"", 0, 0};
+    struct ExpEntry *list = NULL;
+    char path[1024], base[1024], iced[1024], info[1024], text[200];
+    char (*made)[1024] = NULL;
+    int i, k, n, pics = 0, taken = 0, done = 0, kept = 0, nmade = 0, a;
+    int32 w = 64, h = 64, fit = FIT_FIT;
+    int type = m_cfg->GetNewType();
+    uint32 *img;
+
+    n = CollectEntries(e, &list);
+    for (i = 0; i < n; i++)
+        if (list[i].kind == EXP_PICTURE && ProjPath(list[i].rel, "", path, sizeof(path)) &&
+            PictureBase(path, base, sizeof(base)))
+        {
+            pics++;
+            snprintf(iced, sizeof(iced), "%s" LAYERS_SUFFIX, base);
+            snprintf(info, sizeof(info), "%s.info", base);
+            if (Exists(iced) || Exists(info))
+                taken++;
+            if (pics == 1)
+                GetPicSize(list[i].rel, &w, &h, &fit);
+        }
+    if (pics == 0)
+    {
+        free(list);
+        Ask(MainWindow(), "There are no pictures in the selection.", "OK", NULL);
+        return;
+    }
+    snprintf(text, sizeof(text), "New icons from %ld picture(s):", (long)pics);
+    if (!AskIconSize(0, 0, &w, &h, &fit, text))
+    {
+        free(list);
+        return;
+    }
+    a = 1;
+    if (taken > 0)
+    {
+        snprintf(text, sizeof(text), "Make %ld icon(s)?\n%ld of the names have an icon already.", (long)pics, (long)taken);
+        a = Ask(MainWindow(), "%s", "Replace all|Skip existing|Cancel", (APTR)text);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Make %ld icon(s), each beside its picture?", (long)pics);
+        a = Ask(MainWindow(), "%s", "Go ahead|Cancel", (APTR)text);
+    }
+    if (a == 0 || (made = (char (*)[1024])malloc(pics * sizeof(*made))) == NULL)
+    {
+        free(list);
+        return;
+    }
+    Busy(m_win, TRUE);
+    for (i = 0; i < n; i++)
+    {
+        CProject *pic, *p;
+        struct BatchIcon bi;
+        char rel[EXP_RELLEN];
+        BOOL exists, dup = FALSE, written = FALSE;
+        int r;
+
+        if (list[i].kind != EXP_PICTURE || !ProjPath(list[i].rel, "", path, sizeof(path)) ||
+            !PictureBase(path, base, sizeof(base)))
+            continue;
+        snprintf(iced, sizeof(iced), "%s" LAYERS_SUFFIX, base);
+        snprintf(info, sizeof(info), "%s.info", base);
+        for (k = 0; k < nmade; k++)
+            if (strcasecmp(made[k], base) == 0)
+                dup = TRUE;
+        if (dup)
+        {
+            Note(&bn, list[i].rel, "another picture made that icon");
+            continue;
+        }
+        exists = Exists(iced) || Exists(info);
+        if (exists && taken > 0 && a == 2)
+        {
+            kept++;
+            continue;
+        }
+        /* The icon's own state: open with changes, or open to load again. */
+        snprintf(rel, sizeof(rel), "%s", list[i].rel);
+        PictureBase(list[i].rel, rel, sizeof(rel));
+        bi.tab = -1;
+        if (exists && BatchIconState(rel, &bi) && bi.unsaved)
+        {
+            Note(&bn, list[i].rel, "its icon is open with changes not saved");
+            continue;
+        }
+        pic = new CProject;
+        r = pic->LoadPicture(path, 4096 * 4096);
+        if (r != SUCCESS)
+        {
+            pic->FreeIcon();
+            delete pic;
+            Note(&bn, list[i].rel, r == TOOLARGE ? "too large" : "could not be read");
+            continue;
+        }
+        pic->SetName(path);
+        PictureTransparency(pic, TRUE);
+        img = (uint32 *)malloc(w * h * 4);
+        if (img == NULL || !MakeIconImage(pic->GetPicture(), 0, 0, pic->GetWidth(), pic->GetHeight(), img, w, h, fit))
+        {
+            free(img);
+            pic->FreeIcon();
+            delete pic;
+            Note(&bn, list[i].rel, "not enough memory");
+            continue;
+        }
+        pic->FreeIcon();
+        delete pic;
+        p = new CProject;
+        r = p->LoadDefaultIcon(type);
+        if (r == SUCCESS && p->InitLayers() && p->SetImageARGB(img, w, h, 0) && p->SetImageARGB(img, w, h, 1) &&
+            p->SaveProject(iced) == SUCCESS)
+        {
+            done++;
+            written = TRUE;
+            strcpy(made[nmade++], base);
+            SetPicSize(list[i].rel, w, h, fit);
+        }
+        else
+            Note(&bn, list[i].rel, "the icon could not be made or written");
+        free(img);
+        if (r == SUCCESS)
+        {
+            FreeLayersUndo(p);
+            p->FreeIcon();
+        }
+        delete p;
+        if (written && bi.tab >= 0)
+            ReloadTabs(rel, &bn);
+    }
+    Busy(m_win, FALSE);
+    free(made);
+    free(list);
+    SaveSession();
+    BuildExplorer(NULL, -1);
+    if (kept > 0)
+        snprintf(text, sizeof(text), "%ld icon(s) made, %ld kept as they were.", (long)done, (long)kept);
+    else
+        snprintf(text, sizeof(text), "%ld icon(s) made.", (long)done);
+    BatchReport(text, &bn);
+}
+
 /* The Batch submenu's items. */
 void CGUI :: Batch(struct ExpEntry *e, int what)
 {
@@ -927,6 +1604,12 @@ void CGUI :: Batch(struct ExpEntry *e, int what)
         break;
     case BATCH_DATA:
         BatchIconData(rels, n);
+        break;
+    case BATCH_SIZE:
+        BatchSize(rels, n);
+        break;
+    case BATCH_EFFECTS:
+        BatchEffects(rels, n);
         break;
     }
     free(rels);
