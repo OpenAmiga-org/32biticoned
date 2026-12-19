@@ -342,7 +342,32 @@ BOOL DarkBackground(struct Screen *s)
     return ((rgb[0] >> 24) * 3 + (rgb[1] >> 24) * 6 + (rgb[2] >> 24)) < 1280;
 }
 
-void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style)
+/* Cut (Amiga+X) and not pasted yet: e is in the explorer's clipboard. */
+BOOL CGUI :: EntryCut(const struct ExpEntry *e)
+{
+    if (!m_expclipcut || !ExpClipValid())
+        return FALSE;
+    for (int i = 0; i < m_expclipn; i++)
+        if (m_expclipkind[i] == e->kind && strcasecmp(m_expclip[i], e->rel) == 0)
+            return TRUE;
+    return FALSE;
+}
+
+/* How the entry's name looks: its colour (or TNCOLOR_NONE), style and
+   DrawInfo pen (-1 for none). A cut entry is in the disabled text pen,
+   keeping its style, until it is pasted. */
+void CGUI :: EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style, int32 *pen)
+{
+    *pen = -1;
+    EntryState(e, color, style);
+    if (EntryCut(e))
+    {
+        *color = TNCOLOR_NONE;
+        *pen = DISABLEDTEXTPEN;
+    }
+}
+
+void CGUI :: EntryState(const struct ExpEntry *e, uint32 *color, uint32 *style)
 {
     char info[1024], iced[1024];
     struct ExamineData *ei, *ec;
@@ -401,6 +426,7 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
     char path[1024], label[NAMELEN + 8];
     int n, i, j, added = 0;
     uint32 color, style;
+    int32 pen;
     BOOL open;
 
     if (m_expgad == NULL || !ProjPath(rel, "", path, sizeof(path)))
@@ -427,7 +453,7 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
                     break;
                 }
         open = e->kind == EXP_DRAWER && ListedOpen(m_expopen, m_expnopen, e->rel);
-        EntryMark(e, &color, &style);
+        EntryMark(e, &color, &style, &pen);
         if ((node = TreeInsert((Object *)m_expgad, win, parent, TREE_LAST,
                 TRNA_Label, label,
                 TRNA_UserData, e,
@@ -436,7 +462,8 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
                 TRNA_Loaded, open,
                 TRNA_Image, EntryThumb(e),
                 TRNA_Color, color,
-                TRNA_Style, style)) == NULL)
+                TRNA_Style, style,
+                TRNA_Pen, pen)) == NULL)
             break;
         e->node = node;
         added++;
@@ -1394,7 +1421,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     static const char *labels[] =
     {
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
-        "Transparency...", "New icon from image...", "Build", "New shared layer...", "Add .info...", "Collapse all", "Expand all",
+        "Transparency...", "New icon from image...", "Build", "New shared layer...", "Shared layer from .info...", "Collapse all", "Expand all",
         "Show in Workbench", "Copy path", "Cut", "Copy", "Paste"
     };
     Object *strip, *title, *item;
@@ -1460,7 +1487,7 @@ void CGUI :: CreateContextMenus()
         CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
         CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_PASTE, CTX_BUILD, CTX_COLLAPSEALL};
+    static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_BUILD, CTX_COLLAPSEALL};
     static const uint32 shared[] = {CTX_NEWSHARED, CTX_ADDINFO, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
         CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 sharedicon[] = {CTX_OPEN, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE, CTX_DELETE,
@@ -2484,12 +2511,13 @@ BOOL CGUI :: MakeSharedFrom(const char *info, const char *name)
 
 char *RequestInfoFile(struct Window *parentwin, char *drawer);
 
-/* Add .info...: an icon from anywhere becomes a shared layer (the icon
+/* Shared layer from .info...: an icon from anywhere becomes a shared layer (the icon
    itself is left as it is). */
 void CGUI :: ExpAddInfo()
 {
     static char drawer[1024] = "";
-    char *file, name[NAMELEN], rel[EXP_RELLEN];
+    char *file, name[NAMELEN], rel[EXP_RELLEN], dir[1024];
+    BOOL had;
 
     if ((file = RequestInfoFile(MainWindow(), drawer)) == NULL)
         return;
@@ -2497,12 +2525,16 @@ void CGUI :: ExpAddInfo()
     IconName(name);
     if (!GoodName(name))
         return;
+    /* From the root's menu the shared drawer may not be there yet. */
+    had = ProjPath(SHARED_DIR, "", dir, sizeof(dir)) && Exists(dir);
     if (MakeSharedFrom(file, name))
     {
         SharedSaved(name);      /* icons that missed it show it now */
         RelJoin(SHARED_DIR, name, rel, sizeof(rel));
         BuildExplorer(rel, EXP_ICON);
     }
+    else if (!had && Exists(dir))
+        BuildExplorer(NULL, -1);    /* made, though the icon failed */
 }
 
 /* What belongs to an entry: a drawer or picture itself, then its icon
@@ -3168,13 +3200,15 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
             if (iced ? e->hasiced : e->hasinfo)
             {
                 uint32 color, style;
+                int32 pen;
 
-                EntryMark(e, &color, &style);
+                EntryMark(e, &color, &style, &pen);
                 if (m_expgad != NULL)
                     TreeSetNode((Object *)m_expgad, MainWindow(), e->node,
                         TRNA_Image, EntryThumb(e, TRUE),
                         TRNA_Color, color,
-                        TRNA_Style, style);
+                        TRNA_Style, style,
+                        TRNA_Pen, pen);
                 return;
             }
             break;
@@ -3272,10 +3306,43 @@ BOOL CGUI :: ExpClipValid()
     return m_expclipn > 0 && m_projfile[0] != '\0' && strcmp(m_expclipproj, m_projfile) == 0;
 }
 
-/* Paste in the Edit menu and in the explorer's menus. */
+/* Paste in the Edit menu and in the explorer's menus, and the cut
+   entries' marks (set quietly, then the tree is drawn once). */
 void CGUI :: ExpClipChanged()
 {
     BOOL off = !ExpClipValid();
+    int quiet = 0;          /* 1: made quiet here, 2: quiet already */
+    struct Window *win = MainWindow();
+
+    if (m_expgad != NULL)
+        for (struct ExpEntry *e = m_expentries; e != NULL; e = e->next)
+            if (e->node != NULL && EntryCut(e) != (e->node->tn_Pen == DISABLEDTEXTPEN))
+            {
+                uint32 color, style;
+                int32 pen;
+
+                if (!quiet)
+                {
+                    uint32 was = 0;
+
+                    /* Already quiet: the caller draws it. */
+                    IIntuition->GetAttr(TREEA_Quiet, (Object *)m_expgad, &was);
+                    if (was)
+                        quiet = 2;
+                    else
+                    {
+                        IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
+                        quiet = 1;
+                    }
+                }
+                EntryMark(e, &color, &style, &pen);
+                TreeSetNode((Object *)m_expgad, win, e->node,
+                    TRNA_Color, color,
+                    TRNA_Style, style,
+                    TRNA_Pen, pen);
+            }
+    if (quiet == 1)
+        IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, FALSE, TAG_DONE);
 
     for (int i = 0; i < CTXM_NUM; i++)
     {
@@ -3340,6 +3407,10 @@ void CGUI :: ExpClipboard(struct ExpEntry *e, BOOL cut)
     m_expclipn = j;
     m_expclipcut = cut;
     snprintf(m_expclipproj, sizeof(m_expclipproj), "%s", m_projfile);
+    /* Cut: the selection goes, so the entries show greyed at once (a
+       selected name keeps the selection's colours). */
+    if (cut && m_expgad != NULL)
+        TreeSelect((Object *)m_expgad, MainWindow(), NULL, TREESEL_CLEAR);
     ExpClipChanged();
 }
 

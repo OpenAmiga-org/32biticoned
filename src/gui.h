@@ -487,7 +487,9 @@ private:
         BOOL    ReopenWindow();
         void    StoreExplorerWidth();
         void    ExplorerSaved(BOOL iced, BOOL chosen);
-        void    EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style);
+        void    EntryMark(const struct ExpEntry *e, uint32 *color, uint32 *style, int32 *pen);
+        void    EntryState(const struct ExpEntry *e, uint32 *color, uint32 *style);
+        BOOL    EntryCut(const struct ExpEntry *e);
 public:
         BOOL    InProject(CProject *p, char *rel, size_t size);
         void    BuildExplorer(const char *selrel, int selkind);

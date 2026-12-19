@@ -557,8 +557,9 @@ In the explorer's menu (right mouse button):
    New shared layer...  (below the last entry, or over Shared) asks
                         for a name and a size and opens the new,
                         empty shared layer.
-   Add .info...         (over Shared) turns an icon (name.info) you
-                        choose into a shared layer.
+   Shared layer from .info...  (below the last entry, or over
+                        Shared) turns an icon (name.info) you choose
+                        into a shared layer.
 
 You can also move an icon into Shared. An icon with only name.info
 becomes a shared layer (its tab must be closed); an .iced file must
@@ -751,8 +752,9 @@ menu:
                     into the project's own drawer.
    New drawer...    Makes a drawer, without an icon.
    New shared layer...  Makes a @{"shared layer" LINK Shared}.
-   Add .info...     Over Shared: an icon you choose becomes a shared
-                    layer.
+   Shared layer from .info...  An icon you choose becomes a
+                    shared layer (below the last entry, or over
+                    Shared).
    Open             Opens the icon or the picture.
    New icon from image...  For a picture: a new icon from all of it.
    Transparency...  For a picture with a palette: the Transparency
@@ -764,8 +766,11 @@ menu:
                     its icon). Open tabs follow. Shift+F6 does
                     the same after a click in the explorer.
    Cut, Copy        Keeps the entries (the selection) to paste;
-                    nothing changes on disk yet. Amiga+X and Amiga+C
-                    do the same after a click in the explorer.
+                    nothing changes on disk yet. Cut takes away
+                    the selection and shows the entries greyed
+                    until they are pasted. Amiga+X
+                    and Amiga+C do the same after a click in the
+                    explorer.
    Paste            Puts them into the drawer (over an icon or a
                     picture: into its drawer; below the last entry:
                     the project's drawer); Amiga+V pastes into the

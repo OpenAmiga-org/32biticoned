@@ -579,7 +579,10 @@ Each step is useful on its own.
       Cut (new, Amiga+X), Copy and Paste act on the entries while the
       explorer has the focus; the Ctrl keys stay as extras for now (user
       2026-12-19: see how users react; also for
-      entries); Copy Merged got Amiga+M. Cut entries are not marked.
+      entries); Copy Merged got Amiga+M. Cut entries are greyed until
+      pasted (DISABLEDTEXTPEN). "Add .info..." is now "Shared layer
+      from .info..." and is in the root menu too, so a project without
+      shared layers can start with one from an icon.
       After it (user 2026-12-19): the shared drawer is ".shared"
       (SHARED_DIR, shown as SHARED_LABEL "Shared"), so a user's own
       Shared drawer never becomes it; no record in the .icedp. Its

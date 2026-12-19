@@ -283,7 +283,7 @@ domain.
 - Shared layers: the icons in a project's "Shared" drawer are layers
   that its icons can use (Add shared in the Layers panel). A change to
   one shows in every icon that uses it. The explorer makes them (New
-  shared layer..., or Add .info... from an icon); renaming one renames
+  shared layer..., or Shared layer from .info...); renaming one renames
   it in the icons, and a missing one is shown in red, fails Build and
   makes Export ask.
 - The explorer shows each icon's image beside its name, scaled down to
@@ -349,7 +349,8 @@ domain.
   symbols; Show in Workbench and Copy path in its menu; a setting
   selects the shown tab's entry in it.
 - Copy, cut and paste of explorer entries (Amiga+C, X, V after a click
-  in the explorer, and in its menu); Copy Merged on Amiga+M.
+  in the explorer, and in its menu); cut entries are greyed until
+  pasted. Copy Merged on Amiga+M.
 - The shared layers' drawer is now ".shared" (shown as Shared), so a
   drawer of your own called Shared stays yours; it can be renamed,
   moved or deleted after a warning.
