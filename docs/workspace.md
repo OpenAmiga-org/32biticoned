@@ -545,26 +545,49 @@ Each step is useful on its own.
       changed since the export.
     - 12b. Batch actions in the explorer, such as one effect on many
       icons.
-      Candidates (2026-12-19), to go over one by one with the user;
-      nothing decided yet. Already on the selection: Build, Move,
-      Delete, Open (Enter), Cut/Copy/Paste.
+      Decided item by item with the user (2026-12-19). Already on the
+      selection: Build, Move, Delete, Open (Enter), Cut/Copy/Paste.
+      Taken:
       1. Export selected: each icon's .info from its layers, beside the
-         .iced (Build writes to build/).
-      2. New icons from pictures: each selected picture an icon, the
-         size asked once.
-      3. Make layered: icons with only a .info get a .iced.
-      4. Icon size for all, layers kept centred.
-      5. Icon data: ticked fields set in all (default tool, a tool type
-         added/changed/removed, icon type, position cleared).
-      6. Add or remove a shared layer in many icons.
-      7. Transparency: the same transparent colour for several palette
-         pictures.
-      8. Effects on many icons, as live effects (which layer: the top
-         one, a named one, or a new one).
-      9. Transform (scale, rotate, flip) many icons; overlaps 12m.
-      Open: undo per icon with open tabs updated, or only icons without
-      unsaved changes; a Batch submenu, or the items in the menu when
-      several entries are selected. Suggested first round: 1, 3, 5, 6.
+         .iced (Build writes to build/). Existing .info files: asked
+         once, Replace all or Skip existing.
+      2. New icons from pictures: each selected picture an icon, size
+         and fit asked once (and kept for each picture), saved at once
+         as name.iced in the picture's drawer (logo.png -> logo.iced),
+         not opened in tabs. Names taken: asked once, skip or replace.
+      3. Make layered: icons with only a .info get a .iced (as opening
+         and saving does); the .info is left as it is.
+      4. Icon size for all, one width and height, with an Anchor
+         choice: centre (the default) or top left (as Icon Size does
+         now). Shared layers keep their own size.
+      5. Icon data for all: the Icon data window with a tick box per
+         field; only ticked fields are set. Tool types: Set NAME=value
+         (changed or added) and Remove NAME. Icons with a .iced get it
+         there (Export afterwards); icons with only a .info get the
+         .info changed.
+      6. Add or remove a shared layer in many icons: Add at the bottom
+         (the default) or the top, icons that have it already left
+         alone; Remove from every icon that uses it. Shared layers
+         themselves are left out.
+      8. Effects on many icons: the Effects window with a tick box per
+         effect (only ticked ones set); the normal image, the selected
+         one or both; the top layer, the bottom layer or the layer of a
+         given name (icons without it skipped and listed). Not on a new
+         layer (an empty layer shows no effects).
+      Deferred: 7 (one transparency for several palette pictures, by
+      colour number or RGB): only if users ask for it.
+      With 12m and 12g part 2: 9 (Transform many icons) stays an item
+      of its own, decided together with those two.
+      For all of them: an icon open in a tab with unsaved changes is
+      skipped (iconed lists them); an open tab without changes is
+      loaded again afterwards; no undo (as Icon Size and Icon Data),
+      iconed says how many icons will change and asks once. The items
+      go in a Batch submenu of the explorer's menu and work on the
+      selection as Build does (a selected drawer: every icon in it and
+      its drawers).
+      Also (user 2026-12-19): the Layers panel's Add shared should put
+      the shared layer at the bottom, not above the current layer (the
+      common use is a drawer base under an existing icon).
     - 12c. The explorer working like IntelliJ IDEA's project tree.
       Decided item by item with the user (2026-12-18):
       Part 1 (done): 1, 2 (it was already so), 5, 8, 9 (already so),
