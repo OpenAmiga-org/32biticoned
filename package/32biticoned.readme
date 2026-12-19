@@ -109,7 +109,9 @@ alpha channel while you edit the alpha channel). The copy is kept when
 you change tabs, so you can copy from one icon to another. The Brush
 tool paints with the copy, centred on the pointer, and shows it under
 the pointer before you click. With the Brush tool the toolbar turns
-and flips the brush (also Z, Shift+Z, X and Y) and chooses how it
+and flips the brush (also Z, Shift+Z, X and Y), turns it to any angle
+and sizes it from 50% to 150% (also [, ], - and +, and Reset), always
+worked out from the copy so it does not soften, and chooses how it
 paints: Normal, Replace (its clear parts cut holes), Colour (its shape
 in the current colour), Erase or Behind (under the image, showing
 where it is clear).
@@ -246,8 +248,9 @@ domain.
   copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
   anti-alias for the drawing tools, the pen shown under the pointer.
 - The brush can be turned and flipped from the toolbar (also Z,
-  Shift+Z, X and Y), and paints in one of five modes: Normal, Replace,
-  Colour, Erase and Behind.
+  Shift+Z, X and Y), turned to any angle and sized from 50% to 150%
+  (also [, ], - and +), and paints in one of five modes: Normal,
+  Replace, Colour, Erase and Behind.
 - Filled ellipse tool.
 - Shadow effect in the current colour, with horizontal and vertical
   offset and softness, and a Colour button that opens a colour window;

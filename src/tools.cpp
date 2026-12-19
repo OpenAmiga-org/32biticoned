@@ -18,6 +18,7 @@
 #include <proto/Picasso96API.h>
 #include "gui.h"
 #include "project.h"
+#include "effects.h"
 
 #define SIZE 256
 
@@ -26,14 +27,147 @@
 #define max(a, b) ((a) > (b) ? (a) : (b))
 #endif
 
-/* The copy buffer, shared by all icons. */
+/* The copy buffer, shared by all icons: the brush and what Paste puts
+   in, worked out from the copy as it was made (g_orig) with the brush's
+   angle, size and flips (g_bxf), so turning it again and again does not
+   soften it. Flips and quarter turns at 100% are exact. */
 static uint32 *g_clip;
 static int32 g_clipw, g_cliph, g_clipx, g_clipy;
+static uint32 *g_orig;
+static int32 g_origw, g_origh, g_origx, g_origy;
+static struct FxXform g_bxf;    /* about the copy's middle, no move */
+static unsigned char *g_cover;  /* which brush pixels the turned or sized
+                                   copy covers (the rest is margin, left
+                                   alone by Replace and Paste); NULL: all */
 
 void FreeClipboard()
 {
     free(g_clip);
     g_clip = NULL;
+    free(g_cover);
+    g_cover = NULL;
+    free(g_orig);
+    g_orig = NULL;
+}
+
+/* A new copy (clip, w x h, from x, y): the brush starts as it is. */
+static void NewClip(uint32 *clip, int32 w, int32 h, int32 x, int32 y)
+{
+    FreeClipboard();
+    FxXformReset(&g_bxf);
+    if ((g_clip = (uint32 *)malloc(w * h * 4)) == NULL)
+    {
+        free(clip);
+        return;
+    }
+    memcpy(g_clip, clip, w * h * 4);
+    g_orig = clip;
+    g_clipw = g_origw = w;
+    g_cliph = g_origh = h;
+    g_clipx = g_origx = x;
+    g_clipy = g_origy = y;
+}
+
+/* The brush from the copy and g_bxf, as large as it needs to be,
+   centred where the copy was: FALSE when out of memory (left as it
+   was). */
+static BOOL BuildBrush()
+{
+    const struct FxXform *t = &g_bxf;
+    int32 w = g_origw, h = g_origh, nw, nh, x, y;
+    uint32 *out;
+    unsigned char *cover = NULL;
+
+    if (g_orig == NULL)
+        return FALSE;
+    if (t->size == 100 && t->angle % 90 == 0)
+    {
+        /* Flipped, then turned right q quarter turns: pixel by pixel. */
+        int q = ((t->angle / 90) % 4 + 4) % 4;
+
+        nw = (q & 1) ? h : w;
+        nh = (q & 1) ? w : h;
+        if ((out = (uint32 *)malloc(nw * nh * 4)) == NULL)
+            return FALSE;
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+            {
+                int32 fx = t->flipx ? w - 1 - x : x, fy = t->flipy ? h - 1 - y : y, tx, ty;
+
+                switch (q)
+                {
+                case 1:  tx = h - 1 - fy; ty = fx; break;
+                case 2:  tx = w - 1 - fx; ty = h - 1 - fy; break;
+                case 3:  tx = fy; ty = w - 1 - fx; break;
+                default: tx = fx; ty = fy; break;
+                }
+                out[ty * nw + tx] = g_orig[y * w + x];
+            }
+    }
+    else
+    {
+        /* Any angle or size: the copy in the middle of a picture large
+           enough for both, transformed there, then the part the turned
+           and sized copy covers. Widths and heights keep the copy's
+           odd or even, so the middles meet exactly. */
+        double k = t->size / 100.0, a = t->angle * M_PI / 180.0, c = fabs(cos(a)), sn = fabs(sin(a));
+        int32 cw, ch;
+        uint32 *in, *big;
+
+        nw = (int32)ceil(k * (w * c + h * sn)) + 4;
+        nh = (int32)ceil(k * (w * sn + h * c)) + 4;
+        if ((nw - w) & 1) nw++;
+        if ((nh - h) & 1) nh++;
+        cw = max(w, nw);
+        ch = max(h, nh);
+        in = (uint32 *)calloc(cw * ch, 4);
+        big = (uint32 *)calloc(cw * ch, 4);
+        out = (uint32 *)malloc(nw * nh * 4);
+        cover = (unsigned char *)malloc(nw * nh);
+        if (in == NULL || big == NULL || out == NULL || cover == NULL)
+        {
+            free(in);
+            free(big);
+            free(out);
+            free(cover);
+            return FALSE;
+        }
+        for (y = 0; y < h; y++)
+            memcpy(in + (y + (ch - h) / 2) * cw + (cw - w) / 2, g_orig + y * w, w * 4);
+        FxTransform((const uint32_t *)in, (uint32_t *)big, cw, ch, cw, t);
+        for (y = 0; y < nh; y++)
+            memcpy(out + y * nw, big + (y + (ch - nh) / 2) * cw + (cw - nw) / 2, nw * 4);
+        /* What the copy's rectangle covers: the same turn and size of
+           an opaque one; at least half covered counts. */
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+                in[(y + (ch - h) / 2) * cw + (cw - w) / 2 + x] = 0xFF000000;
+        FxTransform((const uint32_t *)in, (uint32_t *)big, cw, ch, cw, t);
+        for (y = 0; y < nh; y++)
+            for (x = 0; x < nw; x++)
+                cover[y * nw + x] = (big[(y + (ch - nh) / 2) * cw + (cw - nw) / 2 + x] >> 24) >= 128;
+        free(in);
+        free(big);
+    }
+    free(g_clip);
+    g_clip = out;
+    free(g_cover);
+    g_cover = cover;
+    g_clipw = nw;
+    g_cliph = nh;
+    g_clipx = g_origx + (w - nw) / 2;
+    g_clipy = g_origy + (h - nh) / 2;
+    return TRUE;
+}
+
+/* An angle kept in -179 to 180. */
+static int BrushAngle(int angle)
+{
+    while (angle > FX_ANGLE_MAX)
+        angle -= 360;
+    while (angle <= -FX_ANGLE_MAX)
+        angle += 360;
+    return angle;
 }
 
 static inline int32 clampi(int32 v, int32 lo, int32 hi)
@@ -546,6 +680,10 @@ static void Stamp(uint32 *layer, unsigned char *mask, BOOL replace, int32 iw, in
             uint32 c;
             if (tx < 0 || tx >= iw)
                 continue;
+            /* In Replace the margin of a turned or sized brush is not
+               part of it (elsewhere its soft edge blends in). */
+            if (replace && g_cover != NULL && !g_cover[j * g_clipw + i])
+                continue;
             c = g_clip[j * g_clipw + i];
             if (replace && mask[ty * SIZE + tx] == 0)
             {
@@ -867,11 +1005,7 @@ void CGUI :: Copy()
             BLITA_Width, x1 - x0 + 1,
             BLITA_Height, y1 - y0 + 1,
         TAG_DONE);
-        free(g_clip);
-        g_clip = clip;
-        g_clipw = x1 - x0 + 1;
-        g_cliph = y1 - y0 + 1;
-        g_clipx = g_clipy = 0;     /* pasted into an icon: top left */
+        NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, 0, 0);    /* pasted into an icon: top left */
         UpdateClipGadgets();
         return;
     }
@@ -891,12 +1025,7 @@ void CGUI :: Copy()
     for (j = y0; j <= y1; j++)
         memcpy(clip + (j - y0) * (x1 - x0 + 1), buf + j * SIZE + x0, (x1 - x0 + 1) * 4);
     free(buf);
-    free(g_clip);
-    g_clip = clip;
-    g_clipw = x1 - x0 + 1;
-    g_cliph = y1 - y0 + 1;
-    g_clipx = x0;
-    g_clipy = y0;
+    NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, x0, y0);
     UpdateClipGadgets();
 }
 
@@ -939,12 +1068,7 @@ void CGUI :: CopyMerged()
     for (j = y0; j <= y1; j++)
         memcpy(clip + (j - y0) * (x1 - x0 + 1), buf + j * SIZE + x0, (x1 - x0 + 1) * 4);
     free(buf);
-    free(g_clip);
-    g_clip = clip;
-    g_clipw = x1 - x0 + 1;
-    g_cliph = y1 - y0 + 1;
-    g_clipx = x0;
-    g_clipy = y0;
+    NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, x0, y0);
     UpdateClipGadgets();
 }
 
@@ -962,8 +1086,10 @@ void CGUI :: Paste()
     ih = m_proj->GetHeight();
     if (GetSelection(&x0, &y0, &x1, &y1))
     {
-        px = x0;
-        py = y0;
+        /* The copy as it was at the selection's top left; a turned or
+           sized brush centred on it. */
+        px = x0 + (g_origw - g_clipw) / 2;
+        py = y0 + (g_origh - g_cliph) / 2;
     }
     else
     {
@@ -993,8 +1119,13 @@ void CGUI :: Paste()
         for (j = 0; j < h; j++)
             for (i = 0; i < w; i++)
             {
-                uint32 c = g_clip[(y0 - py + j) * g_clipw + (x0 - px + i)];
-                if (m_alphamode)
+                int32 k = (y0 - py + j) * g_clipw + (x0 - px + i);
+                uint32 c = g_clip[k];
+
+                /* The margin of a turned or sized brush: left as it is. */
+                if (g_cover != NULL && !g_cover[k])
+                    c = cur[(y0 + j) * SIZE + x0 + i];
+                else if (m_alphamode)
                     c = (c & 0xFF000000) | (cur[(y0 + j) * SIZE + x0 + i] & 0x00FFFFFF);
                 out[j * w + i] = c;
             }
@@ -1008,46 +1139,99 @@ void CGUI :: Paste()
     ShowDoc();
 }
 
-/* Turns or flips the copy, so the brush and Paste: exact, no pixel
-   lost. It stays centred where it was copied from. */
+/* Turns or flips the brush (so Paste too) as it is seen: a flip after a
+   turn mirrors the turn as well. */
 void CGUI :: TurnBrush(int how)
 {
-    struct Window *win;
-    uint32 *out;
-    int32 w = g_clipw, h = g_cliph, nw, nh, x, y;
+    struct FxXform old = g_bxf;
 
-    if (g_clip == NULL || m_stroking)
+    if (g_orig == NULL || m_stroking)
         return;
-    nw = (how == BTURN_LEFT || how == BTURN_RIGHT) ? h : w;
-    nh = (how == BTURN_LEFT || how == BTURN_RIGHT) ? w : h;
-    if ((out = (uint32 *)malloc(w * h * 4)) == NULL)
+    switch (how)
+    {
+    case BTURN_RIGHT: g_bxf.angle = BrushAngle(g_bxf.angle + 90); break;
+    case BTURN_LEFT:  g_bxf.angle = BrushAngle(g_bxf.angle - 90); break;
+    case BTURN_FLIPX: g_bxf.flipx = !g_bxf.flipx; g_bxf.angle = BrushAngle(-g_bxf.angle); break;
+    default:          g_bxf.flipy = !g_bxf.flipy; g_bxf.angle = BrushAngle(-g_bxf.angle); break;
+    }
+    BrushChanged(&old);
+}
+
+/* The brush's angle and size: changed by dangle degrees and dsize
+   percent (the keys), or set (the toolbar's fields); reset: as copied. */
+void CGUI :: SetBrush(int angle, int size, BOOL relative)
+{
+    struct FxXform old = g_bxf;
+
+    if (g_orig == NULL || m_stroking)
         return;
-    for (y = 0; y < h; y++)
-        for (x = 0; x < w; x++)
-        {
-            int32 tx, ty;
-            switch (how)
-            {
-            case BTURN_RIGHT: tx = h - 1 - y; ty = x; break;
-            case BTURN_LEFT:  tx = y; ty = w - 1 - x; break;
-            case BTURN_FLIPX: tx = w - 1 - x; ty = y; break;
-            default:          tx = x; ty = h - 1 - y; break;
-            }
-            out[ty * nw + tx] = g_clip[y * w + x];
-        }
-    free(g_clip);
-    g_clip = out;
-    g_clipx += (w - nw) / 2;
-    g_clipy += (h - nh) / 2;
-    g_clipw = nw;
-    g_cliph = nh;
-    /* The brush under the pointer, turned. */
+    if (relative)
+    {
+        angle += g_bxf.angle;
+        size += g_bxf.size;
+    }
+    g_bxf.angle = BrushAngle(angle);
+    g_bxf.size = size < FX_SIZE_MIN ? FX_SIZE_MIN : size > FX_SIZE_MAX ? FX_SIZE_MAX : size;
+    BrushChanged(&old);
+}
+
+void CGUI :: ResetBrush()
+{
+    struct FxXform old = g_bxf;
+
+    if (g_orig == NULL || m_stroking)
+        return;
+    FxXformReset(&g_bxf);
+    BrushChanged(&old);
+}
+
+/* After g_bxf changed (from old): the brush worked out anew (out of
+   memory: as it was), the toolbar's fields, the brush under the pointer. */
+void CGUI :: BrushChanged(const struct FxXform *old)
+{
+    struct Window *win;
+
+    if (memcmp(old, &g_bxf, sizeof(g_bxf)) != 0 && !BuildBrush())
+    {
+        g_bxf = *old;
+        IIntuition->DisplayBeep(NULL);
+    }
+    BrushFields();
     if (m_win != NULL)
     {
         IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
         BrushPreview(FALSE, 0, 0);
         if (win != NULL && m_mode == GADID_BRUSH)
             BrushPreview(TRUE, win->MouseX, win->MouseY);
+    }
+}
+
+/* The toolbar's Angle and Size show the brush's; without a copy they
+   are disabled. */
+void CGUI :: BrushFields()
+{
+    struct Window *win;
+
+    if (m_win == NULL || m_gad[GADID_BRUSHANGLE] == NULL)
+        return;
+    /* Drawn only while their page shows (the Brush tool); otherwise
+       set, and drawn with the page. */
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (m_mode == GADID_BRUSH && win != NULL)
+    {
+        IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSHANGLE], win, NULL, INTEGER_Number, g_bxf.angle,
+            GA_Disabled, g_orig == NULL, TAG_DONE);
+        IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSHSIZE], win, NULL, INTEGER_Number, g_bxf.size,
+            GA_Disabled, g_orig == NULL, TAG_DONE);
+        IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSHRESET], win, NULL, GA_Disabled, g_orig == NULL, TAG_DONE);
+    }
+    else
+    {
+        IIntuition->SetGadgetAttrs(m_gad[GADID_BRUSHANGLE], NULL, NULL, INTEGER_Number, g_bxf.angle,
+            GA_Disabled, g_orig == NULL, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_gad[GADID_BRUSHSIZE], NULL, NULL, INTEGER_Number, g_bxf.size,
+            GA_Disabled, g_orig == NULL, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_gad[GADID_BRUSHRESET], NULL, NULL, GA_Disabled, g_orig == NULL, TAG_DONE);
     }
 }
 
@@ -1067,6 +1251,7 @@ void CGUI :: UpdateClipGadgets()
         m_proj == NULL || g_clip == NULL || ro, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BRUSH], win, NULL, GA_Disabled,
         g_clip == NULL || ro, TAG_DONE);
+    BrushFields();
     UpdateEditMenu();
 }
 

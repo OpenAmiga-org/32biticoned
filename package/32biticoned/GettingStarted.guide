@@ -365,10 +365,21 @@ right end:
      Erase     Its shape erases, like the Eraser.
      Behind    Under the image: it shows where the image is clear
                or partly clear.
+   Angle                   The brush's angle in degrees, clockwise,
+                           -179 to 180 (also [ and ], 15 degrees).
+   Size %                  The brush's size, 50% to 150% of the
+                           copy (also - and +, 10%).
+   Reset                   The brush as it was copied.
 
-Turning and flipping change the copy itself, so Paste puts it down
-turned too. They lose no pixels. In the @{"alpha channel" LINK Alpha} each
-mode works on the alpha only.
+The brush is always worked out from the copy as it was made, so
+turning it many times does not soften it. Quarter turns and flips at
+100% lose no pixels; other angles and sizes soften it a little. A
+turned or sized brush grows or shrinks to fit, centred where it was.
+Paste puts the brush down as it is, turned and sized too, centred
+where the copy would go; Paste and Replace leave the pixels around a
+turned brush's corners as they are. A new Copy starts again at angle
+0 and 100%. In the @{"alpha channel" LINK Alpha} each mode
+works on the alpha only.
 
 The copy stays when you change tabs, so you can copy from one icon and
 paste into another. Copy and paste work on the current

@@ -704,8 +704,12 @@ Each step is useful on its own.
       (the brush's alpha as the pen's coverage, so the pen and eraser
       formulas), Behind (under the pixels). Replace's prints paint over each other as
       Normal; only where the stroke first comes is the image replaced. In alpha mode each works on
-      the alpha. The mode is not saved. Part 2 (to do): any angle and a
-      size, worked out from the original copy (FxTransform), and Reset.
+      the alpha. The mode is not saved. Part 2 (done, user 2026-12-19):
+      Angle (-179 to 180) and Size % (50 to 150 for now) fields and a
+      Reset button in the brush group, keys [ ] (15 degrees) and - +
+      (10%); the brush is worked out from the copy as made, growing to
+      fit, exact for flips and quarter turns at 100%; Z and X/Y change
+      the same settings. Paste uses the brush as it is.
     - 12h. (Done) The Effects button moved to the layer buttons (after
       Rename), out of the main toolbar.
     - 12i. (Done) Global layers, for graphics shared between icons, such as a

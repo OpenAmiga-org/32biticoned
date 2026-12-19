@@ -17,6 +17,7 @@
 #include "workspace.h"
 #include "config.h"
 #include "project.h"
+#include "effects.h"
 #include <stdio.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
@@ -1957,23 +1958,35 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 EditUndo(TRUE);
         }
         else if (m_mode == GADID_BRUSH && !m_stroking &&
-            !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND | IEQUALIFIER_LALT | IEQUALIFIER_RALT)))
+            !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
         {
-            /* The brush: X and Y flip it, Z turns it right, Shift+Z left;
-               by the character, so on any keyboard. */
+            /* The brush: X and Y flip it, Z turns it right, Shift+Z left,
+               [ and ] turn it 15 degrees, - and + size it by 10%; by the
+               character the keymap gives, so on any keyboard (Alt too:
+               [ and ] need it on some, and Alt+Z is another character). */
             char c[4];
             struct InputEvent key = *ie;
 
             key.ie_NextEvent = NULL;
             if (IKeymap->MapRawKey(&key, c, sizeof(c), NULL) == 1)
             {
-                if (c[0] == 'x' || c[0] == 'X')
+                if (ie->ie_Qualifier & IEQUALIFIER_REPEAT)
+                    ;   /* a held key: each change works the brush out anew */
+                else if (c[0] == 'x' || c[0] == 'X')
                     TurnBrush(BTURN_FLIPX);
                 else if (c[0] == 'y' || c[0] == 'Y')
                     TurnBrush(BTURN_FLIPY);
                 else if (c[0] == 'z' || c[0] == 'Z')
                     /* By Shift, not the letter's case: Caps Lock too. */
                     TurnBrush((ie->ie_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? BTURN_LEFT : BTURN_RIGHT);
+                else if (c[0] == '[')
+                    SetBrush(-15, 0, TRUE);
+                else if (c[0] == ']')
+                    SetBrush(15, 0, TRUE);
+                else if (c[0] == '-')
+                    SetBrush(0, -10, TRUE);
+                else if (c[0] == '+' || c[0] == '=')
+                    SetBrush(0, 10, TRUE);
             }
         }
     }
@@ -2267,6 +2280,19 @@ int CGUI :: Handle()
                 break;
             case GADID_BRUSHFLIPY:
                 TurnBrush(BTURN_FLIPY);
+                break;
+            case GADID_BRUSHANGLE:
+            case GADID_BRUSHSIZE:
+                {
+                    uint32 a = 0, sz = 100;
+
+                    IIntuition->GetAttr(INTEGER_Number, (Object *)m_gad[GADID_BRUSHANGLE], &a);
+                    IIntuition->GetAttr(INTEGER_Number, (Object *)m_gad[GADID_BRUSHSIZE], &sz);
+                    SetBrush((int)(int32)a, (int)(int32)sz, FALSE);
+                }
+                break;
+            case GADID_BRUSHRESET:
+                ResetBrush();
                 break;
             case GADID_BRUSHMODE:
                 {
@@ -2562,6 +2588,39 @@ Object *CGUI :: CreateToolbar()
                                         GA_HintInfo, "How the brush paints",
                                         CHOOSER_LabelArray, brushmodes,
                                         CHOOSER_Selected, m_brushmode,
+                                EndObject,
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, m_gad[GADID_BRUSHANGLE] = (struct Gadget *)IntegerObject,
+                                        GA_ID, GADID_BRUSHANGLE,
+                                        GA_RelVerify, TRUE,
+                                        GA_HintInfo, "The brush's angle in degrees, clockwise ([ and ] turn it 15 degrees)",
+                                        INTEGER_Minimum, -FX_ANGLE_MAX + 1,
+                                        INTEGER_Maximum, FX_ANGLE_MAX,
+                                        INTEGER_Number, 0,
+                                        INTEGER_MaxChars, 4,
+                                EndObject,
+                                CHILD_Label, LabelObject, LABEL_Text, "Angle", LabelEnd,
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, m_gad[GADID_BRUSHSIZE] = (struct Gadget *)IntegerObject,
+                                        GA_ID, GADID_BRUSHSIZE,
+                                        GA_RelVerify, TRUE,
+                                        GA_HintInfo, "The brush's size in percent of the copy (- and + change it by 10)",
+                                        INTEGER_Minimum, FX_SIZE_MIN,
+                                        INTEGER_Maximum, FX_SIZE_MAX,
+                                        INTEGER_Number, 100,
+                                        INTEGER_MaxChars, 3,
+                                EndObject,
+                                CHILD_Label, LabelObject, LABEL_Text, "Size %", LabelEnd,
+                                CHILD_WeightedWidth, 0,
+                                LAYOUT_AddChild, m_gad[GADID_BRUSHRESET] = (struct Gadget *)ButtonObject,
+                                        GA_ID, GADID_BRUSHRESET,
+                                        GA_RelVerify, TRUE,
+                                        GA_Text, "Reset",
+                                        GA_HintInfo, "The brush as it was copied (angle 0, 100%, no flips)",
                                 EndObject,
                                 CHILD_WeightedWidth, 0,
                         EndGroup,
