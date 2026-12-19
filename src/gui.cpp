@@ -1922,10 +1922,17 @@ void CGUI :: IconSize()
 
 /* Ctrl+Z (undo) and Ctrl+Y (redo), from the edit window, the toolbox and
    the project window. */
+/* The brush key held down (its raw code), so a held key acts once even
+   when its repeats come without IEQUALIFIER_REPEAT; forgotten when the
+   window goes inactive (its key-up then goes elsewhere). */
+static int brushkey = -1;
+
 void CGUI :: HandleKey(struct InputEvent *ie)
 {
     struct Window *win;
 
+    if ((ie->ie_Code & IECODE_UP_PREFIX) && (ie->ie_Code & ~IECODE_UP_PREFIX) == brushkey)
+        brushkey = -1;
     if (m_proj == NULL)
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
@@ -1970,23 +1977,27 @@ void CGUI :: HandleKey(struct InputEvent *ie)
             key.ie_NextEvent = NULL;
             if (IKeymap->MapRawKey(&key, c, sizeof(c), NULL) == 1)
             {
-                if (ie->ie_Qualifier & IEQUALIFIER_REPEAT)
+                if ((ie->ie_Qualifier & IEQUALIFIER_REPEAT) || ie->ie_Code == brushkey)
                     ;   /* a held key: each change works the brush out anew */
-                else if (c[0] == 'x' || c[0] == 'X')
-                    TurnBrush(BTURN_FLIPX);
-                else if (c[0] == 'y' || c[0] == 'Y')
-                    TurnBrush(BTURN_FLIPY);
-                else if (c[0] == 'z' || c[0] == 'Z')
-                    /* By Shift, not the letter's case: Caps Lock too. */
-                    TurnBrush((ie->ie_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? BTURN_LEFT : BTURN_RIGHT);
-                else if (c[0] == '[')
-                    SetBrush(-15, 0, TRUE);
-                else if (c[0] == ']')
-                    SetBrush(15, 0, TRUE);
-                else if (c[0] == '-')
-                    SetBrush(0, -10, TRUE);
-                else if (c[0] == '+' || c[0] == '=')
-                    SetBrush(0, 10, TRUE);
+                else if (c[0] != '\0' && strchr("xXyYzZ[]-+=", c[0]) != NULL)
+                {
+                    brushkey = ie->ie_Code;
+                    if (c[0] == 'x' || c[0] == 'X')
+                        TurnBrush(BTURN_FLIPX);
+                    else if (c[0] == 'y' || c[0] == 'Y')
+                        TurnBrush(BTURN_FLIPY);
+                    else if (c[0] == 'z' || c[0] == 'Z')
+                        /* By Shift, not the letter's case: Caps Lock too. */
+                        TurnBrush((ie->ie_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? BTURN_LEFT : BTURN_RIGHT);
+                    else if (c[0] == '[')
+                        SetBrush(-15, 0, TRUE);
+                    else if (c[0] == ']')
+                        SetBrush(15, 0, TRUE);
+                    else if (c[0] == '-')
+                        SetBrush(0, -10, TRUE);
+                    else
+                        SetBrush(0, 10, TRUE);
+                }
             }
         }
     }
@@ -2054,6 +2065,9 @@ int CGUI :: Handle()
                 SaveSession();
                 returncode = CLOSE_APP;
             }
+            break;
+        case WMHI_INACTIVE:
+            brushkey = -1;      /* its key-up goes to another window */
             break;
         case WMHI_RAWKEY:
             IIntuition->GetAttr(WINDOW_InputEvent, m_win, (uint32 *)&ie);
@@ -3314,7 +3328,7 @@ BOOL CGUI :: OpenMainWindow()
         WA_SizeGadget,  TRUE,
         WA_Activate,    TRUE,
         WA_ReportMouse, TRUE,
-        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE,
+        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE | IDCMP_INACTIVEWINDOW,
         ScreenTag(),    m_s,
         WINDOW_GadgetHelp,      TRUE,
         WINDOW_IDCMPHook,       &idcmphook,
