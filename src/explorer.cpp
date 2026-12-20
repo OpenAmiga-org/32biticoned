@@ -3078,8 +3078,9 @@ void CGUI :: ExpAddInfo(const char *dirrel)
         BuildExplorer(NULL, -1);    /* made, though the icon failed */
 }
 
-/* What belongs to an entry: a drawer or picture itself, then its icon
-   (.info) and its layers (.iced). An icon has only the last two. */
+/* What belongs to an entry: a picture itself, then its icon (.info)
+   and its layers (.iced). An icon has only the last two, a drawer only
+   the first: the icon of its name is an entry of its own. */
 static const char *const entryparts[] = {"", ".info", LAYERS_SUFFIX};
 
 /* Renames or moves an entry with everything that belongs to it; open tabs
@@ -3093,6 +3094,9 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
     BOOL has[3], tab[MAXDOCS], same;
     size_t rl = strlen(e->rel);
     int i, k, first = e->kind == EXP_ICON ? 1 : 0;
+    /* A drawer goes alone: the icon of its name beside it (.info,
+       .iced) is an entry of its own and stays. */
+    int last = e->kind == EXP_DRAWER ? 1 : 3;
     CProject *p;
 
     RelJoin(dirrel, name, newrel, sizeof(newrel));
@@ -3171,7 +3175,7 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
             return FALSE;
         }
     }
-    for (i = first; i < 3; i++)
+    for (i = first; i < last; i++)
     {
         if (!ProjPath(e->rel, entryparts[i], from[i], sizeof(from[i])) ||
             !ProjPath(newrel, entryparts[i], to[i], sizeof(to[i])))
@@ -3212,7 +3216,7 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
         p = i == m_curdoc ? m_proj : m_docs[i].proj;
         tab[i] = !(e->kind == EXP_ICON && p->IsImage()) && InProject(p, tabrel[i], sizeof(tabrel[i]));
     }
-    for (i = first; i < 3; i++)
+    for (i = first; i < last; i++)
         if (has[i] && !IDOS->Rename(from[i], to[i]))
         {
             for (k = first; k < i; k++)
@@ -3226,7 +3230,7 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
         if (!tab[i])
             continue;
         p = i == m_curdoc ? m_proj : m_docs[i].proj;
-        if (strcasecmp(tabrel[i], e->rel) == 0)
+        if (e->kind != EXP_DRAWER && strcasecmp(tabrel[i], e->rel) == 0)
             snprintf(tabrel[i], sizeof(tabrel[i]), "%s", newrel);
         else if (e->kind == EXP_DRAWER && strncasecmp(tabrel[i], e->rel, rl) == 0 && tabrel[i][rl] == '/')
         {
@@ -4151,7 +4155,8 @@ BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newre
         SharedSaved(SharedName(newrel));
         return TRUE;
     }
-    for (i = first; i < 3; i++)
+    /* A drawer is copied alone, as it moves (MoveEntry). */
+    for (i = first; i < (e->kind == EXP_DRAWER ? 1 : 3); i++)
     {
         if (!ProjPath(e->rel, entryparts[i], from, sizeof(from)) ||
             !ProjPath(newrel, entryparts[i], to[i], sizeof(to[i])))

@@ -819,8 +819,8 @@ menu:
    Export           Writes the icon (name.info) from its visible
                     layers.
    Rename...        Renames the entry together with what belongs to it
-                    (name.info and name.iced; a drawer or picture with
-                    its icon). Open tabs follow. Shift+F6 does
+                    (name.info and name.iced; a picture with its
+                    icon). Open tabs follow. Shift+F6 does
                     the same after a click in the explorer.
    Cut, Copy        Keeps the entries (the selection) to paste;
                     nothing changes on disk yet. Cut takes away
@@ -846,9 +846,12 @@ menu:
                     F6 moves the selection, after a click in the
                     explorer.
    Delete...        Asks first, then deletes the entry with what
-                    belongs to it, and closes its open tabs. A
-                    drawer goes alone: an icon of the same name
-                    beside it (Drawer.info) stays.
+                    belongs to it, and closes its open tabs.
+                    A drawer is renamed, moved, copied and deleted
+                    alone: an icon of the same name beside it
+                    (Drawer.info) is an entry of its own and stays.
+                    A drawer renamed or moved next to an icon of its
+                    new name gets that icon on Workbench.
    Build            Builds the icon, or the icons in the drawer and
                     its drawers (below the last entry: all of them);
                     on a selected entry, the whole selection.

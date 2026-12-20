@@ -138,8 +138,10 @@ Notes:
       it), New drawer...
 - [ ] Open, Export, Rename... (name.info and name.iced together; open
       tabs follow), Move..., Delete... (closes the entry's tabs).
-- [ ] Delete a drawer that has an icon of the same name beside it
-      (Drawer.info): only the drawer goes, the icon stays.
+- [ ] Delete, Rename, Move (drag or Move...) and Copy + Paste a
+      drawer that has an icon of the same name beside it
+      (Drawer.info): only the drawer is renamed, moved, copied or
+      deleted; the icon stays where it was.
 - [ ] Drag entries onto a drawer, slowly and quickly: the dragged
       entry (or selection) moves, never the one beside it.
 - [ ] Drag an icon or a picture from the explorer onto a preview: it
