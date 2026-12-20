@@ -782,6 +782,67 @@ Each step is useful on its own.
       bytes so a rename can patch it in place, EFFX, NIMG, SIMG: raw
       ARGB, uncompressed); .icedp is FORM ICDP with the same chunks as
       before. The IEDP reader stays for .iconproject (versions 1, 2).
+13. Beta 2 (user 2026-12-20): released before any work on step 14. The
+    user tests everything first with docs/test-checklist.md; only
+    fixes of what that finds go in before the release.
+14. After beta 2: tools, effects and transformations for icon designers
+    (user 2026-12-20). Nothing decided yet: each item is decided one by
+    one, as for 12c (take it, change it or leave it out), before work
+    starts. ★ marks the first choice of Claude's proposal (fill,
+    gradient, outline, tint, layer opacity). Each is a step of its own.
+    - 14a. Paint tools:
+      - ★ Flood fill: fills the area of one colour under the click,
+        with a tolerance (0-100) and "the same colour everywhere in the
+        layer"; respects the selection when there is one.
+      - ★ Gradient fill: linear and radial, from the current colour to
+        a second one, each with its own alpha; drag to set the
+        direction; inside the selection when there is one.
+      - Rounded rectangle, outline and filled, with a corner radius.
+      - Polygon outline (there is only a filled polygon).
+      - Soft brush and airbrush: a pen with a soft, half transparent
+        edge, its strength set by a slider.
+      - Smudge, blur and sharpen brushes.
+      - Lighten and darken brushes (dodge and burn).
+      - Magic wand: select by colour (with the tolerance of the fill).
+      - Free and elliptic selection.
+      - Symmetry: what is painted on one half is mirrored on the other
+        (left-right, up-down, or both).
+    - 14b. Live effects (per layer, switchable, with Undo, as Brightness,
+      Glow and Shadow; also in Batch > Effects):
+      - ★ Outline: a 1-3 pixel border around the shape in a chosen
+        colour.
+      - ★ Colour overlay (tint): the whole layer in one colour, keeping
+        its light and dark, for colour variants of one drawing.
+      - Bevel and emboss: a light edge on one side, a dark on the other.
+      - Hue, saturation and contrast, beside Brightness; a greyscale
+        switch for disabled or ghosted looks.
+      - Inner shadow and inner glow.
+      - Gloss: a soft white shine over the upper half.
+    - 14c. Layers:
+      - ★ Opacity per layer (0-100%), for badges and overlays; a shared
+        layer's opacity is the icon's own, like its place in the stack.
+      - Blend modes per layer: multiply, screen, overlay.
+    - 14d. Transformations:
+      - Skew and perspective, in the Transform window.
+      - Trim: crop to the content (transparent edges off), and centre
+        the content in the icon.
+      - Nudge a layer one pixel with the cursor keys.
+      - Scaling with a choice of filter: smooth, or nearest neighbour
+        for pixel art.
+    - 14e. Icon helpers:
+      - Make the selected image from the normal one in one step (the
+        whole OS4 selected look, more than Glow Default).
+      - Preview on the Workbench backdrop, at real size, with the
+        label under the icon.
+      - Size variants: one drawing, versions at 48, 64, 128 and 256
+        with touch-ups per size.
+      - Emblem positions: a shared layer placed in a chosen corner or
+        at an offset per icon (today it is always centred; 12i decided
+        no offset per icon, so this would change that decision).
+      - A palette from an image: the colours of an existing icon as the
+        palette, for icon sets that must match.
+      - Contrast check: a warning when an icon is too faint on a light
+        or a dark backdrop.
 
 ## Later, depending on feedback
 
