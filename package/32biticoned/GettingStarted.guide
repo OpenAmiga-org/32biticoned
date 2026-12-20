@@ -797,7 +797,8 @@ menu:
                     could not move stays to paste). Into Shared only
                     icons go, as new shared layers.
    Move...          Moves the entry to another drawer of the project,
-                    chosen from a list of the project's drawers.
+                    chosen in a tree of the project's drawers that
+                    works like the explorer (double-click or OK).
                     F6 moves the selection, after a click in the
                     explorer.
    Delete...        Asks first, then deletes the entry with what

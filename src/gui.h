@@ -167,6 +167,8 @@ struct PicSetting
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
 struct TreeNode;
 struct TreeEvent;
+struct RelList;
+
 struct ExpEntry
 {
     char rel[EXP_RELLEN];   /* from the project's drawer: "Gfx/foo"; "" is the root */
@@ -500,7 +502,8 @@ private:
         BOOL    ProjPath(const char *rel, const char *suffix, char *out, size_t size);
         int     FindTab(const char *rel, BOOL image = FALSE);
         BOOL    RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list = NULL,
-                    int (*other)(struct Window *, uint32, uint16, void *) = NULL, void *data = NULL);
+                    int (*other)(struct Window *, uint32, uint16, void *) = NULL, void *data = NULL,
+                    struct TreeNode *show = NULL);
         BOOL    AskSize(const char *title, const char *text, int32 *w, int32 *h, int *type = NULL, int *anchor = NULL);
         void    EditIconData();
         void    IconSize();
@@ -508,6 +511,8 @@ private:
         BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h, int *type = NULL);
         BOOL    AskReplace(const char *name);
         BOOL    PickDrawer(const char *title, const char *start, char *out, size_t size);
+        void    AddDrawers(Object *tree, struct TreeNode *parent, const char *path, const char *rel,
+                    int depth, struct RelList *rels);
         BOOL    IconExists(const char *rel);
         void    ExpNewIcon(const char *dirrel);
         void    ExpNewDrawer(const char *dirrel);

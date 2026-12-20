@@ -1837,18 +1837,24 @@ static struct Hook numhook = {{NULL, NULL}, (HOOKFUNC)numfunc, NULL, NULL};
 
 /* Runs a small window over the main one until OK (the button, or Return
    in the text field, or a double-click in list) or Cancel (the button,
-   Esc or the close gadget). The caller reads the gadgets and disposes of dlg. */
+   Esc or the close gadget). list may be a listbrowser or the explorer's
+   tree gadget; the tree also gets the keys, and show is scrolled into
+   view. The caller reads the gadgets and disposes of dlg. */
 BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list,
-    int (*other)(struct Window *, uint32, uint16, void *), void *data)
+    int (*other)(struct Window *, uint32, uint16, void *), void *data, struct TreeNode *show)
 {
     struct Window *win;
     Object *layout = NULL;
-    uint32 sigmask = 0, othersig = 0, result;
+    uint32 sigmask = 0, othersig = 0, result, qual;
     uint16 code;
     BOOL done = FALSE, ok = FALSE;
+    BOOL istree = list != NULL && treeclass != NULL && OCLASS((Object *)list) == treeclass;
+    struct TreeEvent ev;
 
     if (dlg == NULL || (win = RA_OpenWindow(dlg)) == NULL)
         return FALSE;
+    if (istree && show != NULL)
+        TreeMakeVisible((Object *)list, win, show);
     IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
     if (activate != NULL)
     {
@@ -1876,6 +1882,14 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
                     done = TRUE;
                 else if ((result & WMHI_KEYMASK) == 0x44 || (result & WMHI_KEYMASK) == 0x43)
                     done = ok = TRUE;                           /* Return, Enter */
+                else if (istree)
+                {
+                    /* Cursor keys, Home, End, Page Up and Down move
+                       through the drawers. */
+                    qual = 0;
+                    IIntuition->GetAttr(WINDOW_Qualifier, dlg, &qual);
+                    TreeKey((Object *)list, win, result & WMHI_KEYMASK, qual);
+                }
                 break;
             case WMHI_GADGETUP:
                 switch (result & WMHI_GADGETMASK)
@@ -1898,6 +1912,14 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
                     {
                         uint32 event = 0;
 
+                        if (istree)
+                        {
+                            /* A double-click on a drawer picks it. */
+                            while (TreeGetEvent((Object *)list, win, &ev))
+                                if (ev.te_Event == TREEV_ACTIVATE)
+                                    done = ok = TRUE;
+                            break;
+                        }
                         if (list != NULL)
                             IIntuition->GetAttr(LISTBROWSER_RelEvent, (Object *)list, &event);
                         if (event == LBRE_DOUBLECLICK)
@@ -2195,15 +2217,43 @@ BOOL CGUI :: AskReplace(const char *name)
     return ok;
 }
 
-/* The project's drawers, as a tree for PickDrawer; each node's user data
-   is its rel (malloc'd). */
-static void AddDrawers(struct List *list, const char *path, const char *rel, int gen, int depth)
+/* The rels of PickDrawer's nodes: kept here, not only in the nodes, so
+   that they are freed even when the window could not be made (the tree
+   goes with it then). */
+struct RelList
+{
+    char **v;
+    int n, max;
+};
+
+static char *KeepRel(struct RelList *l, const char *rel)
+{
+    char **more, *r;
+
+    if (l->n == l->max)
+    {
+        if ((more = (char **)realloc(l->v, (l->max + 32) * sizeof(char *))) == NULL)
+            return NULL;
+        l->v = more;
+        l->max += 32;
+    }
+    if ((r = strdup(rel)) != NULL)
+        l->v[l->n++] = r;
+    return r;
+}
+
+/* The project's drawers under parent, for PickDrawer, all open; each
+   node's user data is its rel (kept in rels). */
+void CGUI :: AddDrawers(Object *tree, struct TreeNode *parent, const char *path, const char *rel,
+    int depth, struct RelList *rels)
 {
     APTR ctx;
     struct ExamineData *ed;
     char (*names)[NAMELEN] = NULL, child[1024], crel[EXP_RELLEN];
     int n = 0, max = 0, i;
-    struct Node *node;
+    struct TreeNode *node;
+    struct ExpEntry e;
+    BOOL shared;
     char *r;
 
     if (depth > 16 || (ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, path,
@@ -2212,7 +2262,7 @@ static void AddDrawers(struct List *list, const char *path, const char *rel, int
     while ((ed = IDOS->ExamineDir(ctx)) != NULL)
     {
         if (!EXD_IS_DIRECTORY(ed) || EXD_IS_LINK(ed) || strlen(ed->Name) >= NAMELEN ||
-            (gen == 2 && strcasecmp(ed->Name, "build") == 0))
+            (depth == 0 && strcasecmp(ed->Name, "build") == 0))
             continue;
         if (n == max)
         {
@@ -2232,72 +2282,89 @@ static void AddDrawers(struct List *list, const char *path, const char *rel, int
     {
         RelJoin(rel, names[i], crel, sizeof(crel));
         snprintf(child, sizeof(child), "%s", path);
-        if (!IDOS->AddPart(child, names[i], sizeof(child)) || (r = strdup(crel)) == NULL)
+        if (!IDOS->AddPart(child, names[i], sizeof(child)) || (r = KeepRel(rels, crel)) == NULL)
             continue;
-        if ((node = IListBrowser->AllocListBrowserNode(1,
-                LBNA_Generation, gen,
-                LBNA_Flags, LBFLG_HASCHILDREN | LBFLG_SHOWCHILDREN,
-                LBNA_UserData, r,
-                LBNA_Column, 0, LBNCA_CopyText, TRUE,
-                LBNCA_Text, gen == 2 && IsSharedDrawer(names[i]) ? SHARED_LABEL : names[i],
+        /* The shared drawer as the explorer shows it: first (".shared"
+           sorts first), bold, with its own symbol. */
+        shared = depth == 0 && IsSharedDrawer(names[i]);
+        memset(&e, 0, sizeof(e));
+        snprintf(e.rel, sizeof(e.rel), "%s", crel);
+        e.kind = EXP_DRAWER;
+        if ((node = TreeInsert(tree, NULL, parent, TREE_LAST,
+                TRNA_Label, shared ? SHARED_LABEL : names[i],
+                TRNA_UserData, r,
+                TRNA_Drawer, TRUE,
+                TRNA_Open, TRUE,
+                TRNA_Loaded, TRUE,
+                TRNA_Image, EntryThumb(&e),
+                TRNA_Style, shared ? FSF_BOLD : 0,
                 TAG_DONE)) == NULL)
-        {
-            free(r);
             continue;
-        }
-        IExec->AddTail(list, node);
-        AddDrawers(list, child, crel, gen + 1, depth + 1);
+        AddDrawers(tree, node, child, crel, depth + 1, rels);
     }
     free(names);
 }
 
 /* Picks one of the project's drawers (not a file requester: nothing can
-   leave the project). start: the drawer selected first. */
+   leave the project), in a tree like the explorer's with only the
+   drawers. start: the drawer selected first. */
 BOOL CGUI :: PickDrawer(const char *title, const char *start, char *out, size_t size)
 {
-    struct List list;
-    struct Node *node, *sel = NULL;
-    struct Gadget *lb = NULL;
-    Object *dlg;
+    struct TreeNode *root, *n, *sel = NULL;
+    struct ExpEntry e;
+    struct RelList rels = {NULL, 0, 0};
+    Object *dlg, *tree;
     char pname[NAMELEN], *r;
     const char *f = IDOS->FilePart(m_projfile);
     BOOL ok = FALSE;
+    int i, width;
 
-    IExec->NewList(&list);
+    if (treeclass == NULL || (tree = (Object *)IIntuition->NewObject(treeclass, NULL,
+            GA_ID, DLG_LIST,
+            GA_RelVerify, TRUE,
+            TREEA_DragDrop, FALSE,
+            TREEA_MinRows, 10,
+            TREEA_MinChars, 24,
+            TAG_DONE)) == NULL)
+        return FALSE;
+    /* The project's own drawer at the top, by the project's name. */
     snprintf(pname, sizeof(pname), "%.*s", (int)(strlen(f) - (HasSuffix(f, PROJECT_SUFFIX) ? strlen(PROJECT_SUFFIX) : 0)), f);
-    if ((r = strdup("")) != NULL &&
-        (node = IListBrowser->AllocListBrowserNode(1,
-            LBNA_Generation, 1,
-            LBNA_Flags, LBFLG_HASCHILDREN | LBFLG_SHOWCHILDREN,
-            LBNA_UserData, r,
-            LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, pname,
-            TAG_DONE)) != NULL)
-        IExec->AddTail(&list, node);
-    else
-        free(r);
-    AddDrawers(&list, m_projroot, "", 2, 0);
-    for (node = list.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-    {
-        r = NULL;
-        IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-        if (r != NULL && strcasecmp(r, start) == 0)
+    memset(&e, 0, sizeof(e));
+    e.kind = EXP_DRAWER;
+    root = NULL;
+    if ((r = KeepRel(&rels, "")) != NULL)
+        root = TreeInsert(tree, NULL, NULL, TREE_LAST,
+            TRNA_Label, pname,
+            TRNA_UserData, r,
+            TRNA_Drawer, TRUE,
+            TRNA_Open, TRUE,
+            TRNA_Loaded, TRUE,
+            TRNA_Image, EntryThumb(&e),
+            TAG_DONE);
+    if (root != NULL)
+        AddDrawers(tree, root, m_projroot, "", 0, &rels);
+    for (n = root; n != NULL; n = TreeNextNode(n))
+        if ((r = (char *)n->tn_UserData) != NULL && strcasecmp(r, start) == 0)
         {
-            sel = node;
+            sel = n;
             break;
         }
+    if ((sel = sel != NULL ? sel : root) != NULL)
+        IIntuition->SetAttrs(tree, TREEA_Selected, sel, TAG_DONE);
+    /* Wide enough for the title, which names what moves. */
+    width = 260;
+    if (m_s != NULL)
+    {
+        i = IGraphics->TextLength(&m_s->RastPort, title, strlen(title)) + 80;
+        if (i > m_s->Width / 2)
+            i = m_s->Width / 2;
+        if (i > width)
+            width = i;
     }
     dlg = DIALOG(title),
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddChild, lb = (struct Gadget *)ListBrowserObject,
-                GA_ID, DLG_LIST,
-                GA_RelVerify, TRUE,
-                LISTBROWSER_Labels, &list,
-                LISTBROWSER_Hierarchical, TRUE,
-                LISTBROWSER_ShowSelected, TRUE,
-                LISTBROWSER_SelectedNode, sel != NULL ? sel : list.lh_Head,
-                LISTBROWSER_AutoVirtualWidth, TRUE,
-            EndObject,
-            CHILD_MinWidth, 260,
+            LAYOUT_AddChild, tree,
+            CHILD_MinWidth, width,
             CHILD_MinHeight, 200,
             LAYOUT_AddChild, Buttons("_OK"),
             CHILD_WeightedHeight, 0,
@@ -2305,30 +2372,23 @@ BOOL CGUI :: PickDrawer(const char *title, const char *start, char *out, size_t 
     EndObject;
     if (dlg != NULL)
     {
-        if (sel != NULL)
-            IIntuition->SetAttrs((Object *)lb, LISTBROWSER_MakeNodeVisible, sel, TAG_DONE);
-        if (RunDialog(dlg, NULL, lb))
+        if (RunDialog(dlg, NULL, (struct Gadget *)tree, NULL, NULL, sel))
         {
-            node = NULL;
-            IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)lb, (uint32 *)&node);
-            r = NULL;
-            if (node != NULL)
-                IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-            if (r != NULL)
+            n = NULL;
+            IIntuition->GetAttr(TREEA_Selected, tree, (uint32 *)&n);
+            if (n != NULL && (r = (char *)n->tn_UserData) != NULL)
             {
                 snprintf(out, size, "%s", r);
                 ok = TRUE;
             }
         }
-        IIntuition->DisposeObject(dlg);
     }
-    for (node = list.lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-    {
-        r = NULL;
-        IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-        free(r);
-    }
-    IListBrowser->FreeListBrowserList(&list);
+    /* The tree goes with the window; when the window could not be made,
+       ReAction has disposed of it already. */
+    IIntuition->DisposeObject(dlg);
+    for (i = 0; i < rels.n; i++)
+        free(rels.v[i]);
+    free(rels.v);
     return ok;
 }
 
