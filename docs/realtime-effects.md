@@ -346,7 +346,7 @@ The user agreed to each of these.
    starts.
 2. **Data and file:** `LayerFx` in `IconLayer`, `.iced` version 3
    read and write, and the old versions still load. A round trip test
-   in a small test program, as treetest does for the tree.
+   in a small test program, as treetest did for the tree.
    Done 2026-12-18 with step 3:
    - `LayerFx`, its switches and its packing (`LayerFxPack`/`Unpack`,
      7 words, values clamped on reading) are in effects.cpp; the test

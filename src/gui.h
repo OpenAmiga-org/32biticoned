@@ -405,7 +405,7 @@ private:
         void    ProjectItem(uint32 cmd, BOOL on);
         void    UpdateProjectItems();
         /* explorer.cpp */
-        struct Gadget *m_expgad;        /* the tree gadget (treegadget.h) */
+        struct Gadget *m_expgad;        /* the tree gadget (projectexplorer.h) */
         struct ExpEntry *m_expentries;  /* the entries of its nodes */
         struct ExpEntry m_exproot;      /* the root, for its context menu */
         BOOL    m_hasexplorer;          /* the window was built with the explorer */

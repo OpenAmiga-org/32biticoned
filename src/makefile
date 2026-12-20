@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o treegadget.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o
 
 iconed : $(objects)
 	$(CXX) $(objects) -lauto -lraauto -athread=single -o iconed
@@ -40,21 +40,17 @@ layers.o : layers.cpp gui.h project.h
 workspace.o : workspace.cpp gui.h config.h project.h workspace.h
 	$(CXX) workspace.cpp -c $(CXXFLAGS)
 
-explorer.o : explorer.cpp gui.h config.h project.h workspace.h treegadget.h
+explorer.o : explorer.cpp gui.h config.h project.h workspace.h projectexplorer.h
 	$(CXX) explorer.cpp -c $(CXXFLAGS)
 
 icondata.o : icondata.cpp gui.h project.h workspace.h
 	$(CXX) icondata.cpp -c $(CXXFLAGS)
 
-treegadget.o : treegadget.cpp treegadget.h
-	$(CXX) treegadget.cpp -c $(CXXFLAGS)
-
-# A test of the tree gadget on its own; not part of the release.
-treetest : treetest.o treegadget.o
-	$(CXX) treetest.o treegadget.o -lauto -lraauto -athread=single -o treetest
-
-treetest.o : treetest.cpp treegadget.h
-	$(CXX) treetest.cpp -c $(CXXFLAGS)
+# The project explorer gadget: an identical copy of projectexplorer.c/.h
+# from https://github.com/OpenAmiga-org/ProjectExplorerGadget (C, built
+# here as C++).
+projectexplorer.o : projectexplorer.c projectexplorer.h
+	$(CXX) -x c++ projectexplorer.c -c $(CXXFLAGS)
 
 # The effects timing (docs/realtime-effects.md, 3a); not part of the release.
 # Tests of the live effect settings; runs on any machine:

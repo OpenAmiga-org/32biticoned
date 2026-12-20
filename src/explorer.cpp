@@ -28,7 +28,7 @@
 #include "config.h"
 #include "project.h"
 #include "workspace.h"
-#include "treegadget.h"
+#include "projectexplorer.h"
 #include <proto/keymap.h>
 #include <proto/iffparse.h>
 #include <proto/wb.h>
@@ -49,7 +49,7 @@ static struct ExpEntry *Entry(struct TreeNode *node)
     return node != NULL ? (struct ExpEntry *)node->tn_UserData : NULL;
 }
 
-/* The tree gadget class (treegadget.cpp), made with the context menus. */
+/* The tree gadget class (projectexplorer.c, ProjectExplorerGadget), made with the context menus. */
 static Class *treeclass;
 
 /* dir/name, or name in the root. */
@@ -464,7 +464,7 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
                 TRNA_Image, EntryThumb(e),
                 TRNA_Color, color,
                 TRNA_Style, style,
-                TRNA_Pen, pen)) == NULL)
+                TRNA_Pen, pen, TAG_DONE)) == NULL)
             break;
         e->node = node;
         added++;
@@ -798,7 +798,7 @@ void CGUI :: LoadDrawer(struct TreeNode *node, struct Window *win)
     if (e == NULL || e->kind != EXP_DRAWER)
         return;
     ScanInto(node, e->rel, win);
-    TreeSetNode((Object *)m_expgad, win, node, TRNA_Loaded, TRUE);
+    TreeSetNode((Object *)m_expgad, win, node, TRNA_Loaded, TRUE, TAG_DONE);
 }
 
 /* The explorer gadget, at the left of the window. */
@@ -863,12 +863,12 @@ void CGUI :: OpenEntry(struct ExpEntry *e)
         struct TreeNode *node = e->node;
 
         if ((node->tn_Flags & TNF_OPEN) != 0)
-            TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, FALSE);
+            TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, FALSE, TAG_DONE);
         else
         {
             if ((node->tn_Flags & TNF_LOADED) == 0)
                 LoadDrawer(node, win);
-            TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE);
+            TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE, TAG_DONE);
         }
     }
 }
@@ -1201,7 +1201,7 @@ void CGUI :: ExpandNode(struct TreeNode *node)
     if ((node->tn_Flags & TNF_LOADED) == 0)
         LoadDrawer(node, win);
     if ((node->tn_Flags & TNF_OPEN) == 0)
-        TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE);
+        TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE, TAG_DONE);
 }
 
 static void ExpandUnder(CGUI *gui, struct TreeNode *node)
@@ -1501,7 +1501,7 @@ static Object *PreviewMenu(int bg, int state)
    with it. */
 void CGUI :: CreateContextMenus()
 {
-    treeclass = InitTreeGadgetClass();
+    treeclass = InitProjectExplorerClass();
     static const uint32 drawer[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
         CTX_DELETE, CTX_BUILD, CTX_BATCH, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_BATCH, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
@@ -1571,7 +1571,7 @@ void CGUI :: FreeContextMenus()
     /* After the window (and so the tree) is gone. */
     FreeThumbs(TRUE);
     if (treeclass != NULL)
-        FreeTreeGadgetClass();
+        FreeProjectExplorerClass();
     treeclass = NULL;
     free(m_expopen);
     m_expopen = NULL;
@@ -3258,7 +3258,7 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
                         TRNA_Image, EntryThumb(e, TRUE),
                         TRNA_Color, color,
                         TRNA_Style, style,
-                        TRNA_Pen, pen);
+                        TRNA_Pen, pen, TAG_DONE);
                 return;
             }
             break;
@@ -3389,7 +3389,7 @@ void CGUI :: ExpClipChanged()
                 TreeSetNode((Object *)m_expgad, win, e->node,
                     TRNA_Color, color,
                     TRNA_Style, style,
-                    TRNA_Pen, pen);
+                    TRNA_Pen, pen, TAG_DONE);
             }
     if (quiet == 1)
         IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, FALSE, TAG_DONE);

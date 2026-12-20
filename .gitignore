@@ -2,6 +2,5 @@ src/*.o
 src/iconed
 build/
 dist/
-src/treetest
 src/fxtime
 src/fxtest

@@ -1,4 +1,17 @@
-/* treegadget: the tree of iconed's project explorer. See treegadget.h.
+/*
+** File:        projectexplorer.c
+** Description: ProjectExplorer gadget class. See projectexplorer.h.
+**
+** OpenAmiga.org
+** This file is part of the OpenAmiga "ProjectExplorerGadget" project.
+**
+** For more information look at:
+** http://openamiga.org/?function=gitproject&name=ProjectExplorerGadget
+**
+** Public domain: see LICENSE in the release archive.
+*/
+
+/* ProjectExplorer: the tree of a project explorer.
 
    Who runs what: GM_GOACTIVE, GM_HANDLEINPUT, GM_GOINACTIVE and
    GM_HANDLESCROLL run on Intuition's input task. The methods that change
@@ -10,7 +23,6 @@
    application: while the application task is inside a changing method,
    d->changing is not zero and TREEM_NODEAT answers TREEHIT_BUSY. */
 
-#include <string.h>
 #include <exec/memory.h>
 #include <graphics/gfx.h>
 #include <graphics/rastport.h>
@@ -32,7 +44,7 @@
 #include <proto/diskfont.h>
 #include <proto/scroller.h>
 
-#include "treegadget.h"
+#include "projectexplorer.h"
 
 #ifndef NM_WHEEL_UP
 #define NM_WHEEL_UP    0x7A
@@ -141,14 +153,42 @@ static void *Alloc(uint32 size)
     return IExec->AllocVecTags(size, AVT_Type, MEMF_PRIVATE, AVT_ClearWithValue, 0, TAG_DONE);
 }
 
+/* Small helpers instead of the C library, and of utility.library calls
+   newer than AmigaOS 4.1 has (Strlen 53.4, ClearMem 51). */
+static uint32 StrLen(CONST_STRPTR s)
+{
+    uint32 n = 0;
+
+    while (s[n] != '\0')
+        n++;
+    return n;
+}
+
+static BOOL StrEqual(CONST_STRPTR a, CONST_STRPTR b)
+{
+    while (*a != '\0' && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
+static void ZeroMem(APTR p, uint32 size)
+{
+    volatile uint8 *b = (volatile uint8 *)p;   /* not turned into memset() */
+
+    while (size-- > 0)
+        *b++ = 0;
+}
+
 static STRPTR CopyString(CONST_STRPTR s)
 {
     STRPTR c;
+    uint32 len;
 
     if (s == NULL)
         s = "";
-    if ((c = (STRPTR)Alloc(strlen(s) + 1)) != NULL)
-        strcpy(c, s);
+    len = StrLen(s) + 1;
+    if ((c = (STRPTR)Alloc(len)) != NULL)
+        IExec->CopyMem(s, c, len);
     return c;
 }
 
@@ -304,7 +344,7 @@ static void Measure(struct TreeData *d, struct TreeNode *n)
         return;
     }
     /* With the style: bold and italic are wider. */
-    len = strlen(n->tn_Label);
+    len = StrLen(n->tn_Label);
     IGraphics->SetSoftStyle(&d->measure, n->tn_Style, IGraphics->AskSoftStyle(&d->measure));
     IGraphics->TextExtent(&d->measure, n->tn_Label, len, &te);
     IGraphics->SetSoftStyle(&d->measure, 0, IGraphics->AskSoftStyle(&d->measure));
@@ -498,7 +538,7 @@ static int16 ScrollerSize(struct TreeData *d, Object *s, struct GadgetInfo *gi, 
     struct gpDomain m;
     int32 v;
 
-    memset(&m, 0, sizeof(m));
+    ZeroMem(&m, sizeof(m));
     m.MethodID = GM_DOMAIN;
     m.gpd_GInfo = gi;
     m.gpd_RPort = &d->measure;
@@ -512,7 +552,7 @@ static BOOL OnInputTask(void)
 {
     struct Task *t = IExec->FindTask(NULL);
 
-    return t->tc_Node.ln_Name != NULL && strcmp(t->tc_Node.ln_Name, "input.device") == 0;
+    return t->tc_Node.ln_Name != NULL && StrEqual(t->tc_Node.ln_Name, "input.device");
 }
 
 /* Everything from the gadget's box. alloc: not on input.device. */
@@ -638,7 +678,7 @@ static void DrawEntry(struct TreeData *d, struct RastPort *rp, struct TreeNode *
                 oy + (d->rowh - n->tn_ImageHeight) / 2, sel ? IDS_SELECTED : IDS_NORMAL, d->dri);
         x += n->tn_ImageWidth + IMAGE_GAP;
     }
-    if (x < clipl || x > clipr || (len = strlen(n->tn_Label)) == 0)
+    if (x < clipl || x > clipr || (len = StrLen(n->tn_Label)) == 0)
         return;
     room = clipr - x + 1;
     /* The label's own colour and style; the selection keeps its text pen
@@ -1494,7 +1534,7 @@ static struct TreeNode *Insert(struct TreeData *d, struct tpInsert *msg)
             return NULL;
         old = d->rows;
         if (old != NULL)
-            memcpy(rows, old, d->nrows * sizeof(*rows));
+            IExec->CopyMem(old, rows, d->nrows * sizeof(*rows));
         d->rows = rows;
         BARRIER();
         d->rowcap = cap;
@@ -1678,11 +1718,11 @@ static uint32 Key(struct TreeData *d, struct tpKey *msg)
     struct TreeNode *n = d->selected;
     int32 r = n != NULL ? RowOf(d, n) : -1, page = d->visrows > 1 ? d->visrows - 1 : 1;
     uint32 ev = TREEV_NONE;
+    BOOL shift = (msg->tpk_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
+    BOOL alt = (msg->tpk_Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) != 0;
 
     if (msg->tpk_Code & IECODE_UP_PREFIX)
         return TREEV_NONE;
-    BOOL shift = (msg->tpk_Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
-    BOOL alt = (msg->tpk_Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) != 0;
 
     /* Pages: Alt, or Shift without multi-select (there it extends). */
     if (!alt && !(shift && !d->multi))
@@ -1928,7 +1968,7 @@ static Object *New(Class *cl, Object *o, struct opSet *msg)
     if ((o = (Object *)IIntuition->IDoSuperMethodA(cl, o, (Msg)msg)) == NULL)
         return NULL;
     d = (struct TreeData *)INST_DATA(cl, o);
-    memset(d, 0, sizeof(*d));
+    ZeroMem(d, sizeof(*d));
     d->root.tn_Depth = -1;
     d->root.tn_Flags = TNF_DRAWER | TNF_OPEN | TNF_LOADED;
     d->dragdrop = TRUE;
@@ -2170,7 +2210,7 @@ static uint32 Dispatch(Class *cl, Object *o, Msg msg)
     return r;
 }
 
-Class *InitTreeGadgetClass(void)
+Class *InitProjectExplorerClass(void)
 {
     if (treeclass == NULL &&
         (treeclass = IIntuition->MakeClass(NULL, "gadgetclass", NULL, sizeof(struct TreeData), 0)) != NULL)
@@ -2178,7 +2218,7 @@ Class *InitTreeGadgetClass(void)
     return treeclass;
 }
 
-void FreeTreeGadgetClass(void)
+void FreeProjectExplorerClass(void)
 {
     if (treeclass != NULL && IIntuition->FreeClass(treeclass))
         treeclass = NULL;

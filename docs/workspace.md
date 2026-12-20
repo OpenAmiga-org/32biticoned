@@ -198,7 +198,8 @@ Close. (12f: the Icon Type and Images menus are gone.)
   narrower (a ReAction layout weight bar, `LAYOUT_WeightBar`). The
   explorer's share of the width is kept in the project file with the
   rest of the window layout.
-- The explorer is iconed's own tree gadget class (`src/treegadget.h`,
+- The explorer is the ProjectExplorerGadget class (`src/projectexplorer.c`
+  and `.h`, an unchanged copy of OpenAmiga-org/ProjectExplorerGadget;
   private: made with `MakeClass()`, so it has no public name). Its
   vertical and horizontal scrollers show only when the tree does not
   fit, and the mouse wheel scrolls it (`WINDOW_BuiltInScroll`).

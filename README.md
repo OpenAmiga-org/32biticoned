@@ -37,6 +37,9 @@ window positions and palette are saved in `ENV:` and
 MIT, see [LICENSE](LICENSE): Robert Szacki (1.x, with his permission)
 and Björn Hagström (2.0). Contributions are accepted under the MIT
 licence; each contributor keeps the copyright of their own changes.
+`src/projectexplorer.c` and `.h` are an unchanged copy of
+[ProjectExplorerGadget](https://github.com/OpenAmiga-org/ProjectExplorerGadget)
+(public domain).
 
 ## Building
 
