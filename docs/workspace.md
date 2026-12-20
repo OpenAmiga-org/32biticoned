@@ -819,19 +819,23 @@ Each step is useful on its own.
       - Inner shadow and inner glow.
       - Gloss: a soft white shine over the upper half.
     - 14c. Layers:
-      - ★ Opacity per layer (0-100%), for badges and overlays; a shared
-        layer's opacity is the icon's own, like its place in the stack.
+      - ★ Opacity per layer (0-100%), for badges and overlays. For a
+        shared layer, either the shared file's own opacity, or the
+        icon's own (that would change 12i, where an icon keeps only a
+        shared layer's place in the stack and whether it is shown).
       - Blend modes per layer: multiply, screen, overlay.
     - 14d. Transformations:
       - Skew and perspective, in the Transform window.
       - Trim: crop to the content (transparent edges off), and centre
         the content in the icon.
-      - Nudge a layer one pixel with the cursor keys.
+      - Cursor keys for the toolbar's arrow buttons, which already move
+        the image one pixel.
       - Scaling with a choice of filter: smooth, or nearest neighbour
         for pixel art.
     - 14e. Icon helpers:
-      - Make the selected image from the normal one in one step (the
-        whole OS4 selected look, more than Glow Default).
+      - The selected image from the normal one with one button: today
+        it is Copy to Selected image, then Glow Default and Use in the
+        Effects window (the OS4 selected look).
       - Preview on the Workbench backdrop, at real size, with the
         label under the icon.
       - Size variants: one drawing, versions at 48, 64, 128 and 256
