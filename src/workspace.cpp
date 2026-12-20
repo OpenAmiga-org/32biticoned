@@ -47,7 +47,8 @@ extern char defname[];
            colours of a palette picture (bit i of byte i / 8 for colour
            i), and the picture's name (NUL-terminated, relative).
      ISIZ: uint32 count, then count times: uint32 width, height and fit
-           (FIT_...) of the last icon made from a picture, and the
+           (FIT_..., with FIT_OWNSIZE for the picture's own size) of
+           the last icon made from a picture, and the
            picture's name.
      NSIZ: uint32 width, height: the size last chosen for New Icon.
      EXPL: the explorer as it was: uint32 the first row shown, int32 the
@@ -676,7 +677,7 @@ BOOL CGUI :: OpenProjectFile(const char *path)
             iw = (int32)GetU32(s);
             ih = (int32)GetU32(s + 4);
             fit = GetU32(s + 8);
-            if (iw >= 16 && iw <= 256 && ih >= 16 && ih <= 256 && fit <= FIT_ONE)
+            if (iw >= 16 && iw <= 256 && ih >= 16 && ih <= 256 && (fit & ~(uint32)FIT_OWNSIZE) <= FIT_ONE)
                 SetPicSize((const char *)s + 12, iw, ih, (int32)fit);
             s = (const uint8 *)z + 1;
         }

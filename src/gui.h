@@ -174,6 +174,10 @@ struct PicSetting
 #define FIT_FIT     0       /* all of it, as large as fits */
 #define FIT_FILL    1       /* filling the icon, cropped */
 #define FIT_ONE     2       /* at the real size, cut out */
+#define FIT_OWNSIZE 0x100   /* added: the icon gets the picture's size */
+#define FIT_MODE    0xFF    /* the FIT_... without FIT_OWNSIZE */
+/* The icon size for a picture (sw x sh) with FIT_OWNSIZE (newfrompic.cpp). */
+void PictureIconSize(int32 sw, int32 sh, int32 *w, int32 *h);
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
 struct TreeNode;
 struct TreeEvent;

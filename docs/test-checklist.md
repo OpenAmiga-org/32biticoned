@@ -253,6 +253,8 @@ with unsaved changes, and reports at the end.
       icons are rewritten.
 - [ ] Over pictures: New icons from pictures... saves `name.iced`
       beside each picture, and asks Replace all or Skip existing.
+- [ ] Tick Use each picture's size: each icon gets its own picture's
+      size (a 1600 x 1200 picture gives 256 x 192).
 - [ ] An open tab without changes shows the new state afterwards.
 
 Notes:
@@ -272,6 +274,9 @@ Notes:
 - [ ] Icon > New Icon from Picture...: size, and fit, fill or 1:1;
       with a selection, only that part is used. In a project the
       choice is kept per picture.
+- [ ] Tick Use the picture's size: Width and Height grey out, and the
+      icon gets the picture's (or the selection's) size. A small
+      picture gives at least 16 x 16. The tick is kept for the picture.
 - [ ] A picture is known by its contents: rename one to a wrong
       ending and it still opens.
 - [ ] Icon > Open... on a file that isn't a picture but has a `.info`

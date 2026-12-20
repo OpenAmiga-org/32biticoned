@@ -27,16 +27,57 @@ extern char defname[];
 #define NFP_W       10
 #define NFP_H       11
 #define NFP_FIT     12
+#define NFP_OWN     13
 
 #define NFP_SMALL   2048    /* a larger source is first reduced to this */
 
 /* The last choice, for a picture without one of its own. */
 static int32 lastw = 64, lasth = 64, lastfit = FIT_FIT;
 
-/* The size window: icon width and height, and how the picture fits
-   (what: its line of text, NULL: the picture's size). FALSE: cancelled. */
+/* The icon size for a picture of sw x sh with "Use the picture's
+   size": the same, at least 16 x 16; for a larger one than 256 the
+   icon is made smaller, its sides in the same proportion (still at
+   least 16). */
+void PictureIconSize(int32 sw, int32 sh, int32 *w, int32 *h)
+{
+    int32 m = sw > sh ? sw : sh;
+
+    if (m > 256)
+    {
+        sw = (int32)floor((double)sw * 256 / m + 0.5);
+        sh = (int32)floor((double)sh * 256 / m + 0.5);
+    }
+    *w = sw < 16 ? 16 : sw > 256 ? 256 : sw;
+    *h = sh < 16 ? 16 : sh > 256 ? 256 : sh;
+}
+
+struct OwnGads
+{
+    struct Gadget *w, *h, *own;
+};
+
+/* "Use the picture's size" turns the width and height off. */
+static int OwnGadget(struct Window *win, uint32 id, uint16 code, void *data)
+{
+    struct OwnGads *og = (struct OwnGads *)data;
+    uint32 v = 0;
+
+    if (id == NFP_OWN)
+    {
+        IIntuition->GetAttr(GA_Selected, (Object *)og->own, &v);
+        IIntuition->RefreshSetGadgetAttrs(og->w, win, NULL, GA_Disabled, v != 0, TAG_DONE);
+        IIntuition->RefreshSetGadgetAttrs(og->h, win, NULL, GA_Disabled, v != 0, TAG_DONE);
+    }
+    return 0;
+}
+
+/* The size window: icon width and height, or the picture's own size
+   (FIT_OWNSIZE in *fit), and how the picture fits (what: its line of
+   text, NULL: the picture's size). FALSE: cancelled. */
 BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *what)
 {
+    struct OwnGads og;
+    BOOL own = (*fit & FIT_OWNSIZE) != 0;
     static CONST_STRPTR fits[] =
     {
         "Scale to fit", "Scale to fill (crop)", "1:1 (cut out)", NULL
@@ -66,20 +107,26 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
             LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
             LAYOUT_AddChild, HGroupObject,
                 LAYOUT_AddChild, wg = (struct Gadget *)IntegerObject,
-                    GA_ID, NFP_W, GA_TabCycle, TRUE,
+                    GA_ID, NFP_W, GA_TabCycle, TRUE, GA_Disabled, own,
                     INTEGER_Number, *w, INTEGER_Minimum, 16, INTEGER_Maximum, 256,
                 EndObject,
                 Label("Width"),
                 LAYOUT_AddChild, hg = (struct Gadget *)IntegerObject,
-                    GA_ID, NFP_H, GA_TabCycle, TRUE,
+                    GA_ID, NFP_H, GA_TabCycle, TRUE, GA_Disabled, own,
                     INTEGER_Number, *h, INTEGER_Minimum, 16, INTEGER_Maximum, 256,
                 EndObject,
                 Label("Height"),
             EndGroup,
+            LAYOUT_AddChild, og.own = (struct Gadget *)CheckBoxObject,
+                GA_ID, NFP_OWN, GA_RelVerify, TRUE,
+                GA_Text, what != NULL ? "Use each picture's _size" : "Use the picture's _size",
+                GA_HintInfo, "The icon gets the size of the picture; for a larger one than 256 x 256 a smaller icon, its sides in the same proportion",
+                GA_Selected, own,
+            EndObject,
             LAYOUT_AddChild, fg = (struct Gadget *)ChooserObject,
                 GA_ID, NFP_FIT,
                 CHOOSER_LabelArray, fits,
-                CHOOSER_Selected, *fit,
+                CHOOSER_Selected, *fit & FIT_MODE,
             EndObject,
             Label("Picture"),
             LAYOUT_AddChild, HGroupObject,
@@ -94,7 +141,9 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
     EndObject;
     if (dlg == NULL)
         return FALSE;
-    ok = RunDialog(dlg, wg);
+    og.w = wg;
+    og.h = hg;
+    ok = RunDialog(dlg, own ? NULL : wg, NULL, OwnGadget, &og);
     if (ok)
     {
         IIntuition->GetAttr(INTEGER_Number, (Object *)wg, &v);
@@ -103,6 +152,9 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
         *h = (int32)v < 16 ? 16 : (int32)v > 256 ? 256 : (int32)v;
         IIntuition->GetAttr(CHOOSER_Selected, (Object *)fg, &v);
         *fit = v <= FIT_ONE ? (int32)v : FIT_FIT;
+        IIntuition->GetAttr(GA_Selected, (Object *)og.own, &v);
+        if (v)
+            *fit |= FIT_OWNSIZE;
     }
     IIntuition->DisposeObject(dlg);
     return ok;
@@ -278,8 +330,11 @@ void CGUI :: NewIconFromPicture(BOOL whole)
         SetPicSize(rel, w, h, fit);
         SaveSession();
     }
+    /* The typed size is kept above for the next time. */
+    if (fit & FIT_OWNSIZE)
+        PictureIconSize(x1 - x0 + 1, y1 - y0 + 1, &w, &h);
     if ((img = (uint32 *)malloc(w * h * 4)) == NULL ||
-        !MakeIconImage(pic->GetPicture(), x0, y0, x1 - x0 + 1, y1 - y0 + 1, img, w, h, fit))
+        !MakeIconImage(pic->GetPicture(), x0, y0, x1 - x0 + 1, y1 - y0 + 1, img, w, h, fit & FIT_MODE))
     {
         free(img);
         Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);

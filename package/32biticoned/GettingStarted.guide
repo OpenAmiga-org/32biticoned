@@ -744,9 +744,13 @@ the explorer's menu) opens the window again to choose anew.
 To make an icon from a picture, select a part of it (or nothing, for
 all of it) and choose Icon > New Icon from Picture.... Give the icon's
 size and how the picture fits: scaled to fit (all of it), scaled to
-fill (cropped), or 1:1 (cut out at its real size). The new icon opens
-in its own tab, both its images from the picture. In a project iconed
-remembers the choice for each picture.
+fill (cropped), or 1:1 (cut out at its real size). Or tick Use the
+picture's size: the icon gets the size of the picture (or of the
+selection), at least 16 x 16; for one larger than 256 x 256 the icon
+is made smaller, its sides in the same proportion, and the picture
+fits it as chosen. The new icon opens in its own tab, both its images
+from the picture. In a project iconed remembers the choice for each
+picture.
 
 Ctrl+click selects more than one entry, Shift+click a range. The
 cursor keys move through the explorer (Shift+up/down selects as it
@@ -905,9 +909,10 @@ what it did and names the icons it left out or could not change.
 Over pictures, the Batch submenu has New icons from pictures...: one
 size and fit for all the pictures of the selection (as New icon from
 image, and kept for each picture), each icon saved at once beside its
-picture as name.iced (logo.png gives logo.iced), not opened. When some
-of the names have an icon already, iconed asks once: Replace all, or
-Skip existing. A palette picture's transparency, when one was chosen,
+picture as name.iced (logo.png gives logo.iced), not opened. With Use
+each picture's size, each icon gets the size of its own picture. When
+some of the names have an icon already, iconed asks once: Replace all,
+or Skip existing. A palette picture's transparency, when one was chosen,
 is used.
 
 @{b}Save and Export in a project@{ub}

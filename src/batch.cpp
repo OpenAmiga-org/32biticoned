@@ -1697,6 +1697,7 @@ void CGUI :: BatchPictures(struct ExpEntry *e)
         struct BatchIcon bi;
         char rel[EXP_RELLEN];
         BOOL exists, dup = FALSE, written = FALSE;
+        int32 iw, ih;
         int r;
 
         if (list[i].kind != EXP_PICTURE || !ProjPath(list[i].rel, "", path, sizeof(path)) ||
@@ -1738,8 +1739,12 @@ void CGUI :: BatchPictures(struct ExpEntry *e)
         }
         pic->SetName(path);
         PictureTransparency(pic, TRUE);
-        img = (uint32 *)malloc(w * h * 4);
-        if (img == NULL || !MakeIconImage(pic->GetPicture(), 0, 0, pic->GetWidth(), pic->GetHeight(), img, w, h, fit))
+        iw = w;
+        ih = h;
+        if (fit & FIT_OWNSIZE)
+            PictureIconSize(pic->GetWidth(), pic->GetHeight(), &iw, &ih);
+        img = (uint32 *)malloc(iw * ih * 4);
+        if (img == NULL || !MakeIconImage(pic->GetPicture(), 0, 0, pic->GetWidth(), pic->GetHeight(), img, iw, ih, fit & FIT_MODE))
         {
             free(img);
             pic->FreeIcon();
@@ -1751,7 +1756,7 @@ void CGUI :: BatchPictures(struct ExpEntry *e)
         delete pic;
         p = new CProject;
         r = p->LoadDefaultIcon(type);
-        if (r == SUCCESS && p->InitLayers() && p->SetImageARGB(img, w, h, 0) && p->SetImageARGB(img, w, h, 1) &&
+        if (r == SUCCESS && p->InitLayers() && p->SetImageARGB(img, iw, ih, 0) && p->SetImageARGB(img, iw, ih, 1) &&
             p->SaveProject(iced) == SUCCESS)
         {
             done++;
