@@ -59,7 +59,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 #define MAXIMAGES 64
 
 /* Icons that can be open at the same time, one tab each. */
-#define MAXDOCS 16
+#define MAXDOCS 32
 
 /* A pen of the screen iconed is on (a DrawInfo pen: TEXTPEN, ...), for
    what iconed draws itself; so it follows the screen's colours, dark
@@ -90,6 +90,9 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define MENU_SETTINGS 3
 #define ITEM_SETTINGS 0
 #define PREVM_COPY 100     /* the previews' menu: Copy to the other image */
+#define PREVM_SWAP 101     /* ... Swap images */
+/* The tabs' menu. */
+enum {TABM_CLOSE = 1, TABM_CLOSEOTHERS, TABM_CLOSEALL, TABM_SHOW};
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
 #define ITEM_OPEN 3
@@ -209,6 +212,10 @@ struct Document
 /* The gadgets of the small dialogs (CGUI::RunDialog). */
 enum {DLG_OK = 1, DLG_CANCEL, DLG_STRING, DLG_LIST, DLG_CHECK, DLG_W, DLG_H, DLG_PRESET, DLG_TYPE, DLG_ANCHOR};
 
+/* A name typed for a new entry, and foo.info or foo.iced as foo (explorer.cpp). */
+BOOL GoodName(const char *name);
+extern struct Hook eschook;     /* Esc in a dialog's text field cancels (RunDialog) */
+void IconName(char *name);
 /* Whether a file is a picture that datatypes can read (explorer.cpp). */
 BOOL IsPicture(const char *path);
 
@@ -348,8 +355,14 @@ public:
         void    SetPicSize(const char *rel, int32 w, int32 h, int32 fit);
         struct PicSetting *PicEntry(const char *rel, BOOL add);
         /* newfrompic.cpp */
-        BOOL    AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *text = NULL);
+        BOOL    AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *text = NULL,
+                    char *name = NULL, size_t namesize = 0, const char *title = NULL);
         void    NewIconFromPicture(BOOL whole);
+        void    DropOnPreview(const struct TreeEvent *ev);
+        void    CountSelectedPictures();
+        void    NewIconFromImages(const char *rel0, const char *rel1);
+        BOOL    NewIconName(const char *picpath, char *name, char *path, size_t size);
+        BOOL    OpenNewIcon(uint32 *img0, uint32 *img1, int32 w, int32 h, const char *path);
         /* thumbs.cpp */
         int     ThumbSize();
         Object *EntryThumb(const struct ExpEntry *e, BOOL fresh = FALSE);
@@ -435,6 +448,9 @@ private:
         uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
         Object *m_ctxmenu[CTXM_NUM];
         Object *m_prevmenu[2];  /* over each preview: the background, Copy to the other image */
+        Object *m_tabmenu;      /* over the tabs: Close, Close others, Close all, Show in explorer */
+        int     m_tabctx;       /* its context (only the address counts) */
+        int32   m_tabmx, m_tabmy;   /* where it popped up, in the tabs gadget */
         int     m_prevctx[2];   /* their contexts (only the address counts) */
         Object *CreateExplorer();
         void    CreateContextMenus();
@@ -497,6 +513,8 @@ private:
         BOOL    m_expfocus;             /* the explorer was clicked last (not the view) */
         struct TreeNode * volatile m_ctxselnode; /* a right-click's entry, to select */
         uint32  m_ctxselgen;
+        volatile BOOL m_tabsel;     /* a right-click on a tab: make it the current one */
+        volatile BOOL m_twopics;    /* exactly two pictures are selected in the explorer */
         char    m_typebuf[32];          /* letters typed in the explorer */
         int     m_typelen;
         uint32  m_typesecs, m_typemicros;
@@ -520,6 +538,9 @@ private:
         void    EditIconData();
         void    IconSize();
         void    CopyToOtherImage(int from);
+        void    SwapImages();
+        void    TabCommand(uint32 id);
+        int     TabAt(int32 x, int32 y);
         BOOL    AskName(const char *title, const char *text, char *name, size_t size, int32 *w, int32 *h, int *type = NULL);
         BOOL    AskReplace(const char *name);
         BOOL    PickDrawer(const char *title, const char *start, char *out, size_t size);
@@ -717,6 +738,8 @@ public:
                 m_expclipproj[0] = '\0';
                 m_ctxselnode = NULL;
                 m_ctxselgen = 0;
+                m_tabsel = FALSE;
+                m_twopics = FALSE;
                 m_typelen = 0;
                 m_typesecs = m_typemicros = 0;
                 m_expsel[0] = '\0';
@@ -728,6 +751,7 @@ public:
                 m_expgen = m_ctxgen = 0;
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
                 m_prevmenu[0] = m_prevmenu[1] = NULL;
+                m_tabmenu = NULL;
                 m_prevctx[0] = m_prevctx[1] = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;

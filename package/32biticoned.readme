@@ -228,7 +228,9 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
   undo. New and Open add a tab; Icon/Close Icon (Amiga+W) or the
   tab's close button closes one. Closing the last one leaves an empty
   view ("No icon loaded"); the buttons and menu items that need an
-  icon are disabled until New or Open.
+  icon are disabled until New or Open. Up to 32 icons; the tabs that
+  don't fit are in a list at the tab bar's end. The right mouse button
+  on a tab: Close, Close others, Close all, Show in explorer.
 - Effects window: brightness and glow of the image, shown live, with
   undo/redo; its Default buttons give the look of the AmigaOS 4
   selected images; a Layer chooser gives each layer its own effects.
@@ -284,7 +286,9 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
   chooses again.
 - New Icon from Picture: an icon from a picture or a part of it, scaled
   to fit, scaled to fill, or cut out 1:1, at a size up to 256 x 256
-  or at the picture's own size.
+  or at the picture's own size, and with a name, beside the picture.
+  With two pictures selected in the explorer, New icon from images:
+  the first the normal image, the second the selected one.
 - Build and Rebuild All: the project's icons into its "build" drawer,
   only those that changed (Rebuild All: all of them), with a progress
   window. The explorer builds one icon or a drawer.
@@ -319,6 +323,8 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
 - The previews' right mouse button menu has "Copy to Selected image"
   (over the normal image) or "Copy to Normal image": all layers, with
   their effects, after a warning. It replaces Images/Copy Image.
+  "Swap images" swaps the two images. An icon or picture dragged from
+  the explorer onto a preview replaces that image.
 - Open... opens icons, .iced files and pictures: a picture is known by
   what it holds, whatever its name, and a file with an icon (a tool, a
   project) opens its icon; any other file gets a warning.

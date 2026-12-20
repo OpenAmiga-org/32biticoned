@@ -28,6 +28,7 @@ extern char defname[];
 #define NFP_H       11
 #define NFP_FIT     12
 #define NFP_OWN     13
+#define NFP_NAMELEN 108     /* a file name, as AmigaOS allows */
 
 #define NFP_SMALL   2048    /* a larger source is first reduced to this */
 
@@ -73,18 +74,23 @@ static int OwnGadget(struct Window *win, uint32 id, uint16 code, void *data)
 
 /* The size window: icon width and height, or the picture's own size
    (FIT_OWNSIZE in *fit), and how the picture fits (what: its line of
-   text, NULL: the picture's size). FALSE: cancelled. */
-BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *what)
+   text, NULL: the picture's size). With name, a field for the new
+   icon's name first (no name: the batch, each picture its own size).
+   FALSE: cancelled. */
+BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, const char *what,
+    char *name, size_t namesize, const char *title)
 {
     struct OwnGads og;
-    BOOL own = (*fit & FIT_OWNSIZE) != 0;
+    BOOL own = (*fit & FIT_OWNSIZE) != 0, batch = name == NULL && what != NULL;
+    struct Gadget *ng = NULL;
+    STRPTR s = NULL;
     static CONST_STRPTR fits[] =
     {
         "Scale to fit", "Scale to fill (crop)", "1:1 (cut out)", NULL
     };
     struct Gadget *wg, *hg, *fg;
     Object *dlg;
-    char text[120];
+    char text[300];
     uint32 v;
     BOOL ok;
 
@@ -93,7 +99,7 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
     else
         snprintf(text, sizeof(text), "A new icon from %ld x %ld pixels:", (long)sw, (long)sh);
     dlg = WindowObject,
-        WA_Title, what != NULL ? "New icons from pictures" : "New icon from picture",
+        WA_Title, title != NULL ? title : batch ? "New icons from pictures" : "New icon from picture",
         WA_ScreenTitle, "32BitIconEd",
         ScreenTag(), m_s,
         WA_CloseGadget, TRUE,
@@ -105,6 +111,13 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
             LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            name != NULL ? LAYOUT_AddChild : TAG_IGNORE, name == NULL ? NULL : ng = (struct Gadget *)StringObject,
+                GA_ID, DLG_STRING, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+                STRINGA_EditHook, &eschook,
+                STRINGA_TextVal, name,
+                STRINGA_MaxChars, namesize - 1,
+            EndObject,
+            name != NULL ? CHILD_Label : TAG_IGNORE, name != NULL ? LabelObject, LABEL_Text, "_Name", LabelEnd : NULL,
             LAYOUT_AddChild, HGroupObject,
                 LAYOUT_AddChild, wg = (struct Gadget *)IntegerObject,
                     GA_ID, NFP_W, GA_TabCycle, TRUE, GA_Disabled, own,
@@ -119,7 +132,7 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
             EndGroup,
             LAYOUT_AddChild, og.own = (struct Gadget *)CheckBoxObject,
                 GA_ID, NFP_OWN, GA_RelVerify, TRUE,
-                GA_Text, what != NULL ? "Use each picture's _size" : "Use the picture's _size",
+                GA_Text, batch ? "Use each picture's _size" : "Use the picture's _size",
                 GA_HintInfo, "The icon gets the size of the picture; for a larger one than 256 x 256 a smaller icon, its sides in the same proportion",
                 GA_Selected, own,
             EndObject,
@@ -143,9 +156,11 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
         return FALSE;
     og.w = wg;
     og.h = hg;
-    ok = RunDialog(dlg, own ? NULL : wg, NULL, OwnGadget, &og);
+    ok = RunDialog(dlg, ng != NULL ? ng : own ? NULL : wg, NULL, OwnGadget, &og);
     if (ok)
     {
+        if (ng != NULL && IIntuition->GetAttr(STRINGA_TextVal, (Object *)ng, (uint32 *)&s) && s != NULL)
+            snprintf(name, namesize, "%s", s);
         IIntuition->GetAttr(INTEGER_Number, (Object *)wg, &v);
         *w = (int32)v < 16 ? 16 : (int32)v > 256 ? 256 : (int32)v;
         IIntuition->GetAttr(INTEGER_Number, (Object *)hg, &v);
@@ -299,18 +314,96 @@ BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
     return TRUE;
 }
 
+/* The name a new icon from the picture at picpath starts with: the
+   picture's without its ending (logo.png: logo). */
+static void PictureName(const char *picpath, char *name, size_t size)
+{
+    const char *file = IDOS->FilePart(picpath), *dot = strrchr(file, '.');
+
+    snprintf(name, size, "%s", file);
+    if (dot != NULL && dot != file && (size_t)(dot - file) < size)
+        name[dot - file] = '\0';
+}
+
+/* The new icon's path from the name typed: beside the picture at
+   picpath. FALSE (after saying why): not a name, or something of that
+   name is there already. */
+BOOL CGUI :: NewIconName(const char *picpath, char *name, char *path, size_t size)
+{
+    char test[1100];
+
+    IconName(name);
+    if (!GoodName(name))
+    {
+        Ask(MainWindow(), "Type a name, without : or /.", "OK", NULL);
+        return FALSE;
+    }
+    snprintf(path, size, "%s", picpath);
+    *IDOS->PathPart(path) = '\0';
+    if (!IDOS->AddPart(path, name, size))
+        return FALSE;
+    /* Not the name of an icon open in a tab, not saved yet. */
+    for (int i = 0; i < m_numdocs; i++)
+        if (strcasecmp((i == m_curdoc ? m_proj : m_docs[i].proj)->GetName(), path) == 0)
+        {
+            Ask(MainWindow(), "An open tab has the name\n%s\nalready.", "OK", name);
+            return FALSE;
+        }
+    snprintf(test, sizeof(test), "%s.info", path);
+    if (!Exists(path) && !Exists(test))
+    {
+        snprintf(test, sizeof(test), "%s" LAYERS_SUFFIX, path);
+        if (!Exists(test))
+            return TRUE;
+    }
+    Ask(MainWindow(), "There is something called\n%s\nhere already.", "OK", name);
+    return FALSE;
+}
+
+/* A new icon in a tab of its own: img0 its normal image, img1 its
+   selected one (w x h each); path its name (not saved yet). */
+BOOL CGUI :: OpenNewIcon(uint32 *img0, uint32 *img1, int32 w, int32 h, const char *path)
+{
+    CProject *p = new CProject;
+
+    if (p->LoadDefaultIcon(m_cfg->GetNewType()) != SUCCESS)
+    {
+        delete p;
+        return FALSE;
+    }
+    p->SetName(path);
+    if (!AddDoc(p))
+    {
+        p->FreeIcon();
+        delete p;
+        return FALSE;
+    }
+    if (!m_proj->SetImageARGB(img0, w, h, 0) || !m_proj->SetImageARGB(img1, w, h, 1))
+    {
+        CloseDoc(FALSE);
+        Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);
+        return FALSE;
+    }
+    CopyBuffer(0);
+    CopyBuffer(1);
+    MarkChanged();
+    ShowDoc();
+    return TRUE;
+}
+
 /* New Icon from Picture: the current image tab's selection, or all of
    the picture (whole: TRUE, or no selection). */
 void CGUI :: NewIconFromPicture(BOOL whole)
 {
-    CProject *pic = m_proj, *p;
-    char rel[EXP_RELLEN];
+    CProject *pic = m_proj;
+    char rel[EXP_RELLEN], name[NFP_NAMELEN], path[1024], picpath[1024];
     int32 x0, y0, x1, y1, w = lastw, h = lasth, fit = lastfit;
     uint32 *img;
     BOOL inproj;
 
     if (pic == NULL || !pic->IsImage())
         return;
+    snprintf(picpath, sizeof(picpath), "%s", pic->GetName());
     if (whole || !GetSelection(&x0, &y0, &x1, &y1))
     {
         x0 = y0 = 0;
@@ -320,8 +413,11 @@ void CGUI :: NewIconFromPicture(BOOL whole)
     inproj = InProject(pic, rel, sizeof(rel));
     if (inproj)
         GetPicSize(rel, &w, &h, &fit);
-    if (!AskIconSize(x1 - x0 + 1, y1 - y0 + 1, &w, &h, &fit))
-        return;
+    PictureName(picpath, name, sizeof(name));
+    do
+        if (!AskIconSize(x1 - x0 + 1, y1 - y0 + 1, &w, &h, &fit, NULL, name, sizeof(name)))
+            return;
+    while (!NewIconName(picpath, name, path, sizeof(path)));
     lastw = w;
     lasth = h;
     lastfit = fit;
@@ -340,33 +436,73 @@ void CGUI :: NewIconFromPicture(BOOL whole)
         Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);
         return;
     }
-    p = new CProject;
-    if (p->LoadDefaultIcon(m_cfg->GetNewType()) != SUCCESS)
-    {
-        delete p;
-        free(img);
-        return;
-    }
-    p->SetName(defname);
-    if (!AddDoc(p))
-    {
-        p->FreeIcon();
-        delete p;
-        free(img);
-        return;
-    }
     /* Both images get the picture; the selected one can then be changed
        with Effects. */
-    if (!m_proj->SetImageARGB(img, w, h, 0) || !m_proj->SetImageARGB(img, w, h, 1))
-    {
-        free(img);
-        CloseDoc(FALSE);
-        Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);
-        return;
-    }
+    OpenNewIcon(img, img, w, h, path);
     free(img);
-    CopyBuffer(0);
-    CopyBuffer(1);
-    MarkChanged();
-    ShowDoc();
+}
+
+/* New icon from images (two pictures selected in the explorer): the
+   first the normal image, the second the selected one, both made to
+   the same size (the first picture's, with its own size). */
+void CGUI :: NewIconFromImages(const char *rel0, const char *rel1)
+{
+    CProject *pic[2] = {NULL, NULL};
+    const char *rels[2] = {rel0, rel1};
+    char paths[2][1024], name[NFP_NAMELEN], path[1024], text[300];
+    int32 w = lastw, h = lasth, fit = lastfit;
+    uint32 *img[2] = {NULL, NULL};
+    int i, r;
+
+    for (i = 0; i < 2; i++)
+    {
+        if (!ProjPath(rels[i], "", paths[i], sizeof(paths[i])))
+            goto done;
+        pic[i] = new CProject;
+        r = pic[i]->LoadPicture(paths[i], 4096 * 4096);
+        if (r != SUCCESS)
+        {
+            Ask(MainWindow(), r == TOOLARGE ? "%s\nis too large." : "%s\ncould not be read.", "OK",
+                (APTR)IDOS->FilePart(paths[i]));
+            goto done;
+        }
+        pic[i]->SetName(paths[i]);
+        PictureTransparency(pic[i], TRUE);
+    }
+    GetPicSize(rel0, &w, &h, &fit);
+    snprintf(text, sizeof(text), "Normal image: %s (%ld x %ld)\nSelected image: %s (%ld x %ld)",
+        IDOS->FilePart(paths[0]), (long)pic[0]->GetWidth(), (long)pic[0]->GetHeight(),
+        IDOS->FilePart(paths[1]), (long)pic[1]->GetWidth(), (long)pic[1]->GetHeight());
+    PictureName(paths[0], name, sizeof(name));
+    do
+        if (!AskIconSize(pic[0]->GetWidth(), pic[0]->GetHeight(), &w, &h, &fit, text, name, sizeof(name),
+                "New icon from images"))
+            goto done;
+    while (!NewIconName(paths[0], name, path, sizeof(path)));
+    lastw = w;
+    lasth = h;
+    lastfit = fit;
+    SetPicSize(rel0, w, h, fit);
+    SaveSession();
+    if (fit & FIT_OWNSIZE)
+        PictureIconSize(pic[0]->GetWidth(), pic[0]->GetHeight(), &w, &h);
+    for (i = 0; i < 2; i++)
+        if ((img[i] = (uint32 *)malloc(w * h * 4)) == NULL ||
+            !MakeIconImage(pic[i]->GetPicture(), 0, 0, pic[i]->GetWidth(), pic[i]->GetHeight(), img[i], w, h,
+                fit & FIT_MODE))
+        {
+            Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);
+            goto done;
+        }
+    OpenNewIcon(img[0], img[1], w, h, path);
+done:
+    for (i = 0; i < 2; i++)
+    {
+        free(img[i]);
+        if (pic[i] != NULL)
+        {
+            pic[i]->FreeIcon();
+            delete pic[i];
+        }
+    }
 }

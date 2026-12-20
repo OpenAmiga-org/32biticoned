@@ -231,6 +231,14 @@ images, layers and undo.
      before it closes such an icon, or quits.
    - When the last icon is closed, the view says "No icon loaded"
      until you make or open another one.
+   - The right mouse button on a tab makes it the current one and
+     gives a menu: Close, Close others, Close all (iconed asks once
+     when icons have changes that are not saved), and Show in
+     explorer, which selects the icon or picture in the project's
+     explorer.
+   - Up to 32 icons can be open. When their tabs don't fit, the tab
+     bar shows as many as fit and a button at its right end lists
+     them all.
 
 @{b}Saving@{ub}
 
@@ -262,7 +270,16 @@ Selected image" (over the normal image) or "Copy to Normal image"
 (over the selected one). The copy asks first, since it overwrites the
 other image: all layers are copied, each with its effects for that
 image. It can't be undone: Undo of the image copied to starts afresh
-from the copy.
+from the copy. "Swap images" in the same menu swaps the normal and the
+selected image, every layer with its effects (shared layers have both
+from their file and stay); doing it again swaps them back, and Undo of
+both starts afresh.
+
+In a project, an icon or a picture dragged from the explorer onto a
+preview replaces that image of the current icon, in the current
+layer, after asking (Undo takes it back). A picture is made to the
+icon's size and fits it as chosen for New Icon from Picture; of an
+icon you pick its normal or its selected image.
 
 To start the selected image from the normal one, use Copy to Selected
 image, then for example the @{"Effects" LINK Effects} window's Glow
@@ -748,9 +765,17 @@ fill (cropped), or 1:1 (cut out at its real size). Or tick Use the
 picture's size: the icon gets the size of the picture (or of the
 selection), at least 16 x 16; for one larger than 256 x 256 the icon
 is made smaller, its sides in the same proportion, and the picture
-fits it as chosen. The new icon opens in its own tab, both its images
-from the picture. In a project iconed remembers the choice for each
-picture.
+fits it as chosen. The Name field starts with the picture's name
+(logo.png: logo); the icon is made beside the picture under that name,
+which must not be taken yet (nor by an open tab). Esc cancels. The new icon opens in its own tab, both
+its images from the picture, and is saved the first time you save it.
+In a project iconed remembers the choice for each picture.
+
+With exactly two pictures selected in the explorer, its menu has New
+icon from images...: the first picture becomes the normal image and
+the second the selected one, both made to the same size (with Use the
+picture's size, the first picture's), in one new icon named after the
+first picture.
 
 Ctrl+click selects more than one entry, Shift+click a range. The
 cursor keys move through the explorer (Shift+up/down selects as it
@@ -821,7 +846,9 @@ menu:
                     F6 moves the selection, after a click in the
                     explorer.
    Delete...        Asks first, then deletes the entry with what
-                    belongs to it, and closes its open tabs.
+                    belongs to it, and closes its open tabs. A
+                    drawer goes alone: an icon of the same name
+                    beside it (Drawer.info) stays.
    Build            Builds the icon, or the icons in the drawer and
                     its drawers (below the last entry: all of them);
                     on a selected entry, the whole selection.

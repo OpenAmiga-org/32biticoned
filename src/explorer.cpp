@@ -40,7 +40,7 @@ extern char defname[];
 /* Context menu items. */
 enum {CTX_NONE, CTX_OPEN, CTX_EXPORT, CTX_NEWICON, CTX_NEWDRAWER, CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_TRANSPARENCY, CTX_NEWFROMPIC, CTX_BUILD, CTX_NEWSHARED, CTX_ADDINFO, CTX_COLLAPSEALL, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH,
     CTX_CUT, CTX_COPY, CTX_PASTE, CTX_BATCH, CTX_BEXPORT, CTX_BLAYERED, CTX_BSHARED, CTX_BDATA,
-    CTX_BSIZE, CTX_BEFFECTS, CTX_BTRANSFORM, CTX_BPICTURES};
+    CTX_BSIZE, CTX_BEFFECTS, CTX_BTRANSFORM, CTX_BPICTURES, CTX_NEWFROM2};
 
 #define NAMELEN 108     /* a file name, as AmigaOS allows */
 
@@ -74,7 +74,7 @@ static const char *RelName(const char *rel)
 }
 
 /* A name typed for a new entry: not empty, no drawer in it. */
-static BOOL GoodName(const char *name)
+BOOL GoodName(const char *name)
 {
     return name[0] != '\0' && strpbrk(name, ":/") == NULL;
 }
@@ -871,6 +871,7 @@ Object *CGUI :: CreateExplorer()
         GA_ID, GADID_EXPLORER,
         GA_RelVerify, TRUE,
         TREEA_MultiSelect, TRUE,
+        TREEA_DragOut, TRUE,        /* onto a preview: its image */
     TAG_DONE);
     FillExplorer(NULL);
     return (Object *)m_expgad;
@@ -957,6 +958,134 @@ void CGUI :: DropEntry(const struct TreeEvent *ev)
             list[count++] = *e;
     MoveEntries(list, count, dir);
     free(list);
+}
+
+/* Whether the selection is exactly two pictures (m_twopics), for the
+   explorer's menu: worked out here, on iconed's task. */
+void CGUI :: CountSelectedPictures()
+{
+    struct TreeNode *s;
+    struct ExpEntry *x;
+    int pics = 0, others = 0;
+
+    if (m_expgad != NULL && m_hasexplorer && m_projfile[0] != '\0')
+        for (s = NULL; (s = TreeNextSelected((Object *)m_expgad, s)) != NULL && pics + others <= 2; )
+            if ((x = Entry(s)) != NULL && x->kind == EXP_PICTURE)
+                pics++;
+            else
+                others++;
+    m_twopics = pics == 2 && others == 0;
+}
+
+/* An icon or picture dragged out of the tree onto a preview: after
+   asking, it replaces that image (normal or selected) of the current
+   icon, in its current layer, as one undo step. A picture is made to
+   the icon's size as New icon from picture would; of an icon, its
+   normal or selected image is taken, as the user picks. */
+void CGUI :: DropOnPreview(const struct TreeEvent *ev)
+{
+    struct ExpEntry *e = Entry(ev->te_Node), copy;
+    char path[1024], shared[1024], text[NAMELEN * 2 + 200];
+    CProject *p;
+    uint32 *buf, *img;
+    int32 w, h, iw, ih, fit = FIT_FIT;
+    int to = -1, from = 0, a, r, y;
+    BOOL ok = FALSE;
+
+    for (int i = 0; i < 2; i++)
+    {
+        struct Gadget *g = m_previewgad[i];
+
+        if (g != NULL && ev->te_X >= g->LeftEdge && ev->te_Y >= g->TopEdge &&
+            ev->te_X < g->LeftEdge + g->Width && ev->te_Y < g->TopEdge + g->Height)
+            to = i;
+    }
+    if (to < 0 || e == NULL || (e->kind != EXP_ICON && e->kind != EXP_PICTURE))
+        return;
+    copy = *e;
+    if (m_proj == NULL || m_proj->IsImage())
+    {
+        IIntuition->DisplayBeep(m_s);
+        return;
+    }
+    if (SharedNote())
+        return;
+    iw = m_proj->GetWidth();
+    ih = m_proj->GetHeight();
+    if (copy.kind == EXP_PICTURE)
+    {
+        snprintf(text, sizeof(text), "Replace the %s image of \"%s\"\nwith the picture \"%s\"?",
+            to == 0 ? "normal" : "selected", IDOS->FilePart(m_proj->GetName()), RelName(copy.rel));
+        a = Ask(MainWindow(), "%s", "Replace|Cancel", (APTR)text);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Replace the %s image of \"%s\"\nwith an image of \"%s\"?",
+            to == 0 ? "normal" : "selected", IDOS->FilePart(m_proj->GetName()), RelName(copy.rel));
+        a = Ask(MainWindow(), "%s", "Its normal image|Its selected image|Cancel", (APTR)text);
+        from = a == 2 ? 1 : 0;
+    }
+    if (a == 0)
+        return;
+    if ((buf = (uint32 *)calloc(256 * 256, 4)) == NULL)
+        return;
+    p = new CProject;
+    if (copy.kind == EXP_PICTURE)
+    {
+        if (ProjPath(copy.rel, "", path, sizeof(path)) && (r = p->LoadPicture(path, 4096 * 4096)) == SUCCESS)
+        {
+            p->SetName(path);
+            PictureTransparency(p, TRUE);
+            GetPicSize(copy.rel, &w, &h, &fit);
+            if ((img = (uint32 *)malloc(iw * ih * 4)) != NULL)
+            {
+                if (MakeIconImage(p->GetPicture(), 0, 0, p->GetWidth(), p->GetHeight(), img, iw, ih, fit & FIT_MODE))
+                {
+                    for (y = 0; y < ih; y++)
+                        memcpy(buf + y * 256, img + y * iw, iw * 4);
+                    ok = TRUE;
+                }
+                free(img);
+            }
+        }
+    }
+    else
+    {
+        char iced[1024];
+
+        if (ProjPath(copy.rel, "", path, sizeof(path)) && ProjPath(copy.rel, LAYERS_SUFFIX, iced, sizeof(iced)) &&
+            (copy.hasiced ? p->LoadProject(iced, SharedDir(shared, sizeof(shared)) ? shared : NULL) :
+                p->LoadDiskIcon(path)) == SUCCESS &&
+            (p->GetNumLayers() > 0 || p->InitLayers()))
+        {
+            /* Its image as it looks, at its place from the top left. */
+            p->Compose(from, 0, p->GetNumLayers(), 0, 0, 255, 255, buf);
+            for (y = 0; y < 256; y++)
+                if (y >= ih)
+                    memset(buf + y * 256, 0, 256 * 4);
+                else if (iw < 256)
+                    memset(buf + y * 256 + iw, 0, (256 - iw) * 4);
+            ok = TRUE;
+        }
+    }
+    p->FreeIcon();
+    delete p;
+    if (!ok)
+    {
+        free(buf);
+        Ask(MainWindow(), "\"%s\"\ncould not be read.", "OK", (APTR)RelName(copy.rel));
+        return;
+    }
+    CancelStroke();
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    if (m_state != to)
+        SetState(to);
+    if (!ApplyImage(buf))
+        Ask(MainWindow(), "Not enough memory for the undo step.", "OK", NULL);
+    free(buf);
+    m_proj->FxDirty(m_proj->GetCurLayer());
+    RedrawPreview();
 }
 
 /* What a context-menu command works on: the whole selection when the
@@ -1466,6 +1595,9 @@ void CGUI :: ExplorerEvent()
         case TREEV_DROP:
             DropEntry(&ev);
             break;
+        case TREEV_DROPOUT:
+            DropOnPreview(&ev);
+            break;
         }
     }
 }
@@ -1485,7 +1617,8 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
         "", "Open", "Export", "New icon...", "New drawer...", "Rename...", "Move...", "Delete...",
         "Transparency...", "New icon from image...", "Build", "New shared layer...", "Shared layer from .info...", "Collapse all", "Expand all",
         "Show in Workbench", "Copy path", "Cut", "Copy", "Paste", "Batch", "Export", "Make layered",
-        "Shared layer...", "Icon data...", "Icon size...", "Effects...", "Transform...", "New icons from pictures..."
+        "Shared layer...", "Icon data...", "Icon size...", "Effects...", "Transform...", "New icons from pictures...",
+        "New icon from images..."
     };
     Object *strip, *title, *item;
     int i;
@@ -1500,7 +1633,8 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
     }
     IIntuition->SetAttrs(strip, MA_AddChild, title, TAG_DONE);
     for (i = 0; i < n; i++)
-        if ((item = MenuItem(labels[ids[i]], ids[i], (ids[i] == CTX_EXPORT && noexport) || ids[i] == CTX_PASTE)) != NULL)
+        if ((item = MenuItem(labels[ids[i]], ids[i],
+                (ids[i] == CTX_EXPORT && noexport) || ids[i] == CTX_PASTE || ids[i] == CTX_NEWFROM2)) != NULL)
         {
             /* Batch: a submenu of its own; over pictures, only what
                makes icons of them. */
@@ -1526,7 +1660,7 @@ static Object *ContextMenu(const uint32 *ids, int n, BOOL noexport)
 
 /* The menu over a preview (state: its image): the background behind
    both (ids PREVBG_... + 1, the current one checked), then Copy to the
-   other image (PREVM_COPY). */
+   other image (PREVM_COPY) and Swap images (PREVM_SWAP). */
 static Object *PreviewMenu(int bg, int state)
 {
     static const char *labels[PREVBG_NUM] = {"Checkered", "Grey", "Black", "White"};
@@ -1554,6 +1688,34 @@ static Object *PreviewMenu(int bg, int state)
             MA_Label, state == 0 ? "Copy to Selected image" : "Copy to Normal image",
             MA_ID, PREVM_COPY, MA_Disabled, TRUE, TAG_DONE)) != NULL)
         IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+            MA_Label, "Swap images", MA_ID, PREVM_SWAP, MA_Disabled, TRUE, TAG_DONE)) != NULL)
+        IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    return strip;
+}
+
+/* The menu over the tabs (TABM_...). */
+static Object *TabMenu()
+{
+    static const char *labels[] = {"Close", "Close others", "Close all", NULL, "Show in explorer"};
+    static const uint32 ids[] = {TABM_CLOSE, TABM_CLOSEOTHERS, TABM_CLOSEALL, 0, TABM_SHOW};
+    Object *strip, *title, *item;
+    int i;
+
+    if ((strip = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ROOT, TAG_DONE)) == NULL)
+        return NULL;
+    if ((title = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_MENU,
+            MA_Label, "Tab", TAG_DONE)) == NULL)
+    {
+        IIntuition->DisposeObject(strip);
+        return NULL;
+    }
+    IIntuition->SetAttrs(strip, MA_AddChild, title, TAG_DONE);
+    for (i = 0; i < (int)(sizeof(ids) / sizeof(ids[0])); i++)
+        if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+                MA_Label, labels[i] != NULL ? labels[i] : ML_SEPARATOR,
+                ids[i] != 0 ? MA_ID : TAG_IGNORE, ids[i], TAG_DONE)) != NULL)
+            IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
     return strip;
 }
 
@@ -1567,7 +1729,7 @@ void CGUI :: CreateContextMenus()
         CTX_DELETE, CTX_BUILD, CTX_BATCH, CTX_EXPANDALL, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 icon[] = {CTX_OPEN, CTX_EXPORT, CTX_BUILD, CTX_BATCH, CTX_CUT, CTX_COPY, CTX_PASTE, CTX_RENAME, CTX_MOVE,
         CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
-    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_BATCH, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
+    static const uint32 picture[] = {CTX_OPEN, CTX_NEWFROMPIC, CTX_NEWFROM2, CTX_BATCH, CTX_TRANSPARENCY, CTX_CUT, CTX_COPY, CTX_PASTE,
         CTX_RENAME, CTX_MOVE, CTX_DELETE, CTX_SHOWWB, CTX_COPYPATH};
     static const uint32 root[] = {CTX_NEWICON, CTX_NEWDRAWER, CTX_NEWSHARED, CTX_ADDINFO, CTX_PASTE, CTX_BUILD, CTX_BATCH,
         CTX_COLLAPSEALL};
@@ -1587,6 +1749,7 @@ void CGUI :: CreateContextMenus()
 #undef NUMIDS
     m_prevmenu[0] = PreviewMenu(m_cfg->GetPreviewBg(), 0);
     m_prevmenu[1] = PreviewMenu(m_cfg->GetPreviewBg(), 1);
+    m_tabmenu = TabMenu();
 }
 
 /* Shows the background bg behind the previews, keeps it in the config
@@ -1629,6 +1792,9 @@ void CGUI :: FreeContextMenus()
             IIntuition->DisposeObject(m_prevmenu[i]);
         m_prevmenu[i] = NULL;
     }
+    if (m_tabmenu != NULL)
+        IIntuition->DisposeObject(m_tabmenu);
+    m_tabmenu = NULL;
     /* After the window (and so the tree) is gone. */
     FreeThumbs(TRUE);
     if (treeclass != NULL)
@@ -1675,6 +1841,25 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
             return;
         }
     }
+    /* Over the tabs: which one is found on iconed's task, at the pick. */
+    {
+        struct Gadget *g = m_tabsgad;
+
+        if (g != NULL && m_tabmenu != NULL && m_numdocs > 0 && win->MouseX >= g->LeftEdge &&
+            win->MouseY >= g->TopEdge && win->MouseX < g->LeftEdge + g->Width &&
+            win->MouseY < g->TopEdge + g->Height)
+        {
+            m_tabmx = win->MouseX - g->LeftEdge;
+            m_tabmy = win->MouseY - g->TopEdge;
+            msg->Menu = m_tabmenu;
+            msg->Context = &m_tabctx;
+            /* The tab becomes the current one, on iconed's task. */
+            m_tabsel = TRUE;
+            if (m_port != NULL && m_port->mp_SigTask != NULL)
+                IExec->Signal((struct Task *)m_port->mp_SigTask, 1L << m_port->mp_SigBit);
+            return;
+        }
+    }
     if (m_expgad == NULL || !m_hasexplorer || m_projfile[0] == '\0')
         return;
     /* The tree says what is under the pointer, safely on this task. */
@@ -1703,7 +1888,17 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
     else if (e->kind == EXP_DRAWER)
         msg->Menu = m_ctxmenu[CTXM_DRAWER];
     else if (e->kind == EXP_PICTURE)
+    {
+        /* New icon from images: exactly two pictures selected, and the
+           menu over one of them. */
+        /* The count is kept on iconed's task (CountSelectedPictures);
+           over an entry not selected, the selection becomes that one. */
+        Object *item;
+
+        if ((item = (Object *)IIntuition->IDoMethod(m_ctxmenu[CTXM_PICTURE], MM_FINDID, 0, CTX_NEWFROM2)) != NULL)
+            IIntuition->SetAttrs(item, MA_Disabled, (node->tn_Flags & TNF_SELECTED) == 0 || !m_twopics, TAG_DONE);
         msg->Menu = m_ctxmenu[CTXM_PICTURE];
+    }
     else
         msg->Menu = m_ctxmenu[e->hasiced ? CTXM_ICON : CTXM_ICONNOEXPORT];
 }
@@ -1755,6 +1950,16 @@ void CGUI :: ExplorerCommand(uint32 id, APTR context)
                 BuildProject(list, n, FALSE);
                 free(list);
             }
+        }
+        break;
+    case CTX_NEWFROM2:
+        {
+            struct ExpEntry *list;
+            int n = CollectEntries(e, &list);
+
+            if (n == 2 && list[0].kind == EXP_PICTURE && list[1].kind == EXP_PICTURE)
+                NewIconFromImages(list[0].rel, list[1].rel);
+            free(list);
         }
         break;
     case CTX_NEWFROMPIC:
@@ -1873,7 +2078,7 @@ static uint32 escfunc(struct Hook *hook, struct SGWork *sgw, uint32 *msg)
     return 1;
 }
 
-static struct Hook eschook = {{NULL, NULL}, (HOOKFUNC)escfunc, NULL, NULL};
+struct Hook eschook = {{NULL, NULL}, (HOOKFUNC)escfunc, NULL, NULL};
 
 /* The same for number fields that the window's own code watches. A
    number field's message carries its number, not a key, so the key
@@ -2614,7 +2819,7 @@ BOOL CGUI :: PickDrawer(const char *title, const char *start, char *out, size_t 
 /* ---- What the context menu does --------------------------------------- */
 
 /* A name typed for an icon: foo.info and foo.iced are foo. */
-static void IconName(char *name)
+void IconName(char *name)
 {
     size_t n = strlen(name);
 
@@ -3249,8 +3454,10 @@ static BOOL TabIn(const char *tabrel, const struct ExpEntry *e, BOOL image)
 
     if (e->kind == EXP_ICON && image)
         return FALSE;
-    return strcasecmp(tabrel, e->rel) == 0 ||
-        (e->kind == EXP_DRAWER && strncasecmp(tabrel, e->rel, rl) == 0 && tabrel[rl] == '/');
+    /* A drawer: what is in it, not the icon of its name beside it. */
+    if (e->kind == EXP_DRAWER)
+        return strncasecmp(tabrel, e->rel, rl) == 0 && tabrel[rl] == '/';
+    return strcasecmp(tabrel, e->rel) == 0;
 }
 
 /* Delete...: always asks, once for all the entries (copies, none inside
@@ -3361,7 +3568,9 @@ void CGUI :: ExpDelete(struct ExpEntry *list, int n)
         e = &list[j];
         first = e->kind == EXP_ICON ? 1 : 0;
         ok = TRUE;
-        for (i = first; i < 3; i++)
+        /* A drawer goes alone: the icon of its name (.info, .iced) is an
+           entry of its own in the tree and stays. */
+        for (i = first; i < (e->kind == EXP_DRAWER ? 1 : 3); i++)
         {
             if (!ProjPath(e->rel, entryparts[i], parts[i], sizeof(parts[i])))
             {

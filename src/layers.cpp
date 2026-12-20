@@ -600,6 +600,65 @@ void CGUI :: CopyToOtherImage(int from)
     ShowDoc();
 }
 
+/* The previews' menu: Swap images. Every layer's normal and selected
+   images change places, with their effects; the undo of both starts
+   afresh, as after Load. Doing it again swaps them back. */
+void CGUI :: SwapImages()
+{
+    struct BitMap *tmp;
+    struct LayerFx fx;
+    int i, s;
+
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0)
+        return;
+    if ((tmp = IGraphics->AllocBitMapTags(SIZE, SIZE, 32,
+            BMATags_Friend, m_proj->LayerBitMap(0, 0),
+        TAG_DONE)) == NULL)
+    {
+        Ask(MainWindow(), "Not enough memory to swap the images.", "OK", NULL);
+        return;
+    }
+    CancelStroke();
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    for (i = 0; i < m_proj->GetNumLayers(); i++)
+    {
+        struct IconLayer *l = m_proj->GetLayer(i);
+        struct Node *node;
+        struct BitMap *a = m_proj->LayerBitMap(i, 0), *b = m_proj->LayerBitMap(i, 1);
+
+        /* A shared layer has both images from its file. */
+        if (m_proj->IsShared(i))
+            continue;
+        IGraphics->BltBitMap(a, 0, 0, tmp, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+        IGraphics->BltBitMap(b, 0, 0, a, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+        IGraphics->BltBitMap(tmp, 0, 0, b, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+        fx = *m_proj->GetLayerFx(i, 0);
+        m_proj->SetLayerFx(i, 0, m_proj->GetLayerFx(i, 1));
+        m_proj->SetLayerFx(i, 1, &fx);
+        if (i == m_proj->GetCurLayer())
+            continue;
+        for (s = 0; s < 2; s++)
+        {
+            if (l->undobm[s] != NULL)
+                IGraphics->BltBitMap(l->bm[s], 0, 0, l->undobm[s], 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+            while ((node = IExec->RemHead(&l->undo[s])) != NULL)
+                FreeOperation(node);
+            l->currentop[s] = NULL;
+        }
+    }
+    IGraphics->FreeBitMap(tmp);
+    CopyBuffer(0);          /* the current layer's undo */
+    CopyBuffer(1);
+    m_proj->FxDirty(-1);
+    if (m_alphamode)
+        CopyARGBToAlpha();
+    MarkChanged();
+    ShowDoc();
+}
+
 void CGUI :: RenameLayer()
 {
     struct Window *win;

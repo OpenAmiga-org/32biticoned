@@ -136,6 +136,8 @@ struct TreeData
     BOOL pendingonly;           /* a click on a selected node: just it, if no drag */
     uint32 dragid, nextdragid;  /* the dragged selection's tn_DragId */
     uint32 dropdragid;          /* that of the drop being reported */
+    BOOL dragout;               /* TREEA_DragOut */
+    int32 dropx, dropy;         /* TREEA_DropX/Y: where the last TREEV_DROPOUT was */
     BOOL candset;               /* the last drop candidate, so that a drop */
     uint32 candwhere;           /* is checked only when the pointer */
     struct TreeNode *cand;      /* reaches another entry */
@@ -1068,7 +1070,7 @@ static BOOL AllowDrop(Object *o, struct TreeData *d, struct TreeNode *src, struc
     struct TreeNode *n, *dest = tgt != NULL ? tgt : &d->root;
     BOOL moves = FALSE;
 
-    if (src == NULL || tgt == src)
+    if (src == NULL || tgt == src || !d->dragdrop)
         return FALSE;
     if (tgt != NULL && (!(tgt->tn_Flags & TNF_DRAWER) || Inside(tgt, src)))
         return FALSE;
@@ -1148,6 +1150,23 @@ static void UpdateDrop(Object *o, struct TreeData *d, struct GadgetInfo *gi, int
     Redraw(d, gi, DRAW_LIST);
 }
 
+static void StartDrag(struct TreeData *d)
+{
+    struct TreeNode *n;
+
+    d->dragging = TRUE;
+    if (d->multi && (d->press->tn_Flags & TNF_SELECTED))
+    {
+        /* The whole selection goes: marked with a new id. */
+        if (++d->nextdragid == 0)
+            d->nextdragid = 1;
+        d->dragid = d->nextdragid;
+        for (n = TreeNextNode(&d->root); n != NULL; n = TreeNextNode(n))
+            if (n->tn_Flags & TNF_SELECTED)
+                n->tn_DragId = d->dragid;
+    }
+}
+
 static void EndDrag(struct TreeData *d, struct GadgetInfo *gi)
 {
     BOOL shown = d->dragging && d->dropvalid;
@@ -1193,7 +1212,9 @@ static uint32 Report(Class *cl, Object *o, struct gpInput *msg, uint32 ev, struc
     e->te_Event = ev;
     e->te_Node = n;
     e->te_Target = ev == TREEV_DROP ? d->droptarget : NULL;
-    e->te_DragId = ev == TREEV_DROP ? d->dropdragid : 0;
+    e->te_DragId = ev == TREEV_DROP || ev == TREEV_DROPOUT ? d->dropdragid : 0;
+    e->te_X = ev == TREEV_DROPOUT ? d->dropx : 0;
+    e->te_Y = ev == TREEV_DROPOUT ? d->dropy : 0;
     IIntuition->IDoSuperMethod(cl, o, OM_NOTIFY, tags, msg->gpi_GInfo, 0);
     *msg->gpi_Termination = ev;
     return GMR_NOREUSE | GMR_VERIFY;
@@ -1323,6 +1344,14 @@ static uint32 HandleInput(Class *cl, Object *o, struct gpInput *msg)
     switch (ie->ie_Class)
     {
     case IECLASS_RAWMOUSE:
+        if (!d->dragging && (d->dragdrop || d->dragout) && ie->ie_Code != MENUDOWN &&
+            (x - d->pressx > DRAG_START || d->pressx - x > DRAG_START ||
+             y - d->pressy > DRAG_START || d->pressy - y > DRAG_START))
+            StartDrag(d);
+        /* Where the pointer is now, also on the release: a fast drag may
+           bring no move event between it and the last one. */
+        if (d->dragging && ie->ie_Code != MENUDOWN)
+            UpdateDrop(o, d, msg->gpi_GInfo, x, y);
         if (ie->ie_Code == SELECTUP || ie->ie_Code == MENUDOWN)
         {
             n = d->press;
@@ -1336,34 +1365,31 @@ static uint32 HandleInput(Class *cl, Object *o, struct gpInput *msg)
                 EndDrag(d, msg->gpi_GInfo);
                 return Report(cl, o, msg, TREEV_DROP, n);
             }
+            if (dragged && d->dragout && ie->ie_Code == SELECTUP && !InBox(&d->box, x, y))
+            {
+                /* Outside the gadget: the application decides. */
+                d->droptarget = NULL;
+                d->dropdragid = d->dragid;
+                d->dropx = x;
+                d->dropy = y;
+                EndDrag(d, msg->gpi_GInfo);
+                return Report(cl, o, msg, TREEV_DROPOUT, n);
+            }
             if (!dragged && d->pendingonly && ie->ie_Code == SELECTUP)
                 SelectOnly(d, msg->gpi_GInfo, n);
             EndDrag(d, msg->gpi_GInfo);
             return Report(cl, o, msg, dragged ? TREEV_NONE : TREEV_SELECT, n);
         }
-        if (!d->dragging && d->dragdrop &&
-            (x - d->pressx > DRAG_START || d->pressx - x > DRAG_START ||
-             y - d->pressy > DRAG_START || d->pressy - y > DRAG_START))
-        {
-            d->dragging = TRUE;
-            if (d->multi && (d->press->tn_Flags & TNF_SELECTED))
-            {
-                /* The whole selection goes: marked with a new id. */
-                if (++d->nextdragid == 0)
-                    d->nextdragid = 1;
-                d->dragid = d->nextdragid;
-                for (n = TreeNextNode(&d->root); n != NULL; n = TreeNextNode(n))
-                    if (n->tn_Flags & TNF_SELECTED)
-                        n->tn_DragId = d->dragid;
-            }
-        }
-        if (d->dragging)
-            UpdateDrop(o, d, msg->gpi_GInfo, x, y);
         break;
     case IECLASS_TIMER:
         /* Scrolls while the pointer is held above or below the list. */
         if (d->dragging && (++d->ticks & 1) == 0)
         {
+            /* With TREEA_DragOut only near the gadget, so that a drag to
+               somewhere else in the window does not scroll the list. */
+            if (d->dragout && (x < d->box.Left || x >= d->box.Left + d->box.Width ||
+                y < d->box.Top - d->rowh || y >= d->box.Top + d->box.Height + d->rowh))
+                break;
             if (y < d->area.Top && d->top > 0)
                 ScrollTo(d, msg->gpi_GInfo, d->top - 1, d->left);
             else if (y >= d->area.Top + d->area.Height && d->top + d->visrows < d->nrows)
@@ -1892,6 +1918,9 @@ static uint32 SetAttrs(Class *cl, Object *o, struct opSet *msg)
         case TREEA_DragDrop:
             d->dragdrop = tag->ti_Data != 0;
             break;
+        case TREEA_DragOut:
+            d->dragout = tag->ti_Data != 0;
+            break;
         case TREEA_Quiet:
             d->quiet = tag->ti_Data != 0;
             break;
@@ -1927,6 +1956,9 @@ static uint32 GetAttr(Class *cl, Object *o, struct opGet *msg)
     case TREEA_DropTarget: *store = (uint32)d->droptarget; return 1;
     case TREEA_DropHook: *store = (uint32)d->drophook; return 1;
     case TREEA_DragDrop: *store = d->dragdrop; return 1;
+    case TREEA_DragOut: *store = d->dragout; return 1;
+    case TREEA_DropX: *store = (uint32)d->dropx; return 1;
+    case TREEA_DropY: *store = (uint32)d->dropy; return 1;
     case TREEA_Root: *store = (uint32)&d->root; return 1;
     case TREEA_Quiet: *store = d->quiet; return 1;
     case TREEA_NumSelected: *store = CountSelected(d); return 1;

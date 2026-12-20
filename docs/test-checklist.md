@@ -138,6 +138,14 @@ Notes:
       it), New drawer...
 - [ ] Open, Export, Rename... (name.info and name.iced together; open
       tabs follow), Move..., Delete... (closes the entry's tabs).
+- [ ] Delete a drawer that has an icon of the same name beside it
+      (Drawer.info): only the drawer goes, the icon stays.
+- [ ] Drag entries onto a drawer, slowly and quickly: the dragged
+      entry (or selection) moves, never the one beside it.
+- [ ] Drag an icon or a picture from the explorer onto a preview: it
+      asks, then replaces that image of the current icon (a picture
+      fitted to the icon's size; of an icon, its normal or selected
+      image, as picked). Undo takes it back.
 - [ ] The Move... window (also F6) shows only the project's drawers,
       in a tree like the explorer's: the project's drawer at the top,
       and in it Shared first in bold and gold, with drawer pictures. The drawer the entry is in is selected. Cursor
@@ -277,6 +285,12 @@ Notes:
 - [ ] Tick Use the picture's size: Width and Height grey out, and the
       icon gets the picture's (or the selection's) size. A small
       picture gives at least 16 x 16. The tick is kept for the picture.
+- [ ] The Name field starts with the picture's name (logo.png: logo);
+      a name that is taken is refused and the window comes back; the
+      new tab has that name, and Save writes it beside the picture.
+- [ ] Select exactly two pictures: the explorer's New icon from
+      images... is on (off with one or three). The first picture
+      becomes the normal image, the second the selected one.
 - [ ] A picture is known by its contents: rename one to a wrong
       ending and it still opens.
 - [ ] Icon > Open... on a file that isn't a picture but has a `.info`
@@ -301,6 +315,16 @@ Notes:
       window.
 - [ ] Right-click a preview: Copy to Selected image or Copy to Normal
       image (asks first, copies all layers with their effects).
+- [ ] Right-click a preview: Swap images swaps the normal and the
+      selected image (all layers but shared ones, with effects); again
+      swaps back.
+- [ ] Right-click a tab: it becomes the current one, and the menu's
+      Close, Close others, Close all (asks once about unsaved
+      changes) and Show in explorer work on it.
+- [ ] Open more than 16 icons (up to 32): the tabs that don't fit go
+      into the list button at the tab bar's right end; a 33rd icon is
+      refused.
+- [ ] The coordinates box has no stray line at its top left.
 - [ ] The Edit menu: Undo, Redo, Cut (explorer only), Copy, Copy Merged (Amiga+M: all shown
       layers with effects), Paste.
 - [ ] The Ctrl keys still work as extras (Ctrl+Z, Y, C, V,

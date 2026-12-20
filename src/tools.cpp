@@ -919,6 +919,11 @@ void CGUI :: DrawCoords(struct RastPort *wrp, BOOL newview)
     if (box == NULL)
         return;
     rp = *wrp;      /* the window's own pens stay as they are */
+    /* Always the window's font: the view's render hook gets a rastport
+       with another one, and a box of another height left a line of the
+       last one behind. */
+    if (MainWindow() != NULL && MainWindow()->RPort->Font != NULL)
+        IGraphics->SetFont(&rp, MainWindow()->RPort->Font);
     palette = IGraphics->GetBitMapAttr(rp.BitMap, BMA_DEPTH) <= 8;
     len = strlen(m_coordtext);
     w = IGraphics->TextLength(&rp, m_coordtext, len) + 8;

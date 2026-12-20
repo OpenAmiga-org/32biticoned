@@ -1472,6 +1472,81 @@ void CGUI :: UpdateTabs()
     }
 }
 
+/* The tab under (x, y) in the tabs gadget, from its help test (it
+   gives the tab's index); -1: none. */
+int CGUI :: TabAt(int32 x, int32 y)
+{
+    struct gpHitTest ht;
+    uint32 r;
+
+    if (m_tabsgad == NULL || MainWindow() == NULL)
+        return -1;
+    ht.MethodID = GM_HELPTEST;
+    ht.gpht_GInfo = NULL;
+    ht.gpht_Mouse.X = x;
+    ht.gpht_Mouse.Y = y;
+    r = IIntuition->DoGadgetMethodA(m_tabsgad, MainWindow(), NULL, (Msg)&ht);
+    if (r == GMR_NOHELPHIT || r == GMR_HELPHIT || (r & 0xFFFF0000) != GMR_HELPCODE || (int)(r & 0xFFFF) >= m_numdocs)
+        return -1;
+    return (int)(r & 0xFFFF);
+}
+
+/* A pick in the tabs' menu: for the tab it popped up over, which the
+   right-click made the current one (Close, Close others, Show in
+   explorer: the current one when it was beside the tabs). Changes are
+   asked about once for all. */
+void CGUI :: TabCommand(uint32 id)
+{
+    char rel[EXP_RELLEN];
+    int i, tab = TabAt(m_tabmx, m_tabmy), n = 0;
+    CProject *p, *keep;
+
+    if (tab < 0)
+        tab = m_curdoc;
+    if (tab < 0 || tab >= m_numdocs)
+        return;
+    keep = tab == m_curdoc ? m_proj : m_docs[tab].proj;
+    switch (id)
+    {
+    case TABM_CLOSE:
+        /* The right-click made it the current tab already. */
+        SwitchDoc(tab);
+        CloseDoc(TRUE);
+        break;
+    case TABM_CLOSEOTHERS:
+    case TABM_CLOSEALL:
+        for (i = 0; i < m_numdocs; i++)
+            if ((id == TABM_CLOSEALL || i != tab) && (i == m_curdoc ? m_changed : m_docs[i].changed))
+                n++;
+        if (n > 0 && Ask(MainWindow(), "%ld icon(s) have changes that are not saved.", "Close anyway|Cancel", (APTR)n) == 0)
+            break;
+        for (i = m_numdocs - 1; i >= 0; i--)
+        {
+            p = i == m_curdoc ? m_proj : m_docs[i].proj;
+            if (id == TABM_CLOSEALL || p != keep)
+            {
+                SwitchDoc(i);
+                CloseDoc(FALSE);
+            }
+        }
+        break;
+    case TABM_SHOW:
+        if (m_projfile[0] == '\0' || !m_hasexplorer)
+        {
+            Ask(MainWindow(), "No project is open.", "OK", NULL);
+            break;
+        }
+        if (!InProject(keep, rel, sizeof(rel)))
+        {
+            Ask(MainWindow(), "\"%s\"\nis not in the project.", "OK", (APTR)IDOS->FilePart(keep->GetName()));
+            break;
+        }
+        BuildExplorer(rel, keep->IsImage() ? EXP_PICTURE : EXP_ICON);
+        break;
+    }
+    UpdateTabs();
+}
+
 /* The buttons and menu items that need an icon are disabled while no
    icon is open. */
 void CGUI :: UpdateGadgets()
@@ -1560,11 +1635,14 @@ void CGUI :: UpdateGadgets()
     /* Copy to the other image, in the previews' menus: icons only. */
     for (i = 0; i < 2; i++)
     {
-        Object *item = m_prevmenu[i] == NULL ? NULL :
-            (Object *)IIntuition->IDoMethod(m_prevmenu[i], MM_FINDID, 0, PREVM_COPY);
+        for (uint32 id = PREVM_COPY; id <= PREVM_SWAP; id++)
+        {
+            Object *item = m_prevmenu[i] == NULL ? NULL :
+                (Object *)IIntuition->IDoMethod(m_prevmenu[i], MM_FINDID, 0, id);
 
-        if (item != NULL)
-            IIntuition->SetAttrs(item, MA_Disabled, state != 0 && state != 5, TAG_DONE);
+            if (item != NULL)
+                IIntuition->SetAttrs(item, MA_Disabled, state != 0 && state != 5, TAG_DONE);
+        }
     }
     /* A new icon from a picture: in image tabs only. */
     if (image)
@@ -2044,6 +2122,17 @@ int CGUI :: Handle()
     }
     if (m_ctxselnode != NULL)
         ContextSelect();
+    if (m_tabsel)
+    {
+        int t = TabAt(m_tabmx, m_tabmy);
+
+        m_tabsel = FALSE;
+        if (t >= 0 && t != m_curdoc)
+        {
+            SwitchDoc(t);
+            UpdateTabs();
+        }
+    }
     if (refresh)
     {
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -2368,9 +2457,13 @@ int CGUI :: Handle()
                         {
                             if (id == PREVM_COPY)
                                 CopyToOtherImage(context == &m_prevctx[0] ? 0 : 1);
+                            else if (id == PREVM_SWAP)
+                                SwapImages();
                             else
                                 SetPreviewBackground(id - 1);
                         }
+                        else if (context == &m_tabctx)
+                            TabCommand(id);
                         else
                             ExplorerCommand(id, context);
                     }
@@ -2457,6 +2550,10 @@ int CGUI :: Handle()
         if (returncode != CLOSE_APP && !SwitchScreen())
             returncode = CLOSE_APP;
     }
+    /* For the explorer's menu (on Intuition's task): whether exactly
+       two pictures are selected. */
+    if (returncode != CLOSE_APP)
+        CountSelectedPictures();
     return returncode;
 }
 
