@@ -43,7 +43,8 @@ Notes:
       the open one.
 - [ ] Open an icon from outside the project: its tab name is in
       italics. Project > Add to Project... copies it into a drawer you
-      choose, and the tab is then the copy.
+      choose in the same drawer tree as Move... (section 3), and the
+      tab is then the copy. The window is wide enough for its title.
 - [ ] In a project, Save writes the `.iced` file, and Save with Layers
       is disabled. Export Icon... writes the `.info` and asks before
       replacing one. "Don't ask again" stops the question, and Project
@@ -89,7 +90,8 @@ Notes:
 ### Looks
 
 - [ ] Drawers, icons and pictures are listed; `build` is not. Shared
-      comes first in bold, with a gold drawer.
+      comes first in bold, with a gold drawer; drawers inside Shared
+      have the gold drawer too.
 - [ ] Each icon shows its tiny image, as the layers look now. Drawers
       show a small Amiga drawer. Pictures show a small picture with
       their type (PNG, JPG, ...).
@@ -136,6 +138,12 @@ Notes:
       it), New drawer...
 - [ ] Open, Export, Rename... (name.info and name.iced together; open
       tabs follow), Move..., Delete... (closes the entry's tabs).
+- [ ] The Move... window (also F6) shows only the project's drawers,
+      in a tree like the explorer's: the project's drawer at the top,
+      and in it Shared first in bold and gold, with drawer pictures. The drawer the entry is in is selected. Cursor
+      keys, Home, End and the mouse wheel work; double-click, OK or
+      Return moves; Esc, Cancel and the close gadget move nothing.
+      For several entries the title says "Move 2 entries to".
 - [ ] Cut, Copy, Paste: cut entries are greyed until pasted; a copy in
       the same drawer is called `name_copy`, then `name_copy2`; a
       drawer pasted on itself gets its copy beside it. Amiga+V pastes
@@ -192,8 +200,16 @@ Notes:
 - [ ] Rename a drawer in Shared, or move it or one of its layers
       within Shared: the icons using its layers follow. Moving it out
       of Shared or deleting it asks first, with the number of icons.
+- [ ] In those two windows, Add, OK or Return with a drawer selected
+      does nothing but beep; the window stays open.
+- [ ] Change and save a shared layer that is in a drawer of Shared: the
+      icons using it show the change at once.
+- [ ] Add to Project... into a drawer of Shared: an icon with one layer
+      becomes a shared layer there; one with more layers is refused.
 - [ ] An ordinary drawer moved or pasted into Shared is refused; a
       copy of a drawer of Shared pasted outside is an ordinary drawer.
+- [ ] Very deep drawers in Shared: a shared layer whose path there
+      would be 251 characters or longer is refused with a message.
 
 Notes:
 
@@ -224,7 +240,8 @@ with unsaved changes, and reports at the end.
       Replace all or Skip existing.
 - [ ] Make layered: icons with only a `.info` get a `.iced`, and the
       `.info` stays.
-- [ ] Shared layer...: add it at the bottom, add it at the top, or
+- [ ] Shared layer...: choose the layer in the tree (drawers of Shared
+      included), then add it at the bottom, add it at the top, or
       remove it.
 - [ ] Icon data...: only ticked parts change. Try Set tool type
       (NAME=value) and Remove tool type.
