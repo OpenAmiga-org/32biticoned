@@ -567,22 +567,36 @@ icon; it can't get more layers. Build leaves the drawer out.
 
 In the explorer's menu (right mouse button):
 
-   New shared layer...  (below the last entry, or over Shared) asks
-                        for a name and a size and opens the new,
-                        empty shared layer.
+   New shared layer...  (below the last entry, or over Shared or a
+                        drawer in it) asks for a name and a size
+                        and opens the new, empty shared layer.
    Shared layer from .info...  (below the last entry, or over
-                        Shared) turns an icon (name.info) you choose
-                        into a shared layer.
+                        Shared or a drawer in it) turns an icon
+                        (name.info) you choose into a shared layer.
 
 You can also move an icon into Shared. An icon with only name.info
 becomes a shared layer (its tab must be closed); an .iced file must
 have one layer of its own. Otherwise iconed says "A shared layer must
 have only one defined layer".
 
+@{b}Drawers in Shared@{ub}
+
+Shared can have drawers, to sort many shared layers (Badges, Frames,
+...), and drawers in them. Make one with New drawer... over Shared or
+over one of its drawers; they show the gold drawer too. A shared layer
+in a drawer is called by its path, such as Badges/Round, in the icons
+and the lists. Renaming or moving such a drawer within Shared renames
+its layers in every icon that uses them; moving it out of Shared or
+deleting it asks first, as for one layer. Only drawers made in Shared
+(or copies of them) can be in it: another drawer moved or pasted into
+Shared is refused ("Only icons can be shared layers").
+
 @{b}Using one@{ub}
 
 In an icon of the project, the @{b}Add shared@{ub} button of the
-@{"Layers" LINK Layers} panel lists the shared layers; the one you add
+@{"Layers" LINK Layers} panel shows the shared layers as Shared does in
+the explorer, with their pictures and drawers (double-click one or use
+Add); the one you add
 goes at the bottom, under the icon's own layers (choose it and use
 Move up to raise it). Its row shows the name of its file in italics
 with " - shared" after it. The icon keeps only where the layer
@@ -694,8 +708,8 @@ its drawers (not "build"; Shared (".shared" on disk), the drawer of
 @{"shared layers" LINK Shared}, comes first in bold), its icons and its
 pictures. Each icon shows
 its image (its layers as they are now), scaled down to the height of
-the text. A drawer shows a small drawer (Shared a gold one), a picture
-a small picture with its type on it (PNG, IFF, JPG, GIF, BMP, TIF,
+the text. A drawer shows a small drawer (Shared and its drawers a
+gold one), a picture a small picture with its type on it (PNG, IFF, JPG, GIF, BMP, TIF,
 WEBP, TGA, by its name's ending; none for other types). An icon's name tells
 its state: italic for an icon with only name.info (no layers kept yet),
 green for one with only name.iced (not exported yet), blue for one
@@ -768,7 +782,7 @@ menu:
    New shared layer...  Makes a @{"shared layer" LINK Shared}.
    Shared layer from .info...  An icon you choose becomes a
                     shared layer (below the last entry, or over
-                    Shared).
+                    Shared or a drawer in it).
    Open             Opens the icon or the picture.
    New icon from image...  For a picture: a new icon from all of it.
    Transparency...  For a picture with a palette: the Transparency
@@ -795,7 +809,8 @@ menu:
                     itself gets its copy beside it. A copy is of
                     what is saved. Cut entries move, once (what
                     could not move stays to paste). Into Shared only
-                    icons go, as new shared layers.
+                    icons go, as new shared layers (and copies of
+                    Shared's own drawers).
    Move...          Moves the entry to another drawer of the project,
                     chosen in a tree of the project's drawers that
                     works like the explorer (double-click or OK).
@@ -839,7 +854,8 @@ what it did and names the icons it left out or could not change.
                     its images as the first layer, as opening and
                     saving it would do. The .info files stay as they
                     are.
-   Shared layer...  Choose a shared layer and whether to add it at the
+   Shared layer...  Choose a shared layer (in a tree like Shared in
+                    the explorer) and whether to add it at the
                     bottom (a base, such as a drawer), add it at the
                     top (a badge), or remove it. Icons that have it
                     already, or do not use it, stay as they are. Only

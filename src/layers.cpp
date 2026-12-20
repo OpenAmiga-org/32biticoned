@@ -133,12 +133,12 @@ BOOL CGUI :: SharedDir(char *out, size_t size)
     return m_projfile[0] != '\0' && ProjPath(SHARED_DIR, "", out, size);
 }
 
-/* An entry right in the shared drawer: "Shared/foo". */
+/* An entry in the shared drawer or a drawer in it: ".shared/foo". */
 static BOOL SharedRel(const char *rel)
 {
     size_t n = strlen(SHARED_DIR);
 
-    return strncasecmp(rel, SHARED_DIR, n) == 0 && rel[n] == '/' && strchr(rel + n + 1, '/') == NULL;
+    return strncasecmp(rel, SHARED_DIR, n) == 0 && rel[n] == '/' && rel[n + 1] != '\0';
 }
 
 /* A tab that is a shared layer's own file: locked to one layer. */
@@ -238,84 +238,21 @@ int CGUI :: SharedUsers(const char *name, const char *newname)
             CProject *p = i == m_curdoc ? m_proj : m_docs[i].proj;
 
             for (int j = 0; !p->IsImage() && j < p->GetNumLayers(); j++)
-                if (p->IsShared(j) && strcasecmp(p->GetLayer(j)->shared, name) == 0)
-                {
-                    struct IconLayer *l = p->GetLayer(j);
+            {
+                struct IconLayer *l = p->GetLayer(j);
+                char to[SHAREDNAMELEN];
 
-                    snprintf(l->shared, SHAREDNAMELEN, "%s", newname);
-                    snprintf(l->name, LAYERNAMELEN, "%s", newname);
+                if (p->IsShared(j) && CProject::SharedMatch(l->shared, name, newname, to))
+                {
+                    snprintf(l->shared, SHAREDNAMELEN, "%s", to);
+                    snprintf(l->name, LAYERNAMELEN, "%s", to);
                 }
+            }
         }
-        SharedSaved(newname);
+        /* A drawer in the shared drawer: all of its layers. */
+        SharedSaved(name[0] != '\0' && name[strlen(name) - 1] == '/' ? NULL : newname);
     }
     return n;
-}
-
-/* The project's shared layers (one-layer .iced files in dir) by name,
-   as listbrowser nodes whose user data is the name (strdup). Returns
-   how many; free the list with FreeSharedLayerList. */
-int SharedLayerList(const char *dir, struct List *list)
-{
-    struct Node *node;
-    struct ExamineData *ed;
-    APTR ctx;
-    char path[1024], name[SHAREDNAMELEN], *r;
-    int count = 0;
-    BOOL sh;
-
-    IExec->NewList(list);
-    if ((ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, dir,
-            EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) != NULL)
-    {
-        while ((ed = IDOS->ExamineDir(ctx)) != NULL)
-        {
-            if (!EXD_IS_FILE(ed) || EXD_IS_LINK(ed) || !HasSuffix(ed->Name, LAYERS_SUFFIX))
-                continue;
-            snprintf(path, sizeof(path), "%s", dir);
-            if (!IDOS->AddPart(path, ed->Name, sizeof(path)) || CProject::IcedLayers(path, &sh) != 1 || sh)
-                continue;
-            snprintf(name, sizeof(name), "%.*s", (int)(strlen(ed->Name) - strlen(LAYERS_SUFFIX)), ed->Name);
-            if ((r = strdup(name)) == NULL)
-                continue;
-            if ((node = IListBrowser->AllocListBrowserNode(1, LBNA_UserData, r,
-                    LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, name, TAG_DONE)) == NULL)
-            {
-                free(r);
-                continue;
-            }
-            /* By name. */
-            {
-                struct Node *at;
-                char *o;
-
-                for (at = list->lh_Head; at->ln_Succ != NULL; at = at->ln_Succ)
-                {
-                    o = NULL;
-                    IListBrowser->GetListBrowserNodeAttrs(at, LBNA_UserData, &o, TAG_DONE);
-                    if (o != NULL && strcasecmp(o, name) > 0)
-                        break;
-                }
-                IExec->Insert(list, node, at->ln_Pred);
-            }
-            count++;
-        }
-        IDOS->ReleaseDirContext(ctx);
-    }
-    return count;
-}
-
-void FreeSharedLayerList(struct List *list)
-{
-    struct Node *node;
-    char *r;
-
-    for (node = list->lh_Head; node->ln_Succ != NULL; node = node->ln_Succ)
-    {
-        r = NULL;
-        IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-        free(r);
-    }
-    IListBrowser->FreeListBrowserList(list);
 }
 
 /* A shared layer of the project (one-layer .iced files in its shared
@@ -324,13 +261,12 @@ void FreeSharedLayerList(struct List *list)
    shared layer is not painted in the icon. */
 void CGUI :: AddSharedLayer()
 {
-    struct List list;
-    struct Node *node;
-    struct Gadget *lb = NULL;
+    struct RelList rels = {NULL, 0, 0};
+    struct TreeNode *first = NULL;
     struct IconLayer *l;
-    Object *dlg;
-    char dir[1024], name[SHAREDNAMELEN], *r;
-    int s, count = 0;
+    Object *dlg, *tree;
+    char dir[1024], name[SHAREDNAMELEN];
+    int s;
 
     if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj) || !SharedDir(dir, sizeof(dir)))
         return;
@@ -339,13 +275,8 @@ void CGUI :: AddSharedLayer()
         Ask(MainWindow(), "An icon can have %ld layers at most.", "OK", (APTR)(long)MAXLAYERS);
         return;
     }
-    count = SharedLayerList(dir, &list);
-    if (count == 0)
-    {
-        Ask(MainWindow(), "This project has no shared layers yet.\n"
-            "Make one with New shared layer... in the explorer.", "OK", NULL);
+    if ((tree = SharedTree(&rels, &first)) == NULL)
         return;
-    }
     dlg = WindowObject,
         WA_Title, "Add shared layer",
         WA_ScreenTitle, "32BitIconEd",
@@ -359,15 +290,9 @@ void CGUI :: AddSharedLayer()
         WINDOW_RefWindow, MainWindow(),
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddChild, lb = (struct Gadget *)ListBrowserObject,
-                GA_ID, DLG_LIST,
-                GA_RelVerify, TRUE,
-                LISTBROWSER_Labels, &list,
-                LISTBROWSER_ShowSelected, TRUE,
-                LISTBROWSER_SelectedNode, list.lh_Head,
-            EndObject,
-            CHILD_MinWidth, 220,
-            CHILD_MinHeight, 160,
+            LAYOUT_AddChild, tree,
+            CHILD_MinWidth, 240,
+            CHILD_MinHeight, 200,
             LAYOUT_AddChild, HGroupObject,
                 LAYOUT_AddChild, ButtonObject, GA_ID, DLG_OK, GA_RelVerify, TRUE, GA_Text, "_Add", EndObject,
                 CHILD_WeightedWidth, 0,
@@ -379,21 +304,11 @@ void CGUI :: AddSharedLayer()
         EndGroup,
     EndObject;
     name[0] = '\0';
-    if (dlg != NULL)
-    {
-        if (RunDialog(dlg, NULL, lb))
-        {
-            node = NULL;
-            r = NULL;
-            IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)lb, (uint32 *)&node);
-            if (node != NULL)
-                IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-            if (r != NULL)
-                snprintf(name, sizeof(name), "%s", r);
-        }
-        IIntuition->DisposeObject(dlg);
-    }
-    FreeSharedLayerList(&list);
+    /* The tree goes with the window, or went when it failed. */
+    if (dlg != NULL && RunDialog(dlg, NULL, (struct Gadget *)tree, NULL, NULL, first))
+        SharedPicked(tree, name, sizeof(name));
+    IIntuition->DisposeObject(dlg);
+    FreeRels(&rels);
     if (name[0] == '\0')
         return;
     CancelStroke();
@@ -894,6 +809,20 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
             path[strlen(path) - strlen(OLDLAYERS_SUFFIX)] = '\0';
         if (!HasSuffix(path, LAYERS_SUFFIX))
             strcat(path, LAYERS_SUFFIX);
+        /* Into the shared drawer: its path there is the name the icons
+           keep, which must fit. */
+        {
+            char dir[1024];
+            size_t dl;
+
+            if (SharedDir(dir, sizeof(dir)) && strncasecmp(path, dir, (dl = strlen(dir))) == 0 &&
+                path[dl] == '/' && strlen(path + dl + 1) >= SHAREDNAMELEN)
+            {
+                Ask(win, "The path of a shared layer in the shared drawer\n"
+                    "must be shorter than %ld characters.", "OK", (APTR)(long)(SHAREDNAMELEN - strlen(LAYERS_SUFFIX)));
+                return FALSE;
+            }
+        }
     }
     else if (HasSuffix(pn, OLDLAYERS_SUFFIX) && strlen(pn) - strlen(OLDLAYERS_SUFFIX) + sizeof(LAYERS_SUFFIX) <= sizeof(path))
     {
@@ -924,7 +853,7 @@ BOOL CGUI :: SaveLayers(BOOL ask, const char *to)
         char rel[EXP_RELLEN];
 
         if (InProject(m_proj, rel, sizeof(rel)))
-            SharedSaved(IDOS->FilePart(rel));
+            SharedSaved(rel + strlen(SHARED_DIR) + 1);     /* its path there */
     }
     return TRUE;
 }

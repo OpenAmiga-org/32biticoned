@@ -737,6 +737,13 @@ Each step is useful on its own.
       and add the shared layer anew. An icon keeps only a shared layer's
       place in the stack and whether it is shown; no offset per icon
       (pixels, both images, effects and name live in the shared file).
+      After it (user 2026-12-20): the shared drawer can have drawers, at
+      any depth, shown with the gold drawer; a shared layer in one is
+      named by its path there (Badges/Round). Renaming or moving such a
+      drawer within the shared drawer renames its layers in the icons;
+      out of it or deleted asks first. Only drawers made there (or
+      copies of them) can be in it. Add shared and Batch > Shared
+      layer show a tree with pictures (the explorer's gadget).
     - 12j. (Done) A Settings window, as the home for iconed's settings: Own
       Screen, Preview Background and Dark Mode move there from the
       Settings menu (kept in the config, as now). The right-click menu

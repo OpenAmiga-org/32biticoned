@@ -1961,6 +1961,42 @@ int CProject :: IcedLayers(const char *path, BOOL *shared)
     return ok && !in.bad && gothd && n == (int)hd.numlayers ? n : -1;
 }
 
+BOOL CProject :: GoodSharedName(const char *name)
+{
+    size_t n = strlen(name);
+
+    return n > 0 && n < SHAREDNAMELEN && name[0] != '/' && name[n - 1] != '/' &&
+        strchr(name, ':') == NULL && strstr(name, "//") == NULL;
+}
+
+BOOL CProject :: SharedMatch(const char *name, const char *oldname, const char *newname, char *out)
+{
+    size_t n;
+
+    if (oldname == NULL)
+    {
+        if (out != NULL)
+            snprintf(out, SHAREDNAMELEN, "%s", name);
+        return TRUE;
+    }
+    n = strlen(oldname);
+    if (n > 0 && oldname[n - 1] == '/')
+    {
+        if (strncasecmp(name, oldname, n) != 0)
+            return FALSE;
+        if (out != NULL && newname != NULL &&
+            snprintf(out, SHAREDNAMELEN, "%s%s", newname, name + n) >= SHAREDNAMELEN)
+            return FALSE;
+        return TRUE;
+    }
+    if (strcasecmp(name, oldname) != 0)
+        return FALSE;
+    if (out != NULL && newname != NULL &&
+        snprintf(out, SHAREDNAMELEN, "%s", newname) >= SHAREDNAMELEN)
+        return FALSE;
+    return TRUE;
+}
+
 int CProject :: SharedRefs(const char *path, const char *oldname, const char *newname)
 {
     struct IffIn in;
@@ -1972,11 +2008,6 @@ int CProject :: SharedRefs(const char *path, const char *oldname, const char *ne
 
     if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
         return -1;
-    if (newname != NULL)
-    {
-        memset(to, 0, sizeof(to));
-        strncpy(to, newname, SHAREDNAMELEN - 1);
-    }
     /* A rename looks first (pass 0) and writes only when every name
        fits (pass 1), so that a file is never half renamed. */
     for (pass = newname != NULL ? 0 : 1; pass < 2 && count >= 0; pass++)
@@ -1999,12 +2030,13 @@ int CProject :: SharedRefs(const char *path, const char *oldname, const char *ne
             if (!ReadLayr(&in, &ld))
                 break;
             /* oldname NULL: any shared layer. */
-            if (!(ld.flags & LAYER_SHARED) || (oldname != NULL && strcasecmp(ld.shared, oldname) != 0))
+            if (!(ld.flags & LAYER_SHARED) || !SharedMatch(ld.shared, oldname, NULL, NULL))
                 continue;
             count++;
             if (newname == NULL)
                 continue;
-            if (strlen(to) >= ld.sharedsize)
+            memset(to, 0, sizeof(to));
+            if (!SharedMatch(ld.shared, oldname, newname, to) || strlen(to) >= ld.sharedsize)
                 count = -1;
             /* The name in place: the file stays as it is otherwise. */
             else if (pass == 1 && (!IDOS->ChangeFilePosition(fh, ld.sharedat, OFFSET_BEGINNING) ||
@@ -2043,9 +2075,9 @@ BOOL CProject :: ReadShared(int i, const char *shareddir)
         ClearBitMap(i == m_curlayer ? m_alphabm[s] : l->alphabm[s]);
     }
     l->missing = TRUE;
-    /* A name only, never a path (a damaged file must not point
-       elsewhere). */
-    if (shareddir == NULL || !Buffers() || l->shared[0] == '\0' || strpbrk(l->shared, ":/") != NULL)
+    /* A path in the shared drawer, never one out of it (a damaged file
+       must not point elsewhere). */
+    if (shareddir == NULL || !Buffers() || !GoodSharedName(l->shared))
         goto done;
     snprintf(path, sizeof(path), "%s", shareddir);
     if (!IDOS->AddPart(path, l->shared, sizeof(path) - 8))
@@ -2124,7 +2156,7 @@ BOOL CProject :: ReloadShared(const char *shareddir, const char *only)
     BOOL any = FALSE;
 
     for (int i = 0; i < m_numlayers; i++)
-        if (IsShared(i) && (only == NULL || strcasecmp(m_layer[i]->shared, only) == 0))
+        if (IsShared(i) && SharedMatch(m_layer[i]->shared, only, NULL, NULL))
         {
             ReadShared(i, shareddir);
             any = TRUE;

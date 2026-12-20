@@ -376,21 +376,14 @@ enum {SHM_BOTTOM, SHM_TOP, SHM_REMOVE};
 BOOL CGUI :: AskBatchShared(char *name, size_t size, int *mode)
 {
     static CONST_STRPTR modes[] = {"Add at the bottom", "Add at the top", "Remove", NULL};
-    struct List list;
-    struct Node *node;
-    struct Gadget *lb = NULL, *ch = NULL;
-    char dir[1024], *r;
-    Object *dlg;
+    struct RelList rels = {NULL, 0, 0};
+    struct TreeNode *first = NULL;
+    struct Gadget *ch = NULL;
+    Object *dlg, *tree;
     BOOL ok = FALSE;
 
-    if (!SharedDir(dir, sizeof(dir)))
+    if ((tree = SharedTree(&rels, &first)) == NULL)
         return FALSE;
-    if (SharedLayerList(dir, &list) == 0)
-    {
-        Ask(MainWindow(), "This project has no shared layers yet.\n"
-            "Make one with New shared layer... in the explorer.", "OK", NULL);
-        return FALSE;
-    }
     dlg = WindowObject,
         WA_Title, "Shared layer in many icons",
         WA_ScreenTitle, "32BitIconEd",
@@ -404,15 +397,9 @@ BOOL CGUI :: AskBatchShared(char *name, size_t size, int *mode)
         WINDOW_RefWindow, MainWindow(),
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddChild, lb = (struct Gadget *)ListBrowserObject,
-                GA_ID, BID_LIST,
-                GA_RelVerify, TRUE,
-                LISTBROWSER_Labels, &list,
-                LISTBROWSER_ShowSelected, TRUE,
-                LISTBROWSER_SelectedNode, list.lh_Head,
-            EndObject,
+            LAYOUT_AddChild, tree,
             CHILD_MinWidth, 300,
-            CHILD_MinHeight, 160,
+            CHILD_MinHeight, 200,
             LAYOUT_AddChild, ch = (struct Gadget *)ChooserObject,
                 GA_ID, BID_MODE, GA_RelVerify, TRUE,
                 CHOOSER_LabelArray, modes,
@@ -429,29 +416,18 @@ BOOL CGUI :: AskBatchShared(char *name, size_t size, int *mode)
             CHILD_WeightedHeight, 0,
         EndGroup,
     EndObject;
-    name[0] = '\0';
-    if (dlg != NULL)
+    /* The tree goes with the window, or went when it failed. */
+    if (dlg != NULL && RunDialog(dlg, NULL, (struct Gadget *)tree, NULL, NULL, first) &&
+        SharedPicked(tree, name, size))
     {
-        if (RunDialog(dlg, NULL, lb))
-        {
-            uint32 sel = 0;
+        uint32 sel = 0;
 
-            node = NULL;
-            r = NULL;
-            IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)lb, (uint32 *)&node);
-            if (node != NULL)
-                IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &r, TAG_DONE);
-            IIntuition->GetAttr(CHOOSER_Selected, (Object *)ch, &sel);
-            if (r != NULL)
-            {
-                snprintf(name, size, "%s", r);
-                *mode = (int)sel;
-                ok = TRUE;
-            }
-        }
-        IIntuition->DisposeObject(dlg);
+        IIntuition->GetAttr(CHOOSER_Selected, (Object *)ch, &sel);
+        *mode = (int)sel;
+        ok = TRUE;
     }
-    FreeSharedLayerList(&list);
+    IIntuition->DisposeObject(dlg);
+    FreeRels(&rels);
     return ok;
 }
 

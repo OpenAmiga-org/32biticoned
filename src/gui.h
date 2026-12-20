@@ -129,8 +129,18 @@ struct Operation
 
 void FreeOperation(struct Node *node);
 /* The project's shared layers as listbrowser nodes (layers.cpp). */
-int SharedLayerList(const char *dir, struct List *list);
-void FreeSharedLayerList(struct List *list);
+/* Strings kept for a tree's nodes (their user data), freed together:
+   still there when the tree went with a window that failed. */
+struct RelList
+{
+    char **v;
+    int n, max;
+};
+char *KeepRel(struct RelList *l, const char *rel);
+void FreeRels(struct RelList *l);
+/* The shared layer selected in a tree from SharedTree: its name to out;
+   FALSE: a drawer or nothing is selected. */
+BOOL SharedPicked(Object *tree, char *out, size_t size);
 struct BatchIcon;
 struct BatchNotes;
 struct BatchSet;
@@ -167,8 +177,6 @@ struct PicSetting
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
 struct TreeNode;
 struct TreeEvent;
-struct RelList;
-
 struct ExpEntry
 {
     char rel[EXP_RELLEN];   /* from the project's drawer: "Gfx/foo"; "" is the root */
@@ -513,11 +521,17 @@ private:
         BOOL    PickDrawer(const char *title, const char *start, char *out, size_t size);
         void    AddDrawers(Object *tree, struct TreeNode *parent, const char *path, const char *rel,
                     int depth, struct RelList *rels);
+        int     AddSharedNodes(Object *tree, struct TreeNode *parent, const char *path, const char *pre,
+                    int depth, struct RelList *rels, struct TreeNode **first);
+        /* A tree of the project's shared layers for a window (GA_ID
+           DLG_LIST), its names kept in rels; first: the first layer.
+           NULL when there is none (said) or it could not be made. */
+        Object *SharedTree(struct RelList *rels, struct TreeNode **first);
         BOOL    IconExists(const char *rel);
         void    ExpNewIcon(const char *dirrel);
         void    ExpNewDrawer(const char *dirrel);
-        void    ExpNewShared();
-        void    ExpAddInfo();
+        void    ExpNewShared(const char *dirrel);
+        void    ExpAddInfo(const char *dirrel);
         BOOL    MakeSharedFrom(const char *info, const char *name);
         BOOL    MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name, BOOL rebuild = TRUE);
         void    MoveEntries(struct ExpEntry *list, int n, const char *dirrel);

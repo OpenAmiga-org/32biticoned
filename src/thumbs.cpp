@@ -280,7 +280,9 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
     /* A drawer or a picture: its symbol, kept as "\1" and its number. */
     if (e->kind != EXP_ICON)
     {
-        sym = e->kind == EXP_DRAWER ? (strcasecmp(e->rel, SHARED_DIR) == 0 ? SYM_SHARED : SYM_DRAWER) :
+        /* The shared drawer and the drawers in it: the shared symbol. */
+        sym = e->kind == EXP_DRAWER ? (strncasecmp(e->rel, SHARED_DIR, strlen(SHARED_DIR)) == 0 &&
+            (e->rel[strlen(SHARED_DIR)] == '\0' || e->rel[strlen(SHARED_DIR)] == '/') ? SYM_SHARED : SYM_DRAWER) :
             PictureSymbol(e->rel);
         snprintf(path, sizeof(path), "\1%d", sym);
     }

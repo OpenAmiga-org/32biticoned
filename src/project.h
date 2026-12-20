@@ -38,8 +38,8 @@ static inline struct BitMap *AllocARGB(uint32 width, uint32 height)
 #define MAXLAYERS 16
 #define LAYERNAMELEN 32
 /* Shared layers: .iced files with one layer in the project's drawer
-   SHARED_DIR; an icon's layer names one by its file's name there,
-   without .iced. */
+   SHARED_DIR or a drawer in it; an icon's layer names one by its path
+   there, without .iced (Badges/Round). */
 #define SHARED_DIR ".shared"        /* an unusual name: no clash with a drawer of the user's */
 #define SHARED_LABEL "Shared"       /* how the explorer shows it */
 #define SHAREDNAMELEN 256
@@ -87,7 +87,7 @@ struct IconLayer
         uint32 fxw[2], fxh[2];                  /* the icon size fxbuf was made at */
         BOOL fxrset[2];                         /* fxr: a part of fxbuf to make again */
         int fxr[2][4];                          /* x0, y0, x1, y1 */
-        /* A shared layer: its file's name in the shared drawer ("": a
+        /* A shared layer: its file's path in the shared drawer ("": a
            layer of the icon's own). Its pixels and effects are the
            file's, read when the icon is opened; missing: the file is
            not there (or not one layer), and nothing is drawn. */
@@ -301,8 +301,17 @@ public:
            shared: it has shared layers. */
         static int IcedLayers(const char *path, BOOL *shared = NULL);
         /* In an .iced file, the shared layers named oldname: renamed to
-           newname (NULL: only counted). Returns how many, -1 on error. */
+           newname (NULL: only counted). Returns how many, -1 on error.
+           An oldname ending in / is a drawer in the shared drawer: the
+           layers in it, and newname (ending in / too) takes its place. */
         static int SharedRefs(const char *path, const char *oldname, const char *newname);
+        /* Whether the shared layer name is oldname (as SharedRefs takes
+           it; NULL: any); out (SHAREDNAMELEN), when given: its new name
+           with newname. FALSE also when the new name does not fit. */
+        static BOOL SharedMatch(const char *name, const char *oldname, const char *newname, char *out);
+        /* A shared layer's name is a path in the shared drawer
+           (Badges/Round), never one that leads out of it. */
+        static BOOL GoodSharedName(const char *name);
     private:
         int ReadProject(char *name);
         int ReadIced(char *name);

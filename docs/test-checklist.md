@@ -182,6 +182,18 @@ Notes:
       first, then the icons show their shared layers as missing. A
       copy of it is an ordinary drawer called Shared.
 - [ ] Without a project open, an icon's shared layers are missing.
+- [ ] Drawers in Shared: New drawer... over Shared (or one of its
+      drawers) makes one, shown with the gold drawer. New shared
+      layer... and Shared layer from .info... over it put the layer
+      there.
+- [ ] Add shared and Batch > Shared layer... show the shared layers as
+      a tree with pictures; a double-click on a drawer picks nothing.
+      A layer in a drawer is called by its path (Badges/Round).
+- [ ] Rename a drawer in Shared, or move it or one of its layers
+      within Shared: the icons using its layers follow. Moving it out
+      of Shared or deleting it asks first, with the number of icons.
+- [ ] An ordinary drawer moved or pasted into Shared is refused; a
+      copy of a drawer of Shared pasted outside is an ordinary drawer.
 
 Notes:
 
