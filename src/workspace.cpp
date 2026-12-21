@@ -705,7 +705,8 @@ BOOL CGUI :: OpenProjectFile(const char *path)
 }
 
 /* Project/New project: asks for the drawer and the name, makes the
-   project file and the build drawer, and opens the project. */
+   project file, the build drawer and the shared drawer, and opens the
+   project. */
 BOOL CGUI :: NewProject(Object *refwin)
 {
     struct FileRequester *req;
@@ -794,13 +795,18 @@ BOOL CGUI :: NewProject(Object *refwin)
         IDOS->Delete(path);
         return FALSE;
     }
-    /* build/: where Build will write the icons. */
+    /* build/: where Build will write the icons; .shared/: the shared
+       drawer, there from the start (Shared in the explorer). */
     {
-        char build[1024];
+        static const char *const made[] = {"build", SHARED_DIR};
+        char sub[1024];
 
-        strcpy(build, dir);
-        if (IDOS->AddPart(build, "build", sizeof(build)) && !Exists(build) && (lock = IDOS->CreateDir(build)) != 0)
-            IDOS->UnLock(lock);
+        for (size_t i = 0; i < sizeof(made) / sizeof(made[0]); i++)
+        {
+            strcpy(sub, dir);
+            if (IDOS->AddPart(sub, made[i], sizeof(sub)) && !Exists(sub) && (lock = IDOS->CreateDir(sub)) != 0)
+                IDOS->UnLock(lock);
+        }
     }
     return OpenProjectFile(path);
 }

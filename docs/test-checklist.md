@@ -25,9 +25,9 @@ Notes:
 
 - [ ] Start iconed from Workbench without a file: the start window
       lists the last projects (empty the first time).
-- [ ] New project...: choose a drawer, type a name. `name.icedp` and a
-      `build` drawer appear in it; the project opens with the explorer
-      on the left.
+- [ ] New project...: choose a drawer, type a name. `name.icedp`, a
+      `build` drawer and a `.shared` drawer appear in it; the project
+      opens with the explorer on the left, Shared at the top.
 - [ ] Project > Close Project, then Open Project...: the same tabs open
       again, the same tab in front.
 - [ ] Start window: Open, Return, double-click, Remove from list, Open

@@ -574,8 +574,8 @@ A shared layer is one layer that many icons of a
 frame. Change it once, and every icon that uses it shows the change.
 
 The shared layers are the icons in the drawer ".shared" at the top of
-the project, which the explorer shows as Shared (iconed makes it when
-it is needed; the unusual name keeps a drawer of your own called
+the project, which the explorer shows as Shared (New project makes
+it, and iconed makes it again when it is needed; the unusual name keeps a drawer of your own called
 Shared from becoming it). Each is an ordinary
 .iced file with one layer, and you open and paint it like any other
 icon; it can't get more layers. Build leaves the drawer out.
@@ -688,7 +688,7 @@ Choose the drawer in the requester and type the project's name in the
 File field (left empty, the drawer's name is used); a drawer name typed
 that does not exist yet is made. iconed writes name.icedp into the
 drawer and makes a drawer "build" beside it, where Build writes the
-icons.
+icons, and the drawer Shared (".shared" on disk) for shared layers.
 
 @{b}Open, close and the session@{ub}
 
