@@ -933,6 +933,17 @@ Each step is useful on its own.
         its font. So it is kept as text in the .iced file (a text
         layer, perhaps) and drawn again when it changes, not only
         stored as pixels.
+    - 14g. Shared layers in an icon (asked for by the user 2026-12-21,
+      so they are taken; how they work is decided before work starts):
+      - Local effects on a shared layer: an icon can give a shared layer
+        effects of its own, which replace the shared file's effects in
+        that icon only; the icon still takes the layer's pixels from
+        the shared file, so changes to the drawing still show. The
+        .iced file keeps the local effects with the layer's place.
+      - Make local: turns a shared layer in an icon into an ordinary
+        layer of the icon, a copy of the shared pixels (and effects)
+        as they are then; later changes to the shared file no longer
+        show in that icon.
 15. A possible work item (user 2026-12-21), not decided yet: an ARexx
     port, so other programs and scripts can automate icon handling
     with iconed. docs/arexx.md is the proposed interface, sent to other
