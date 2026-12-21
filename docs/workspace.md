@@ -914,6 +914,14 @@ Each step is useful on its own.
         palette, for icon sets that must match.
       - Contrast check: a warning when an icon is too faint on a light
         or a dark backdrop.
+    - 14f. Text tool (asked for by the user 2026-12-21, so it is taken;
+      how it works is decided before work starts):
+      - Writes text in the icon with a chosen font, size and style.
+      - Effects on the text, as on a layer (Glow, Shadow, Outline, ...).
+      - The text stays editable: it can be changed at will later, also
+        its font. So it is kept as text in the .iced file (a text
+        layer, perhaps) and drawn again when it changes, not only
+        stored as pixels.
 
 ## Later, depending on feedback
 
