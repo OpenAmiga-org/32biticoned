@@ -138,6 +138,9 @@ Notes:
       it), New drawer...
 - [ ] Open, Export, Rename... (name.info and name.iced together; open
       tabs follow), Move..., Delete... (closes the entry's tabs).
+- [ ] While dragging in the explorer (also out onto a preview) the
+      pointer is the drag-and-drop pointer; after the drop, Esc or the
+      right button it is the normal one again.
 - [ ] Delete, Rename, Move (drag or Move...) and Copy + Paste a
       drawer that has an icon of the same name beside it
       (Drawer.info): only the drawer is renamed, moved, copied or
