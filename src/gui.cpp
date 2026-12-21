@@ -3263,6 +3263,7 @@ void CGUI :: FreeImages()
             IGraphics->FreeBitMap(m_imagebm[m_numimages][1]);
     }
     m_closeimage = NULL;
+    m_splash = NULL;
     memset(m_fximage, 0, sizeof(m_fximage));
 }
 

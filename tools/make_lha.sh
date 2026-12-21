@@ -10,7 +10,8 @@
 #   32biticoned.info              drawer icon
 #   32biticoned/
 #     iconed(.info)               the program (stripped)
-#     Images/                     toolbar images for systems without AISS
+#     Images/                     toolbar images for systems without AISS,
+#                                 and the start window picture (splash)
 #     GettingStarted.guide(.info) the manual
 #     beta2-changes.readme(.info) what is new since 2.0 beta 1
 #     LICENSE(.info)              MIT licence

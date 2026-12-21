@@ -281,6 +281,7 @@ private:
         BOOL    m_tabchanged;
         struct Gadget *m_tabsgad;
         Object *m_closeimage;
+        Object *m_splash;               /* the start window's picture; freed with the images */
         Object *m_fximage[10];                  /* Effects and Transform windows: undo, redo, the four arrows,
                                                    turn left, right, half, centre */
         Object *m_images[MAXIMAGES];
@@ -707,6 +708,7 @@ public:
                 m_curdoc = -1;
                 m_tabsgad = NULL;
                 m_closeimage = NULL;
+                m_splash = NULL;
                 memset(m_fximage, 0, sizeof(m_fximage));
                 m_numimages = 0;
                 m_gadsoff = 0;

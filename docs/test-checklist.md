@@ -24,6 +24,7 @@ Notes:
 ## 1. Start-up and projects
 
 - [ ] Start iconed from Workbench without a file: the start window
+      shows the 32BitIconEd picture above the list, as wide as it, and
       lists the last projects (empty the first time).
 - [ ] New project...: choose a drawer, type a name. `name.icedp`, a
       `build` drawer and a `.shared` drawer appear in it; the project

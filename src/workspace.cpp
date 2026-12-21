@@ -1115,6 +1115,10 @@ void CGUI :: StartWindow()
 
     FillRecent(&labels, m_cfg);
     n = m_cfg->GetNumRecent();
+    /* The picture above the list, as wide and high as it (kept with the
+       other images until they are freed); none when it can't be read. */
+    if (m_splash == NULL)
+        m_splash = MakeImage("PROGDIR:Images/splash", NULL);
     ci = IListBrowser->AllocLBColumnInfo(3,
             LBCIA_Column, 0, LBCIA_Title, "Project", LBCIA_Weight, 28,
             LBCIA_Column, 1, LBCIA_Title, "Drawer", LBCIA_Weight, 50,
@@ -1133,6 +1137,11 @@ void CGUI :: StartWindow()
         WINDOW_RefWindow, mainw,
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
+            LAYOUT_HorizAlignment, LALIGN_CENTER,
+            m_splash != NULL ? LAYOUT_AddImage : TAG_IGNORE, m_splash,
+            m_splash != NULL ? CHILD_NoDispose : TAG_IGNORE, TRUE,
+            m_splash != NULL ? CHILD_WeightedHeight : TAG_IGNORE, 0,
+            m_splash != NULL ? CHILD_WeightedWidth : TAG_IGNORE, 0,
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
                 LAYOUT_Label, "Recent projects",
