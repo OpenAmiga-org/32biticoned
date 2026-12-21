@@ -2056,9 +2056,16 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 EditUndo(TRUE);
         }
         /* Del: the selected part of the current layer made transparent. */
-        else if (ie->ie_Code == 0x46 && !m_stroking && !(ie->ie_Qualifier & IEQUALIFIER_REPEAT) &&
+        else if (ie->ie_Code == 0x46 && !m_stroking &&
             !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
-            DeleteSelected();
+        {
+            /* Held: once (repeats may come without their qualifier). */
+            if (!(ie->ie_Qualifier & IEQUALIFIER_REPEAT) && ie->ie_Code != brushkey)
+            {
+                brushkey = ie->ie_Code;
+                DeleteSelected();
+            }
+        }
         else if (m_mode == GADID_BRUSH && !m_stroking &&
             !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
         {

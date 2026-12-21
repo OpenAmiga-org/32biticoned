@@ -1606,6 +1606,7 @@ void CGUI :: NewIconFromSelection()
     uint32 *buf, *img[2];
     int32 x0, y0, x1, y1, w, h, j;
     int s;
+    CProject *src = m_proj;
 
     if (m_proj == NULL)
         return;
@@ -1672,7 +1673,7 @@ void CGUI :: NewIconFromSelection()
                 memcpy(img[s] + (j - y0) * w, buf + j * SIZE + x0, w * 4);
         }
         /* No new tab (too many): this one keeps its selection. */
-        if (!OpenNewIcon(img[0], img[1], w, h, path))
+        if (!OpenNewIcon(img[0], img[1], w, h, path) && m_proj == src)
         {
             m_hassel = TRUE;
             m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
