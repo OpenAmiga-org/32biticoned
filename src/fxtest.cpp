@@ -14,7 +14,8 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
 {
     return a->on == b->on && a->p.brightness == b->p.brightness && a->p.glow == b->p.glow &&
         a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
-        a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor;
+        a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor &&
+        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor;
 }
 
 int main()
@@ -30,15 +31,17 @@ int main()
 
     /* Round trip, with negative values. */
     FxReset(&a.p);
-    a.on = LFX_GLOW | LFX_SHADOW;
+    a.on = LFX_GLOW | LFX_SHADOW | LFX_OUTLINE;
     a.p.brightness = -40;
+    a.p.outline = 3;
+    a.p.outlinecolor = 0xABCDEF;
     a.p.glow = 5;
     a.p.shadowx = -3;
     a.p.shadowy = 4;
     a.p.shadowsoft = 25;
     a.p.shadowcolor = 0x123456;
     LayerFxPack(&a, buf);
-    CHECK(buf[0] == 0 && buf[3] == (LFX_GLOW | LFX_SHADOW), "switches big endian");
+    CHECK(buf[0] == 0 && buf[3] == (LFX_GLOW | LFX_SHADOW | LFX_OUTLINE), "switches big endian");
     CHECK(buf[4] == 0xFF && buf[7] == (uint8_t)-40, "brightness big endian");
     memset(&b, 0x55, sizeof(b));
     LayerFxUnpack(&b, buf, LFX_WORDS);
@@ -62,6 +65,9 @@ int main()
     /* Fewer words (an older writer): the missing ones are 0. */
     LayerFxUnpack(&b, buf, 3);
     CHECK(b.on == a.on && b.p.brightness == -40 && b.p.glow == 5 && b.p.shadowx == 0 && b.p.shadowcolor == 0, "three words");
+    /* Seven words (2.0 beta 2): no outline. */
+    LayerFxUnpack(&b, buf, 7);
+    CHECK(b.p.shadowcolor == 0x123456 && b.p.outline == 0 && b.p.outlinecolor == 0, "seven words: no outline");
 
     /* Out of range values are brought into range. */
     memset(&b, 0, sizeof(b));
@@ -72,9 +78,12 @@ int main()
     b.p.shadowy = -99;
     b.p.shadowsoft = 500;
     b.p.shadowcolor = 0xFF00FF00;
+    b.p.outline = 77;
+    b.p.outlinecolor = 0xFF112233;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
-    CHECK(b.on == (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW), "unknown switches dropped");
+    CHECK(b.on == (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE), "unknown switches dropped");
+    CHECK(b.p.outline == FX_OUTLINE_MAX && b.p.outlinecolor == 0x112233, "outline clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -93,6 +102,41 @@ int main()
         CHECK(dst[0] == 0, "far corner clear");
     }
 
+    /* An outline around a solid square: in its colour, opaque up to its
+       width, outside the square only, nothing beyond. */
+    {
+        static uint32_t src[20 * 20], dst[20 * 20];
+        int x, y;
+
+        for (y = 8; y < 12; y++)
+            for (x = 8; x < 12; x++)
+                src[y * 20 + x] = 0xFF00FF00;
+        memset(&a, 0, sizeof(a));
+        a.on = LFX_OUTLINE;
+        a.p.outline = 2;
+        a.p.outlinecolor = 0x0000FF;
+        LayerFxParams(&a, &p);
+        CHECK(p.outline == 2 && p.outlinecolor == 0x0000FF, "outline params");
+        CHECK(LayerFxActive(&a), "outline active");
+        CHECK(FxApply(src, dst, 20, 20, 20, &p), "FxApply outline");
+        CHECK(dst[9 * 20 + 9] == 0xFF00FF00 && dst[8 * 20 + 8] == 0xFF00FF00, "the square stays");
+        CHECK(dst[9 * 20 + 7] == 0xFF0000FF && dst[9 * 20 + 6] == 0xFF0000FF, "two pixels of outline left of it");
+        CHECK(dst[9 * 20 + 13] == 0xFF0000FF && dst[13 * 20 + 9] == 0xFF0000FF, "and right and below");
+        CHECK(dst[9 * 20 + 5] == 0 && dst[9 * 20 + 14] == 0, "nothing beyond the width");
+        CHECK((dst[6 * 20 + 6] >> 24) > 0 && (dst[6 * 20 + 6] >> 24) < 255, "a round, smooth corner");
+        CHECK((dst[6 * 20 + 6] & 0xFFFFFF) == 0x0000FF, "the corner in the outline colour");
+        a.on = 0;
+        CHECK(!LayerFxActive(&a), "outline off: not active");
+        LayerFxParams(&a, &p);
+        CHECK(p.outline == 0, "outline off: not in params");
+        /* The outline is made before the glow: the glow goes around it. */
+        a.on = LFX_OUTLINE | LFX_GLOW;
+        a.p.glow = 2;
+        LayerFxParams(&a, &p);
+        FxApply(src, dst, 20, 20, 20, &p);
+        CHECK(dst[9 * 20 + 6] == 0xFF0000FF && (dst[9 * 20 + 5] >> 24) != 0, "glow outside the outline");
+    }
+
     /* How far the effects reach. */
     memset(&a, 0, sizeof(a));
     CHECK(LayerFxReach(&a) == 0, "reach: none");
@@ -108,6 +152,10 @@ int main()
     a.on = LFX_SHADOW;
     a.p.shadowsoft = 0;
     CHECK(LayerFxReach(&a) == 3, "reach: sharp shadow");
+    a.on = LFX_SHADOW | LFX_OUTLINE | LFX_GLOW;
+    a.p.outline = 4;
+    a.p.glow = 5;
+    CHECK(LayerFxReach(&a) == 4 + 5 + 3, "reach: outline, glow and shadow add up");
 
     /* A rectangle worked out on its own is exactly what the whole
        picture gives there, for every effect and near the edges. */
@@ -133,6 +181,8 @@ int main()
             p.shadowy = (t % 4) - 1;
             p.shadowsoft = (t * 7) % (FX_SOFT_MAX + 1);
             p.shadowcolor = 0x204060;
+            p.outline = t % (FX_OUTLINE_MAX + 1);
+            p.outlinecolor = 0xC08020;
             FxApply(src, full, 80, 80, 80, &p);
             memset(part, 0x5A, sizeof(part));
             seed = seed * 1103515245 + 12345;

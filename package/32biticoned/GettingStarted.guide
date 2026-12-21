@@ -31,7 +31,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
-   @{" Effects            " LINK Effects}  Brightness, glow, shadow
+   @{" Effects            " LINK Effects}  Brightness, outline, glow, shadow
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Undo and redo      " LINK Undo}  Taking changes back
    @{" The menus          " LINK Menus}  Every menu item
@@ -976,8 +976,8 @@ what it did and names the icons it left out or could not change.
                     layer, the bottom layer or the layer of a name you
                     give (icons without it are named at the end), on
                     the normal image, the selected one or both. Each
-                    effect (Brightness, Glow, Shadow) is left as it
-                    is, set to the values given, or turned off;
+                    effect (Brightness, Outline, Glow, Shadow) is left
+                    as it is, set to the values given, or turned off;
                     changing a value sets it. Only icons with a .iced
                     file have layers with effects: use Make layered
                     first. A shared layer's effects are its own file's
@@ -1047,11 +1047,21 @@ pixels and the effects.
                 layers are offered: hidden layers are not shown
                 and not changed.
 
-Each effect has a switch, the checkbox in front of it. Switching an
-effect off keeps its settings for when it is switched on again.
+Each effect has a frame of its own, with its switch (the On
+checkbox), its sliders and its Default button. Switching an effect off
+keeps its settings for when it is switched on again.
 Moving a slider of an effect that is off switches it on.
 
    @{b}Brightness@{ub}   Left darker, right brighter.
+   @{b}Outline@{ub}      A line around the picture, outside it, in a
+                colour of its own: @{b}Width@{ub} 1 to 4 pixels (0
+                is none). Its edges are smooth, so curves stay round.
+                It lies behind the picture, so it shows through
+                wherever the picture is partly clear, at a smooth edge
+                and also inside a half clear part (as the glow does).
+                The @{b}Colour@{ub} button works as the shadow's
+                (below); a layer with no outline yet starts in
+                black.
    @{b}Glow@{ub}         A yellow glow around the picture, wider to
                 the right; off at the left end.
    @{b}Shadow@{ub}       A half transparent copy of the picture behind
@@ -1069,21 +1079,23 @@ Moving a slider of an effect that is off switches it on.
                 colour you choose there is the chosen layer's shadow
                 colour and also the current colour of the main
                 window. Close the window to go back to the effects.
-                Each layer has its own shadow colour; a layer with
-                no effects yet starts with the current colour.
+                Each layer has its own shadow (and outline) colour; a
+                layer with no effects yet starts with the current
+                colour for its shadow.
 
 Each effect has a @{b}Default@{ub} button:
 
    - Brightness: back to 0.
+   - Outline: a thin black line (1 pixel), switched on.
    - Glow: the look of the AmigaOS 4 selected images (every colour
      84 darker and a 5 pixel glow), measured on the icons that come
      with AmigaOS 4; it switches brightness and glow on.
    - Shadow: the three sliders back to 0 and the shadow off (the
      colour stays).
 
-The effects are applied in that order: brightness, glow, shadow.
-So the brightness does not change the glow, and the glow casts a
-shadow too.
+The effects are applied in that order: brightness, outline, glow,
+shadow. So the brightness does not change the outline or the glow,
+the glow goes around the outline, and both cast a shadow too.
 
 The buttons at the bottom:
 
@@ -1157,8 +1169,10 @@ pixel middles and pixel corners.
    @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
                 about the marker, 50% to 150%. Its
                 @{b}Default@{ub} button shrinks the picture just
-                enough for a 5 pixel glow to fit, or to 90% when it
-                fits already.
+                enough for a 5 pixel glow to fit (around the
+                layer's outline, when it has one; with Whole icon,
+                around the widest outline of the icon's own
+                layers), or to 90% when it fits already.
    @{b}Rotate@{ub}       Turns the picture about the marker,
                 clockwise to the right (-179 to 180 degrees).
                 The turn buttons under the slider turn it a

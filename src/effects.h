@@ -1,7 +1,7 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
-/* Image effects: size, brightness, glow and shadow, applied in that order to an
+/* Image effects: size, brightness, outline, glow and shadow, applied in that order to an
    ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
    Amiga calls, so it can be tested on any machine. */
 
@@ -14,6 +14,7 @@
 #define FX_SIZE_MAX     150
 #define FX_SHADOW_MAX   16
 #define FX_SOFT_MAX     40  /* tenths: 0.0 to 4.0 */
+#define FX_OUTLINE_MAX  4   /* outline width in pixels */
 
 struct FxParams
 {
@@ -23,6 +24,8 @@ struct FxParams
     int shadowx, shadowy;   /* shadow offset in pixels */
     int shadowsoft;         /* shadow softness in tenths, 0 = sharp */
     uint32_t shadowcolor;   /* 0x00RRGGBB */
+    int outline;            /* outline width in pixels, 0 = none */
+    uint32_t outlinecolor;  /* 0x00RRGGBB */
     /* No shadow when the offset and the softness are all 0. */
 };
 
@@ -86,6 +89,7 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
 #define LFX_BRIGHT      1
 #define LFX_GLOW        2
 #define LFX_SHADOW      4
+#define LFX_OUTLINE     8
 
 struct LayerFx
 {
@@ -106,10 +110,11 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p);
 int LayerFxReach(const struct LayerFx *f);
 
 /* In project files: LFX_WORDS 32 bit big endian numbers (the switches,
-   brightness, glow, shadow x, y, softness, colour). Unpack takes `n`
+   brightness, glow, shadow x, y, softness, colour, outline width,
+   outline colour; the last two since 2.0 beta 3). Unpack takes `n`
    words, as many as the file has: missing ones are 0 and extra ones are
    left out; values out of range are brought into it. */
-#define LFX_WORDS       7
+#define LFX_WORDS       9
 void LayerFxPack(const struct LayerFx *f, uint8_t *out);
 void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
 

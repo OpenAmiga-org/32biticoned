@@ -1,4 +1,4 @@
-/* Image effects: size, brightness, glow and shadow. See effects.h. */
+/* Image effects: size, brightness, outline, glow and shadow. See effects.h. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +33,8 @@ void FxReset(struct FxParams *p)
     p->shadowy = 0;
     p->shadowsoft = 0;
     p->shadowcolor = 0x000000;  /* callers set the colour they use */
+    p->outline = 0;
+    p->outlinecolor = 0x000000;
 }
 
 static inline int clamp255(int v)
@@ -450,6 +452,77 @@ static int glow(uint32_t *img, int w, int h, int stride, int width)
     return 1;
 }
 
+/* ---- outline ------------------------------------------------------- */
+
+/* A line `width` pixels wide in `color` around the picture, outside it:
+   the picture's shape grown by `width` (with smooth edges, so a curve
+   stays round), behind the picture. Where the picture is partly clear,
+   the line shows through, as it does under a smooth edge. */
+static int outline(uint32_t *img, int w, int h, int stride, int width, uint32_t color)
+{
+    float *line = (float *)malloc((size_t)w * h * sizeof(float));
+    struct Offset *offs = (struct Offset *)malloc((2 * width + 1) * (2 * width + 1) * sizeof(struct Offset));
+    double cr = (color >> 16) & 0xFF, cg = (color >> 8) & 0xFF, cb = color & 0xFF;
+    int x, y, i, noffs = 0;
+
+    if (line == NULL || offs == NULL)
+    {
+        free(line); free(offs);
+        return 0;
+    }
+    /* The offsets within reach and how much of a pixel there the line
+       covers: all of it up to `width` pixels from a pixel of the
+       picture, then fading out over the next pixel. */
+    for (y = -width; y <= width; y++)
+        for (x = -width; x <= width; x++)
+        {
+            double a = width + 1.0 - sqrt((double)(x * x + y * y));
+            if (a > 0.0)
+            {
+                offs[noffs].dx = x;
+                offs[noffs].dy = y;
+                offs[noffs].a = a > 1.0 ? 1.0 : a;
+                noffs++;
+            }
+        }
+    qsort(offs, noffs, sizeof(struct Offset), cmpoffset);
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            double best = 0.0;
+            if ((img[y * stride + x] >> 24) != 255)
+                for (i = 0; i < noffs && offs[i].a * 255.0 > best; i++)
+                {
+                    int xx = x + offs[i].dx, yy = y + offs[i].dy;
+                    double v;
+                    if (xx < 0 || yy < 0 || xx >= w || yy >= h)
+                        continue;
+                    v = (img[yy * stride + xx] >> 24) * offs[i].a;
+                    if (v > best)
+                        best = v;
+                }
+            line[y * w + x] = (float)(best / 255.0);
+        }
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            uint32_t c = img[y * stride + x];
+            double fa = (c >> 24) / 255.0, la = line[y * w + x], oa, k;
+
+            if (fa >= 1.0 || la * (1.0 - fa) * 255.0 < 0.5)
+                continue;
+            /* The picture over the line. */
+            oa = fa + la * (1.0 - fa);
+            k = la * (1.0 - fa);
+            img[y * stride + x] = (uint32_t)clamp255((int)(oa * 255.0 + 0.5)) << 24 |
+                (uint32_t)clamp255((int)((((c >> 16) & 0xFF) * fa + cr * k) / oa + 0.5)) << 16 |
+                (uint32_t)clamp255((int)((((c >> 8) & 0xFF) * fa + cg * k) / oa + 0.5)) << 8 |
+                (uint32_t)clamp255((int)(((c & 0xFF) * fa + cb * k) / oa + 0.5));
+        }
+    free(line); free(offs);
+    return 1;
+}
+
 /* ---- shadow -------------------------------------------------------- */
 
 #define SHADOW_ALPHA 0.5    /* half transparent */
@@ -631,7 +704,9 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
                     (uint32_t)clamp255((int)((c >> 8) & 0xFF) + p->brightness) << 8 |
                     (uint32_t)clamp255((int)(c & 0xFF) + p->brightness);
             }
-    if (p->glow > 0)
+    if (p->outline > 0)
+        ok = outline(dst, w, h, stride, p->outline, p->outlinecolor);
+    if (ok && p->glow > 0)
         ok = glow(dst, w, h, stride, p->glow);
     if (ok && (p->shadowx != 0 || p->shadowy != 0 || p->shadowsoft > 0))
         ok = shadow(dst, w, h, stride, p->shadowx, p->shadowy, p->shadowsoft, p->shadowcolor);
@@ -642,13 +717,15 @@ int LayerFxActive(const struct LayerFx *f)
 {
     return ((f->on & LFX_BRIGHT) && f->p.brightness != 0) ||
         ((f->on & LFX_GLOW) && f->p.glow > 0) ||
+        ((f->on & LFX_OUTLINE) && f->p.outline > 0) ||
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
 
 int LayerFxStored(const struct LayerFx *f)
 {
     return f->on != 0 || f->p.brightness != 0 || f->p.glow != 0 || f->p.shadowx != 0 ||
-        f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0;
+        f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0 ||
+        f->p.outline != 0 || f->p.outlinecolor != 0;
 }
 
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
@@ -665,6 +742,9 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
         p->shadowsoft = f->p.shadowsoft;
     }
     p->shadowcolor = f->p.shadowcolor;
+    if (f->on & LFX_OUTLINE)
+        p->outline = f->p.outline;
+    p->outlinecolor = f->p.outlinecolor;
 }
 
 int LayerFxReach(const struct LayerFx *f)
@@ -680,8 +760,12 @@ int FxReach(const struct FxParams *pp)
     struct FxParams p = *pp;
     int r = 0, sx, sy, blur = 0;
 
+    /* The outline comes first; the glow and the shadow are made from the
+       picture with it, so the reaches add up. */
+    if (p.outline > 0)
+        r = p.outline;
     if (p.glow > 0)
-        r = p.glow;
+        r += p.glow;
     if (p.shadowx != 0 || p.shadowy != 0 || p.shadowsoft > 0)
     {
         sx = p.shadowx < 0 ? -p.shadowx : p.shadowx;
@@ -714,6 +798,8 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[4] = (uint32_t)f->p.shadowy;
     v[5] = (uint32_t)f->p.shadowsoft;
     v[6] = f->p.shadowcolor;
+    v[7] = (uint32_t)f->p.outline;
+    v[8] = f->p.outlinecolor;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -737,11 +823,13 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
         v[i] = i < n ? (uint32_t)in[4 * i] << 24 | (uint32_t)in[4 * i + 1] << 16 |
             (uint32_t)in[4 * i + 2] << 8 | in[4 * i + 3] : 0;
     FxReset(&f->p);
-    f->on = v[0] & (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW);
+    f->on = v[0] & (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE);
     f->p.brightness = inrange((int32_t)v[1], FX_BRIGHT_MIN, FX_BRIGHT_MAX);
     f->p.glow = inrange((int32_t)v[2], 0, FX_GLOW_MAX);
     f->p.shadowx = inrange((int32_t)v[3], -FX_SHADOW_MAX, FX_SHADOW_MAX);
     f->p.shadowy = inrange((int32_t)v[4], -FX_SHADOW_MAX, FX_SHADOW_MAX);
     f->p.shadowsoft = inrange((int32_t)v[5], 0, FX_SOFT_MAX);
     f->p.shadowcolor = v[6] & 0xFFFFFF;
+    f->p.outline = inrange((int32_t)v[7], 0, FX_OUTLINE_MAX);
+    f->p.outlinecolor = v[8] & 0xFFFFFF;
 }

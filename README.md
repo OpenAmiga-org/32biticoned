@@ -118,6 +118,7 @@ The OpenAmiga.org project page described the goal like this:
   - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
   - The brush can be turned and flipped from the toolbar (also Z, Shift+Z, X and Y), turned to any angle and sized from 50% to 150% (also [, ], - and +), and paints in one of five modes: Normal, Replace, Colour, Erase and Behind.
   - Filled ellipse tool.
+  - Outline effect: a line around the picture, 1 to 4 pixels wide, in a colour of its own, live like the other effects (also in Batch > Effects).
   - Shadow effect in the current colour, with horizontal and vertical offset and softness, and a Colour button that opens a colour window; image buttons for Undo and Redo in the Effects window.
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.
   - GettingStarted.guide rewritten for 2.0.

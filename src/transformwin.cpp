@@ -552,10 +552,25 @@ void CGUI :: Transform()
                         TfPush(tf, gad);
                         break;
                     case TFID_SIZEDEF:
-                        /* Small enough for the glow to fit; a little
+                        /* Small enough for the glow to fit, around the
+                           outline of the layer (or the widest of the
+                           icon's own layers) when it has one; a little
                            smaller when it fits already. */
-                        TfGet(tf, gad, &t);
-                        t.size = FxDefaultSize(tf->whole ? tf->flat : l->src, tf->pv.w, tf->pv.h, 256, fx_default_glow);
+                        {
+                            int room = 0, k;
+
+                            for (k = 0; k < tf->n; k++)
+                                if (tf->whole ? !m_proj->IsShared(k) : k == tf->sel)
+                                {
+                                    const struct LayerFx *lf = m_proj->GetLayerFx(k, m_state);
+
+                                    if ((lf->on & LFX_OUTLINE) && lf->p.outline > room)
+                                        room = lf->p.outline;
+                                }
+                            TfGet(tf, gad, &t);
+                            t.size = FxDefaultSize(tf->whole ? tf->flat : l->src, tf->pv.w, tf->pv.h, 256,
+                                fx_default_glow + room);
+                        }
                         if (t.size == 100)
                             t.size = 90;
                         TfSet(tf, gad, win, &t);

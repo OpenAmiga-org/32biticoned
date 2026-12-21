@@ -41,8 +41,8 @@ The source code, test versions and bug reports are at
   data (type, default tool, tool types, position).
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
-- Live effects per layer (brightness, glow, shadow) and a Transform
-  window (size, rotation, flips, moves).
+- Live effects per layer (brightness, outline, glow, shadow) and a
+  Transform window (size, rotation, flips, moves).
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
   filled rectangle, ellipse, filled ellipse, filled polygon, select,
   brush and a pipette, with pen sizes and anti-alias.
@@ -174,10 +174,13 @@ effects (older iconed versions can't open an .iced file with
 effects). Each effect has a switch that keeps its settings while it is
 off. The Layer chooser picks the layer the sliders work on: the window
 starts with each layer's effects, and each layer has its own Undo
-while the window is open and its own shadow colour. Hidden layers are
-left out: they are not shown, offered or changed.
+while the window is open and its own shadow and outline colours.
+Hidden layers are left out: they are not shown, offered or changed.
 
 - Brightness: left darker, right brighter.
+- Outline: a line 1 to 4 pixels wide around the picture, outside it,
+  with smooth edges, in a colour of its own (Colour button, as for the
+  shadow); its Default button gives a thin black line.
 - Glow: a yellow glow around the picture, wider to the right; off at
   the left end. Its Default button sets the glow and the darkness of
   the AmigaOS 4 selected images (every colour 84 darker, a 5 pixel
@@ -194,9 +197,10 @@ left out: they are not shown, offered or changed.
   Default button sets the three sliders back to 0 and switches the
   shadow off.
 
-The effects are applied in that order (brightness, glow, shadow),
-so the brightness does not change the glow, and the glow casts a shadow
-too. The Undo and Redo buttons (the same images as in the toolbox) step
+The effects are applied in that order (brightness, outline, glow,
+shadow), so the brightness does not change the outline or the glow, the
+glow goes around the outline, and both cast a shadow too. The Undo and
+Redo buttons (the same images as in the toolbox) step
 through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
 Undo for each layer, in turn with its painting) and Cancel leaves the
@@ -270,6 +274,9 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
   (also [, ], - and +), and paints in one of five modes: Normal,
   Replace, Colour, Erase and Behind.
 - Filled ellipse tool.
+- Outline effect: a line around the picture, 1 to 4 pixels wide, in a
+  colour of its own, live like the other effects (also in Batch >
+  Effects).
 - Shadow effect in the current colour, with horizontal and vertical
   offset and softness, and a Colour button that opens a colour window;
   image buttons for Undo and Redo in the Effects window.

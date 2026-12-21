@@ -944,13 +944,16 @@ Each step is useful on its own.
         layer of the icon, a copy of the shared pixels (and effects)
         as they are then; later changes to the shared file no longer
         show in that icon.
-    - Next (user 2026-12-21): 14b Outline, then 14f the text tool.
+    - Next (user 2026-12-21): 14b Outline (done 2026-12-21), then 14f
+      the text tool.
       Decided:
       - Outline: a live effect like Glow and Shadow, per layer and per
         image, with a switch, a width of 1 to 4 pixels, its own colour
         button and a Default button; outside the shape only (the
-        drawing stays untouched). Order: brightness, outline, glow,
-        shadow, so the glow and the shadow go around the outline too.
+        drawing stays untouched where it is opaque; like the glow, the
+        line shows through where the picture is partly clear).
+        Order: brightness, outline, glow, shadow, so the glow and the
+        shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,
         style, colour, anti-alias), placed with the arrow buttons,
