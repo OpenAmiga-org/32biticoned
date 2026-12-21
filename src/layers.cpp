@@ -193,6 +193,88 @@ BOOL CGUI :: SharedNote()
     return TRUE;
 }
 
+/* ---- text layers -------------------------------------------------------- */
+
+BOOL CGUI :: TextCurrentLayer()
+{
+    return m_proj != NULL && !m_proj->IsImage() && m_proj->GetNumLayers() > 0 &&
+        m_proj->IsText(m_proj->GetCurLayer(), m_state);
+}
+
+BOOL CGUI :: LockedCurrentLayer()
+{
+    return SharedCurrentLayer() || TextCurrentLayer();
+}
+
+BOOL CGUI :: LockedNote()
+{
+    if (SharedNote())
+        return TRUE;
+    if (!TextCurrentLayer())
+        return FALSE;
+    Ask(MainWindow(), "\"%s\" is a text layer: change it with the Text tool\n"
+        "(click on it), or right-click the layer list and\n"
+        "choose Make pixels to paint on it.", "OK",
+        m_proj->GetLayer(m_proj->GetCurLayer())->name);
+    return TRUE;
+}
+
+/* The arrow buttons on a text layer: its text moves by a pixel, in the
+   image you edit, as an undo step. */
+BOOL CGUI :: MoveText(int dx, int dy)
+{
+    struct TextParams t;
+
+    if (!TextCurrentLayer())
+        return FALSE;
+    t = *m_proj->GetLayer(m_proj->GetCurLayer())->text[m_state];
+    t.x += dx * 64;
+    t.y += dy * 64;
+    TextClamp(&t);
+    TextStoreNote(StoreText(m_state, &t), t.font);
+    ShowDoc();
+    return TRUE;
+}
+
+/* Says why StoreText failed (err) with font, if it did. */
+void CGUI :: TextStoreNote(int err, const char *font)
+{
+    if (err == 0)
+        return;
+    if (err == 1)
+        Ask(MainWindow(), "The font \"%s\" cannot be opened: the text is\n"
+            "left as it was. Choose another font in the Text window.", "OK",
+            (APTR)font);
+    else
+        Ask(MainWindow(), "Not enough memory: the text is left as it was.", "OK", NULL);
+}
+
+void CGUI :: MakePixels()
+{
+    int s, oldstate = m_state;
+
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0 ||
+        !m_proj->IsTextLayer(m_proj->GetCurLayer()))
+    {
+        IIntuition->DisplayBeep(NULL);
+        return;
+    }
+    if (Ask(MainWindow(), "Make the text layer \"%s\" an ordinary layer of pixels?\n"
+            "Its text can then not be edited any more (Undo takes it back).",
+            "Make pixels|Cancel", m_proj->GetLayer(m_proj->GetCurLayer())->name) == 0)
+        return;
+    CancelStroke();
+    for (s = 0; s < 2; s++)
+        if (m_proj->IsText(m_proj->GetCurLayer(), s) && StoreText(s, NULL) != 0)
+        {
+            Ask(MainWindow(), "Not enough memory: the layer is still text%s.", "OK",
+                (APTR)(s == 1 ? " in the selected image" : ""));
+            break;
+        }
+    m_state = oldstate;
+    LayersChanged();
+}
+
 /* The shared layer name was saved, renamed or deleted: the open icons
    that use it read it again. */
 void CGUI :: SharedSaved(const char *name)
@@ -471,6 +553,25 @@ void CGUI :: AddLayer()
     LayersChanged();
 }
 
+/* Takes the current layer away without asking (a new text layer that
+   got no text); the one below becomes current. */
+void CGUI :: DropCurrentLayer()
+{
+    struct IconLayer *l;
+    int cur;
+
+    if (m_proj == NULL || m_proj->GetNumLayers() <= 1)
+        return;
+    cur = m_proj->GetCurLayer();
+    SelectLayer(cur > 0 ? cur - 1 : 1);
+    if ((l = m_proj->RemoveLayer(cur)) != NULL)
+    {
+        FreeLayerUndo(l);
+        m_proj->FreeLayer(l);
+    }
+    LayersChanged();
+}
+
 void CGUI :: RemoveLayer()
 {
     struct Window *win;
@@ -529,7 +630,8 @@ void CGUI :: MergeLayer()
 
     /* Both layers must be shown: merging changes what is seen. */
     if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0 ||
-        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1))
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1) ||
+        m_proj->IsTextLayer(cur - 1))
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     upperfx = m_proj->LayerHasFx(cur);
@@ -624,7 +726,7 @@ void CGUI :: ApplyEffects()
     uint32 *buf;
     int cur;
 
-    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0 || SharedNote())
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0 || LockedNote())
         return;
     cur = m_proj->GetCurLayer();
     if (!LayerFxActive(m_proj->GetLayerFx(cur, m_state)))
@@ -694,6 +796,9 @@ void CGUI :: CopyToOtherImage(int from)
             0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
         fx = *m_proj->GetLayerFx(i, from);
         m_proj->SetLayerFx(i, to, &fx);
+        /* Its text too (out of memory: pixels there). */
+        if (!m_proj->SetLayerText(i, to, l->text[from]))
+            m_proj->SetLayerText(i, to, NULL);
         if (i == m_proj->GetCurLayer())
             continue;
         if (l->undobm[to] != NULL)
@@ -748,6 +853,12 @@ void CGUI :: SwapImages()
         fx = *m_proj->GetLayerFx(i, 0);
         m_proj->SetLayerFx(i, 0, m_proj->GetLayerFx(i, 1));
         m_proj->SetLayerFx(i, 1, &fx);
+        {
+            struct TextParams *t = l->text[0];
+
+            l->text[0] = l->text[1];
+            l->text[1] = t;
+        }
         if (i == m_proj->GetCurLayer())
             continue;
         for (s = 0; s < 2; s++)
@@ -871,7 +982,8 @@ void CGUI :: UpdateLayerList()
                 LBNCA_SoftStyle, shared ? FSF_ITALIC : FS_NORMAL,
                 red ? LBNCA_FGPen : TAG_IGNORE, m_redpen,
             LBNA_Column, 2,
-                LBNCA_Text, m_proj->LayerHasFx(i) ? "fx" : "",
+                LBNCA_Text, m_proj->IsTextLayer(i) ? (m_proj->LayerHasFx(i) ? "text fx" : "text") :
+                    m_proj->LayerHasFx(i) ? "fx" : "",
             TAG_DONE)) != NULL)
             IExec->AddTail(&m_layerlabels, node);
     }
@@ -890,9 +1002,10 @@ void CGUI :: UpdateLayerList()
     one = !off && IsSharedDoc(m_proj);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || one || n >= MAXLAYERS, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[1], win, NULL, GA_Disabled, off || n <= 1, TAG_DONE);
-    /* Not into a shared layer: it cannot change here. */
+    /* Not into a shared or text layer: it cannot change here. */
     IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0 ||
-        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1), TAG_DONE);
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1) ||
+        m_proj->IsTextLayer(cur - 1), TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off || m_proj->IsShared(cur), TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[4], win, NULL, GA_Disabled, off || cur >= n - 1, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[5], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);

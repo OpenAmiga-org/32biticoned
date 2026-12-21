@@ -1078,7 +1078,7 @@ void CGUI :: DropOnPreview(const struct TreeEvent *ev)
         IIntuition->DisplayBeep(m_s);
         return;
     }
-    if (SharedNote())
+    if (LockedNote())
         return;
     iw = m_proj->GetWidth();
     ih = m_proj->GetHeight();
@@ -1810,6 +1810,25 @@ static Object *TabMenu()
     return strip;
 }
 
+static Object *LayerMenu()
+{
+    Object *strip, *title, *item;
+
+    if ((strip = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ROOT, TAG_DONE)) == NULL)
+        return NULL;
+    if ((title = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_MENU,
+            MA_Label, "Layer", TAG_DONE)) == NULL)
+    {
+        IIntuition->DisposeObject(strip);
+        return NULL;
+    }
+    IIntuition->SetAttrs(strip, MA_AddChild, title, TAG_DONE);
+    if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+            MA_Label, "Make pixels (of a text layer)", MA_ID, LAYM_MAKEPIXELS, TAG_DONE)) != NULL)
+        IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    return strip;
+}
+
 /* The menus that pop up over the tree (made once; the hook only picks
    one), and the tree gadget's class. Items that need a later step come
    with it. */
@@ -1841,6 +1860,7 @@ void CGUI :: CreateContextMenus()
     m_prevmenu[0] = PreviewMenu(m_cfg->GetPreviewBg(), 0);
     m_prevmenu[1] = PreviewMenu(m_cfg->GetPreviewBg(), 1);
     m_tabmenu = TabMenu();
+    m_layermenu = LayerMenu();
 }
 
 /* Shows the background bg behind the previews, keeps it in the config
@@ -1886,6 +1906,9 @@ void CGUI :: FreeContextMenus()
     if (m_tabmenu != NULL)
         IIntuition->DisposeObject(m_tabmenu);
     m_tabmenu = NULL;
+    if (m_layermenu != NULL)
+        IIntuition->DisposeObject(m_layermenu);
+    m_layermenu = NULL;
     /* After the window (and so the tree) is gone. */
     FreeThumbs(TRUE);
     if (treeclass != NULL)
@@ -1944,6 +1967,18 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
             m_tabsel = TRUE;
             if (m_port != NULL && m_port->mp_SigTask != NULL)
                 IExec->Signal((struct Task *)m_port->mp_SigTask, 1L << m_port->mp_SigBit);
+            return;
+        }
+    }
+    /* Over the layer list: for the current layer. */
+    {
+        struct Gadget *g = m_layerlist;
+
+        if (g != NULL && m_layermenu != NULL && win->MouseX >= g->LeftEdge && win->MouseY >= g->TopEdge &&
+            win->MouseX < g->LeftEdge + g->Width && win->MouseY < g->TopEdge + g->Height)
+        {
+            msg->Menu = m_layermenu;
+            msg->Context = &m_layerctx;
             return;
         }
     }

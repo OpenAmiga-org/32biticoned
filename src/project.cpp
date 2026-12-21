@@ -50,6 +50,8 @@ void CProject :: FreeIcon()
             }
         }
         FreeFx(m_layer[i]);
+        free(m_layer[i]->text[0]);
+        free(m_layer[i]->text[1]);
         delete m_layer[i];
     }
     m_numlayers = 0;
@@ -914,6 +916,8 @@ void CProject :: FreeLayer(struct IconLayer *l)
             IGraphics->FreeBitMap(l->alphabm[s]);
     }
     FreeFx(l);
+    free(l->text[0]);
+    free(l->text[1]);
     delete l;
 }
 
@@ -1205,6 +1209,9 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
          EFFX   live effects (LayerFxPack): n words of the normal
                 image, then n of the selected one (size 8 n); left out
                 when the layer has none
+         TXTN   a text layer's text in the normal image (TextPack);
+                its NIMG is that text drawn
+         TXTS   the same for the selected image
          NIMG   the normal image, width x height ARGB
          SIMG   the selected image, the same
 
@@ -1227,6 +1234,8 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
 #define ID_SHRD IFF_ID('S', 'H', 'R', 'D')
 #define ID_SPOS IFF_ID('S', 'P', 'O', 'S')
 #define ID_EFFX IFF_ID('E', 'F', 'F', 'X')
+#define ID_TXTN IFF_ID('T', 'X', 'T', 'N')
+#define ID_TXTS IFF_ID('T', 'X', 'T', 'S')
 #define ID_NIMG IFF_ID('N', 'I', 'M', 'G')
 #define ID_SIMG IFF_ID('S', 'I', 'M', 'G')
 
@@ -1440,12 +1449,15 @@ struct LayrData
     int32 spos[2];
     uint32 nfx;
     uint8 fxw[2][64 * 4];
+    struct TextParams *text[2];     /* with wanttext: malloc'd, the caller
+                                       frees them (or keeps them) */
     int64 imgat[2];
     uint32 imgsize[2];
 };
 
-/* Reads the chunks of a FORM LAYR just entered. */
-static BOOL ReadLayr(struct IffIn *in, struct LayrData *ld)
+/* Reads the chunks of a FORM LAYR just entered; its texts only with
+   wanttext. */
+static BOOL ReadLayr(struct IffIn *in, struct LayrData *ld, BOOL wanttext = FALSE)
 {
     uint32 id, size;
 
@@ -1477,6 +1489,22 @@ static BOOL ReadLayr(struct IffIn *in, struct LayrData *ld)
             if (size % 8 != 0 || ld->nfx > 64 ||
                 !ReadAll(in->fh, ld->fxw[0], ld->nfx * 4) || !ReadAll(in->fh, ld->fxw[1], ld->nfx * 4))
                 in->bad = TRUE;
+        }
+        else if ((id == ID_TXTN || id == ID_TXTS) && wanttext && size <= TEXT_PACKMAX && ld->text[id == ID_TXTS] == NULL)
+        {
+            uint8 *buf = (uint8 *)malloc(size + 1);
+            struct TextParams *t = (struct TextParams *)malloc(sizeof(*t));
+
+            if (buf == NULL || t == NULL || !ReadAll(in->fh, buf, size))
+                in->bad = TRUE;
+            /* One that is not a text is left out: the layer is pixels. */
+            else if (TextUnpack(t, buf, (int)size))
+            {
+                ld->text[id == ID_TXTS] = t;
+                t = NULL;
+            }
+            free(buf);
+            free(t);
         }
         else if (id == ID_NIMG || id == ID_SIMG)
         {
@@ -1599,6 +1627,17 @@ int CProject :: SaveProject(char *name)
                 LayerFxPack(&l->fx[1], fxw[1]);
                 IffChunk(&o, ID_EFFX, fxw, sizeof(fxw));
             }
+            for (s = 0; s < 2; s++)
+                if (l->text[s] != NULL)
+                {
+                    uint8 *tb = (uint8 *)malloc(TEXT_PACKMAX);
+
+                    if (tb == NULL)
+                        o.ok = FALSE;
+                    else
+                        IffChunk(&o, s == 0 ? ID_TXTN : ID_TXTS, tb, (uint32)TextPack(l->text[s], tb));
+                    free(tb);
+                }
             for (s = 0; o.ok && s < 2; s++)
             {
                 IffBegin(&o, s == 0 ? ID_NIMG : ID_SIMG, 0);
@@ -1748,6 +1787,9 @@ int CProject :: ReadIced(char *name)
         return FAILURE;
     /* "Layer n" stays a sane number whatever the file says. */
     m_layerseq = hd.layerseq > (uint32)m_numlayers && hd.layerseq < 100000 ? hd.layerseq : m_numlayers;
+    /* The file keeps only the icon's pixels: the texts are drawn whole
+       again (beyond the icon's size too, for a larger size later). */
+    RenderTexts();
     /* CGUI::OpenLayers names it after the file; without a name, the
        file's is used here too. */
     SetName(iconname[0] != '\0' ? iconname : IDOS->FilePart(name));
@@ -1771,8 +1813,21 @@ BOOL CProject :: ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd)
     m_layer[m_numlayers++] = l;
     if (cur)
         m_curlayer = i;
-    if (!ReadLayr(in, &ld))
+    if (!ReadLayr(in, &ld, TRUE))
+    {
+        free(ld.text[0]);
+        free(ld.text[1]);
         return FALSE;
+    }
+    /* A text layer: its texts (its pixels are read below, as any
+       layer's); a shared one has none. */
+    for (s = 0; s < 2; s++)
+    {
+        if (!(ld.flags & LAYER_SHARED))
+            l->text[s] = ld.text[s];
+        else
+            free(ld.text[s]);
+    }
     /* No name: the one NewLayer gave it. */
     if (ld.name[0] != '\0')
         strcpy(l->name, ld.name);
@@ -2229,6 +2284,63 @@ BOOL CProject :: ReloadShared(const char *shareddir, const char *only)
             any = TRUE;
         }
     return any;
+}
+
+/* ---- text layers ------------------------------------------------------- */
+
+BOOL CProject :: SetLayerText(int i, int state, const struct TextParams *t)
+{
+    struct IconLayer *l = m_layer[i];
+
+    if (t == NULL)
+    {
+        free(l->text[state]);
+        l->text[state] = NULL;
+        return TRUE;
+    }
+    if (l->text[state] == NULL && (l->text[state] = (struct TextParams *)malloc(sizeof(*t))) == NULL)
+        return FALSE;
+    if (l->text[state] != t)
+        *l->text[state] = *t;
+    return TRUE;
+}
+
+int CProject :: RenderText(int i, int state)
+{
+    struct IconLayer *l = m_layer[i];
+    int err;
+
+    if (l->text[state] == NULL)
+        return 0;
+    if (!Buffers())
+        return 2;
+    /* All of the image, also beyond the icon's size (for a larger size). */
+    if ((err = TextRender(l->text[state], (uint32_t *)m_tmpbuf, LSIZE, LSIZE, LSIZE)) != 0)
+        return err;
+    PutPixels(m_tmpbuf, m_viewbuf, LayerBitMap(i, state), i == m_curlayer ? m_alphabm[state] : l->alphabm[state], LSIZE, LSIZE);
+    l->fxdirty[state] = TRUE;
+    return 0;
+}
+
+/* Every text drawn again (the ones whose font is missing keep their
+   pixels), all of each image. */
+void CProject :: RenderTexts()
+{
+    for (int i = 0; i < m_numlayers; i++)
+        for (int s = 0; s < 2; s++)
+            RenderText(i, s);
+}
+
+void CProject :: MoveTexts(int32 dx, int32 dy)
+{
+    for (int i = 0; i < m_numlayers; i++)
+        for (int s = 0; s < 2; s++)
+            if (m_layer[i]->text[s] != NULL)
+            {
+                m_layer[i]->text[s]->x += dx * 64;
+                m_layer[i]->text[s]->y += dy * 64;
+                TextClamp(m_layer[i]->text[s]);
+            }
 }
 
 struct IconLayer *CProject :: NewSharedLayer(const char *name)

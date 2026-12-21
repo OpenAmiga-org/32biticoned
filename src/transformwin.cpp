@@ -24,6 +24,7 @@
 #include "project.h"
 #include "effects.h"
 #include "fxwin.h"
+#include "workspace.h"
 
 enum
 {
@@ -43,6 +44,11 @@ struct TfLayer
     BOOL hidden;            /* left out of the picture, never changed */
     BOOL locked;            /* a shared layer: shown, never changed */
     BOOL shown;             /* dst holds its change (not out of memory) */
+    /* A text layer (in the image you edit): its text, and the text
+       with the change (drawn into dst), so that it stays text; NULL:
+       pixels. nofont: its font cannot be opened (its pixels turn). */
+    struct TextParams *text, *tout;
+    BOOL nofont;
 };
 
 struct TfState
@@ -140,6 +146,8 @@ static void TfFree(struct TfState *tf)
         {
             free(tf->layer[i].src);
             free(tf->layer[i].dst);
+            free(tf->layer[i].text);
+            free(tf->layer[i].tout);
         }
     free(tf->layer);
     free(tf->pv.comp);
@@ -160,6 +168,23 @@ static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct FxXform *t
     /* The pixels beyond the icon's size (kept for a larger size again)
        stay as they are: only w x h is transformed. */
     memcpy(l->dst, l->src, 256 * 256 * 4);
+    /* A text is drawn again with the change: sharp at any angle.
+       Without its font it stays as it is (Use leaves it so). */
+    if (l->text != NULL)
+    {
+        *l->tout = *l->text;
+        TextXformFx(l->tout, t, tf->pv.w, tf->pv.h);
+        int err = TextRender(l->tout, l->dst, 256, 256, 256);
+
+        if (err == 0)
+            return l->shown = TRUE;
+        /* Out of memory only now: shown unchanged, tried again next
+           time (Use says if it still fails). */
+        if (err == 1)
+            l->nofont = TRUE;
+        memcpy(l->dst, l->src, 256 * 256 * 4);
+        return l->shown = TRUE;
+    }
     FxTransform(l->src, l->dst, tf->pv.w, tf->pv.h, 256, t);
     return l->shown = TRUE;
 }
@@ -339,6 +364,20 @@ void CGUI :: Transform()
         l->hidden = m_proj->GetLayer(i)->hidden;
         l->locked = m_proj->IsShared(i);
         anylocked |= l->locked;
+        if (m_proj->IsText(i, m_state))
+        {
+            l->text = (struct TextParams *)malloc(sizeof(struct TextParams));
+            l->tout = (struct TextParams *)malloc(sizeof(struct TextParams));
+            if (l->text == NULL || l->tout == NULL)
+            {
+                /* Out of memory: its pixels turn. */
+                free(l->text);
+                free(l->tout);
+                l->text = l->tout = NULL;
+            }
+            else
+                *l->text = *m_proj->GetLayer(i)->text[m_state];
+        }
         FxXformReset(&l->hist[0]);
         if (!l->locked)
             for (int k = 0; k < 256 * 256; k++)
@@ -764,13 +803,27 @@ void CGUI :: Transform()
         /* Each changed layer in turn, as its own undo step; then the layer
            that was current before. */
         int cur = m_proj->GetCurLayer();
-        BOOL ok = TRUE, otherfailed = FALSE;
+        BOOL ok = TRUE, otherfailed = FALSE, nofont = FALSE;
 
         for (i = 0; i < tf->n && ok; i++)
             if (!tf->layer[i].locked && (tf->whole || (!tf->layer[i].hidden && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))))
             {
                 SelectLayer(i);
-                ok = ApplyImage((const uint32 *)tf->layer[i].dst);
+                /* A text layer keeps being text: its text changes. */
+                if (tf->layer[i].text != NULL && !tf->layer[i].nofont)
+                {
+                    if (tf->layer[i].shown)
+                    {
+                        int err = StoreText(m_state, tf->layer[i].tout);
+
+                        ok = err != 2;
+                        nofont |= err == 1;
+                    }
+                }
+                else if (tf->layer[i].text != NULL)
+                    nofont = TRUE;
+                else
+                    ok = ApplyImage((const uint32 *)tf->layer[i].dst);
             }
         if (ok && both)
         {
@@ -780,7 +833,22 @@ void CGUI :: Transform()
 
             IGraphics->InitRastPort(&rp);
             for (i = 0; i < tf->n && ok; i++)
-                if (!tf->layer[i].locked)
+                if (!tf->layer[i].locked && m_proj->IsText(i, other))
+                {
+                    struct TextParams t2 = *m_proj->GetLayer(i)->text[other];
+                    int err;
+
+                    TextXformFx(&t2, &tf->all.hist[tf->all.pos], tf->pv.w, tf->pv.h);
+                    SelectLayer(i);
+                    err = StoreText(other, &t2);
+                    if (err == 2)
+                    {
+                        ok = FALSE;
+                        otherfailed = TRUE;
+                    }
+                    nofont |= err == 1;
+                }
+                else if (!tf->layer[i].locked)
                 {
                     rp.BitMap = m_proj->LayerBitMap(i, other);
                     ri.Memory = tf->layer[i].src;
@@ -817,6 +885,10 @@ void CGUI :: Transform()
             IIntuition->EasyRequest(mainwin, &es, 0, m_proj->GetLayer(i - 1)->name,
                 otherfailed ? " in the other image" : both ? ",\nand the other image not at all" : "");
         }
+        else if (nofont)
+            Ask(mainwin, "A text layer's font cannot be opened: that text\n"
+                "was left as it was (its font can be chosen again\n"
+                "in the Text window).", "OK", NULL);
     }
     TfFree(tf);
 }

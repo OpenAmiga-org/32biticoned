@@ -10,6 +10,7 @@
 #include <intuition/classusr.h>
 #include <datatypes/pictureclass.h>
 #include "effects.h"
+#include "text.h"
 
 /* A bitmap that holds icon data: always 32-bit ARGB, whatever the
    screen's depth, so nothing is lost on a 16-bit screen. Only bitmaps
@@ -98,9 +99,21 @@ struct IconLayer
            arrow buttons move it), and the file's size when read. */
         int32 sharedx, sharedy;
         uint32 sharedw, sharedh;
+        /* A text layer: its text per image (NULL: pixels). Its pixels are
+           the text drawn (RenderText), kept in its images as any layer's
+           are, so they are there also without the font. */
+        struct TextParams *text[2];
 };
 
 void ClearBitMap(struct BitMap *bm);
+
+/* A Transform window change (FxTransform's, on a w x h icon) on a text. */
+static inline void TextXformFx(struct TextParams *o, const struct FxXform *t, int w, int h)
+{
+    int c2x = t->cx2 == FX_MIDDLE ? w : t->cx2, c2y = t->cy2 == FX_MIDDLE ? h : t->cy2;
+
+    TextXform(o, t->size, t->angle, t->flipx, t->flipy, c2x / 2.0, c2y / 2.0, t->dx, t->dy);
+}
 
 /* src over dst, both ARGB with straight (not premultiplied) alpha. */
 static inline uint32 OverPixel(uint32 d, uint32 s)
@@ -291,6 +304,19 @@ public:
         int LoadProject(char *name, const char *shareddir = NULL);
         /* Shared layers. */
         BOOL IsShared(int i) { return m_layer[i]->shared[0] != '\0'; }
+        /* Text layers: text in this image, or in either. */
+        BOOL IsText(int i, int state) { return m_layer[i]->text[state] != NULL; }
+        BOOL IsTextLayer(int i) { return m_layer[i]->text[0] != NULL || m_layer[i]->text[1] != NULL; }
+        /* Sets (copies; NULL: pixels again) a layer's text in an image,
+           without drawing it; FALSE: out of memory (left as it was). */
+        BOOL SetLayerText(int i, int state, const struct TextParams *t);
+        /* Draws a layer's text into its image: 0, or TextRender's error
+           (the image is then left as it was). */
+        int RenderText(int i, int state);
+        /* Every text layer moved by whole pixels, in both images (its
+           pixels are moved by the caller). */
+        void MoveTexts(int32 dx, int32 dy);
+        void RenderTexts();
         BOOL HasShared();
         /* The first shared layer whose file is missing, or -1. */
         int FirstMissing();

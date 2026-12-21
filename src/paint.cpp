@@ -20,6 +20,8 @@ extern struct RastPort arearp;
 void FreeOperation(struct Node *node)
 {
     free(((struct Operation *)node)->pixels);
+    free(((struct Operation *)node)->textold);
+    free(((struct Operation *)node)->textnew);
     IExec->FreeMem(node, sizeof(struct Operation));
 }
 
@@ -84,7 +86,7 @@ void CGUI :: Redo()
     int radius[2];
     int i, j;
 
-    BOOL fxmark = FALSE, hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
+    BOOL fxmark = FALSE, textmark = FALSE, hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
 
     CancelStroke();
     IGraphics->InitRastPort(&rp);
@@ -217,13 +219,20 @@ void CGUI :: Redo()
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
             fxmark = TRUE;
             break;
+        case OP_TEXT:
+            /* Drawn again: the same pixels (or the last ones, when the
+               font is gone). */
+            m_proj->SetLayerText(m_proj->GetCurLayer(), m_state, op->textnew);
+            m_proj->RenderText(m_proj->GetCurLayer(), m_state);
+            textmark = TRUE;
+            break;
         }
     }
     m_currentop[m_state] = op;
     CopyAlphaToARGB();
     m_begin = FALSE;
-    if (fxmark && m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx)
-        UpdateLayerList();
+    if ((fxmark && m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx) || textmark)
+        LayersChanged();
 }
 
 void CGUI :: Undo()
@@ -233,12 +242,13 @@ void CGUI :: Undo()
     int radius[2];
     int i, j;
 
-    BOOL hadfx;     /* the layer list's "fx" may change */
+    BOOL hadfx, hadtext;    /* the layer list's "fx" and "text" may change */
 
     CancelStroke();
     if (m_currentop[m_state] == NULL || m_undobm[m_state] == NULL)
         return;
     hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
+    hadtext = m_proj->IsText(m_proj->GetCurLayer(), m_state);
     MarkChanged();
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
@@ -247,6 +257,7 @@ void CGUI :: Undo()
     IGraphics->BltBitMap(m_undobm[m_state], 0, 0, m_proj->GetBitMap(m_state), 0, 0, 256, 256, 0xC0, 0xFF, NULL);
     CopyARGBToAlpha();
     UndoBaseEffects();
+    UndoBaseText();
     checkpoint = (struct Operation *)m_currentop[m_state]->node.ln_Succ;
     while (checkpoint->node.ln_Succ != NULL)
     {
@@ -258,8 +269,8 @@ void CGUI :: Undo()
     if (checkpoint->node.ln_Succ == NULL)
     {
         m_currentop[m_state] = NULL;
-        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx)
-            UpdateLayerList();
+        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || m_proj->IsText(m_proj->GetCurLayer(), m_state) != hadtext)
+            LayersChanged();
         return;
     }
     for (op = (struct Operation *)m_undobuffer[m_state].lh_TailPred; op != m_currentop[m_state]; op = (struct Operation *)op->node.ln_Pred)
@@ -370,12 +381,16 @@ void CGUI :: Undo()
         case OP_EFFECTS:
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
             break;
+        case OP_TEXT:
+            m_proj->SetLayerText(m_proj->GetCurLayer(), m_state, op->textnew);
+            m_proj->RenderText(m_proj->GetCurLayer(), m_state);
+            break;
         }
     }
     CopyAlphaToARGB();
     m_begin = FALSE;
-    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx)
-        UpdateLayerList();
+    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || m_proj->IsText(m_proj->GetCurLayer(), m_state) != hadtext)
+        LayersChanged();
 }
 
 /* The effects the undo list starts from (what its pixels in m_undobm
@@ -392,6 +407,68 @@ void CGUI :: UndoBaseEffects()
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxold);
             return;
         }
+}
+
+/* The same for the text: its pixels are in m_undobm already. */
+void CGUI :: UndoBaseText()
+{
+    struct Operation *op;
+
+    for (op = (struct Operation *)m_undobuffer[m_state].lh_TailPred; op->node.ln_Pred != NULL;
+        op = (struct Operation *)op->node.ln_Pred)
+        if (op->mode == OP_TEXT)
+        {
+            m_proj->SetLayerText(m_proj->GetCurLayer(), m_state, op->textold);
+            return;
+        }
+}
+
+static struct TextParams *CopyText(const struct TextParams *t, BOOL *ok)
+{
+    struct TextParams *c;
+
+    if (t == NULL)
+        return NULL;
+    if ((c = (struct TextParams *)malloc(sizeof(*c))) == NULL)
+        *ok = FALSE;
+    else
+        *c = *t;
+    return c;
+}
+
+int CGUI :: StoreText(int state, const struct TextParams *t)
+{
+    struct Operation *op;
+    int cur = m_proj->GetCurLayer(), oldstate = m_state, err;
+    BOOL ok = TRUE;
+    struct TextParams *old;
+
+    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) == NULL)
+        return 2;
+    op->mode = OP_TEXT;
+    old = m_proj->GetLayer(cur)->text[state];
+    op->textold = CopyText(old, &ok);
+    op->textnew = CopyText(t, &ok);
+    if (!ok || !m_proj->SetLayerText(cur, state, t))
+    {
+        FreeOperation((struct Node *)op);
+        return 2;
+    }
+    /* Drawn first: a font that cannot be opened changes nothing. */
+    if ((err = m_proj->RenderText(cur, state)) != 0)
+    {
+        m_proj->SetLayerText(cur, state, op->textold);
+        FreeOperation((struct Node *)op);
+        return err;
+    }
+    m_state = state;
+    MarkChanged();
+    FlushTop();
+    IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
+    m_currentop[m_state] = op;
+    StoreCheckpoint();
+    m_state = oldstate;
+    return 0;
 }
 
 void CGUI :: CopyBuffer(int state)
@@ -577,9 +654,33 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     /* A click in the view: keys are for it again, not the explorer. */
     if (selected)
         SetExpFocus(FALSE);
-    /* A picture is read-only, and so is a shared layer here: only Select
-       works on them. */
-    if ((m_proj->IsImage() || SharedCurrentLayer()) && m_mode != GADID_SELECT)
+    /* The Text tool: a click on the icon opens the Text window, after
+       this message (not from within the view's input). */
+    if (m_mode == GADID_TEXT)
+    {
+        if (selected && !m_textdown && !m_proj->IsImage() && mx >= 0 && my >= 0 &&
+            mx < box->Width / m_scale * m_scale && my < box->Height / m_scale * m_scale)
+        {
+            int32 x, y;
+            struct MyMessage *mymsg;
+
+            GetOffsets(&m_xoffset, &m_yoffset);
+            x = mx / m_scale + m_xoffset;
+            y = my / m_scale + m_yoffset;
+            if (x >= 0 && y >= 0 && x < (int32)m_proj->GetWidth() && y < (int32)m_proj->GetHeight() &&
+                (mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
+            {
+                mymsg->type = MYMSG_TEXT;
+                mymsg->value = (int)((x & 0xFFFF) | (y << 16));
+                IExec->PutMsg(m_port, (struct Message *)mymsg);
+            }
+        }
+        m_textdown = selected;
+        return;
+    }
+    /* A picture is read-only, and so is a shared or text layer here:
+       only Select works on them. */
+    if ((m_proj->IsImage() || LockedCurrentLayer()) && m_mode != GADID_SELECT)
         return;
     if (NewTool())
     {

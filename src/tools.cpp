@@ -1092,7 +1092,7 @@ void CGUI :: Paste()
 {
     int32 px, py, x0, y0, x1, y1, iw, ih;
 
-    if (m_proj == NULL || m_proj->IsImage() || g_clip == NULL || SharedNote())
+    if (m_proj == NULL || m_proj->IsImage() || g_clip == NULL || LockedNote())
         return;
     if (m_mode == GADID_FILLED_POLYGON)
         RestoreTemp();
@@ -1259,7 +1259,7 @@ void CGUI :: UpdateClipGadgets()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     /* An image tab is read-only: no Paste, no Brush; so is a shared
        layer in an icon. */
-    BOOL ro = m_proj != NULL && (m_proj->IsImage() || SharedCurrentLayer());
+    BOOL ro = m_proj != NULL && (m_proj->IsImage() || LockedCurrentLayer());
 
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PASTE], win, NULL, GA_Disabled,
         m_proj == NULL || g_clip == NULL || ro, TAG_DONE);
@@ -1275,7 +1275,7 @@ void CGUI :: UpdateClipGadgets()
 void CGUI :: UpdateEditMenu()
 {
     struct Window *win = MainWindow();
-    BOOL exp = ExplorerHasFocus(), ro = m_proj != NULL && (m_proj->IsImage() || SharedCurrentLayer());
+    BOOL exp = ExplorerHasFocus(), ro = m_proj != NULL && (m_proj->IsImage() || LockedCurrentLayer());
     BOOL on[3];
     static const int items[3] = {ITEM_CUT, ITEM_COPY, ITEM_PASTE};
 
@@ -1510,7 +1510,7 @@ void CGUI :: CropToSelection()
     uint32 *src, *dst;
     int32 x0, y0, x1, y1, w, h, ow, oh, y;
     int i, s, cur, oldstate = m_state, oldalpha = m_alphamode;
-    BOOL ok = TRUE;
+    BOOL ok = TRUE, nofont = FALSE;
     char text[200];
 
     if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj))
@@ -1553,7 +1553,31 @@ void CGUI :: CropToSelection()
     m_alphamode = 0;
     for (s = 0; s < 2 && ok; s++)
         for (i = 0; i < m_proj->GetNumLayers() && ok; i++)
-            if (!m_proj->IsShared(i))
+        {
+            int err = 1;
+
+            if (m_proj->IsText(i, s))
+            {
+                /* A text moves with the pixels and stays text: drawn
+                   again, so a part cut off comes back with a larger
+                   size. Without its font it becomes pixels, cropped
+                   as any layer's. */
+                struct TextParams t = *m_proj->GetLayer(i)->text[s];
+
+                t.x -= x0 * 64;
+                t.y -= y0 * 64;
+                TextClamp(&t);
+                SelectLayer(i);
+                m_state = s;
+                if ((err = StoreText(s, &t)) == 1)
+                {
+                    err = StoreText(s, NULL) != 0 ? 2 : 1;
+                    nofont |= err == 1;
+                }
+                if (err == 2)
+                    ok = FALSE;
+            }
+            if (err == 1 && ok && !m_proj->IsShared(i))
             {
                 rp.BitMap = m_proj->LayerBitMap(i, s);
                 ri.Memory = src;
@@ -1568,6 +1592,7 @@ void CGUI :: CropToSelection()
                 else
                     ok = FALSE;
             }
+        }
     m_state = oldstate;
     SelectLayer(cur);
     m_alphamode = oldalpha;
@@ -1580,7 +1605,8 @@ void CGUI :: CropToSelection()
         LayersChanged();
         Ask(MainWindow(), "Not enough memory to crop every layer: the icon\n"
             "keeps its size, and the layers cropped so far\n"
-            "are moved. Undo takes them back.", "OK", NULL);
+            "are moved. Undo takes them back.%s", "OK",
+            (APTR)(nofont ? "\nA text whose font is missing was made pixels." : ""));
         return;
     }
     /* A shared layer stays where it was on the picture: its place is
@@ -1600,6 +1626,10 @@ void CGUI :: CropToSelection()
     MarkChanged();
     LayersChanged();
     ShowDoc();
+    if (nofont)
+        Ask(MainWindow(), "A text's font is not on this Amiga: that text\n"
+            "layer was made pixels to crop it (two Undo steps\n"
+            "take it back).", "OK", NULL);
 }
 
 /* New icon from selection: what is seen in the selection (all shown
@@ -1699,7 +1729,7 @@ void CGUI :: DeleteSelected()
     int32 x0, y0, x1, y1, w, h, i, j;
     uint32 *cur, *out;
 
-    if (m_proj == NULL || m_proj->IsImage() || !GetSelection(&x0, &y0, &x1, &y1) || SharedNote())
+    if (m_proj == NULL || m_proj->IsImage() || !GetSelection(&x0, &y0, &x1, &y1) || LockedNote())
         return;
     if (m_mode == GADID_FILLED_POLYGON)
         RestoreTemp();

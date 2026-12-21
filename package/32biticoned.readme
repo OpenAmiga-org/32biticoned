@@ -43,6 +43,8 @@ The source code, test versions and bug reports are at
   many icons of a project use.
 - Live effects per layer (brightness, outline, glow, shadow) and a
   Transform window (size, rotation, flips, moves).
+- Text layers: several lines of text in any outline font, at any
+  angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
   filled rectangle, ellipse, filled ellipse, filled polygon, select,
   brush and a pipette, with pen sizes and anti-alias.
@@ -236,6 +238,10 @@ toolbar images in `Images/` were drawn for this release and are public
 domain. The project explorer is ProjectExplorerGadget (public domain,
 https://github.com/OpenAmiga-org/ProjectExplorerGadget).
 
+Text layers are drawn with FreeType 2.14.3, used under the FreeType
+License (FTL): portions of this software are copyright © 1996-2026 The
+FreeType Project (https://freetype.org). All rights reserved.
+
 ## History
 
 ### 2.0 (16.12.2026)
@@ -277,6 +283,15 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
 - Outline effect: a line around the picture, 1 to 4 pixels wide, in a
   colour of its own, live like the other effects (also in Batch >
   Effects).
+- Text tool: a click puts a text layer on the icon and opens the Text
+  window (text in several lines, outline font, size in pixels, Bold,
+  Italic, lines left, centred or right, colour, any angle); the view
+  shows it as you type. The text is drawn from the font's outlines
+  (FreeType) with smooth edges at its exact place, so it is sharp at
+  any angle, and stays text in the .iced file. A click on a text
+  changes it again; Transform, crop and the batch actions keep it
+  text. Make pixels (right-click the layer list) turns it into an
+  ordinary layer.
 - Shadow effect in the current colour, with horizontal and vertical
   offset and softness, and a Colour button that opens a colour window;
   image buttons for Undo and Redo in the Effects window.

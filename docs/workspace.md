@@ -926,7 +926,7 @@ Each step is useful on its own.
       - Contrast check: a warning when an icon is too faint on a light
         or a dark backdrop.
     - 14f. Text tool (asked for by the user 2026-12-21, so it is taken;
-      how it works is decided before work starts):
+      how it works is decided before work starts; done 2026-12-22):
       - Writes text in the icon with a chosen font, size and style.
       - Effects on the text, as on a layer (Glow, Shadow, Outline, ...).
       - The text stays editable: it can be changed at will later, also
@@ -945,7 +945,7 @@ Each step is useful on its own.
         as they are then; later changes to the shared file no longer
         show in that icon.
     - Next (user 2026-12-21): 14b Outline (done 2026-12-21), then 14f
-      the text tool.
+      the text tool (done 2026-12-22).
       Decided:
       - Outline: a live effect like Glow and Shadow, per layer and per
         image, with a switch, a width of 1 to 4 pixels, its own colour
@@ -972,6 +972,26 @@ Each step is useful on its own.
         that is seen on any backdrop.) That needs outline fonts
         (TrueType, Type 1 through the system's font engine); bitmap
         fonts are left out of the font requester.
+      - 14f done (2026-12-22): the Text tool and text layers, as
+        decided below. A click on a text edits it (also covers a
+        double-click); Make pixels is in the layer list's right-click
+        menu.
+      - Text tool, decided (user 2026-12-22):
+        - Several lines in a text layer, each line aligned left,
+          centred or right (a chooser).
+        - Style is the font variant picked in the font requester
+          (DejaVu Sans Bold, ...), plus Bold and Italic switches that
+          embolden or slant a font that has no such variant.
+        - The size is the font's height in icon pixels.
+        - Transform, Batch Transform, Icon size and Crop change a text
+          layer's settings, so it stays text and sharp: rotation adds
+          to its angle, size scales the font, moves move it. Flips are
+          not offered for text (Make pixels first).
+        - Rendering: FreeType, linked into iconed from the SDK, reads
+          the font file the .otag names (OT_FontFile: TrueType,
+          Type 1). It draws each glyph from its outline at the angle
+          and at its fractional position, without hinting, in 256
+          grey levels. iconed grows by about 1 MB.
 15. A possible work item (user 2026-12-21), not decided yet: an ARexx
     port, so other programs and scripts can automate icon handling
     with iconed. docs/arexx.md is the proposed interface, sent to other

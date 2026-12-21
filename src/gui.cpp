@@ -1583,7 +1583,7 @@ void CGUI :: UpdateGadgets()
        Select of the tools, and nothing that changes its pixels; the
        arrow buttons move it on the icon. */
     static const int lockedoff[] = {GADID_CLEAR, GADID_PASTE};
-    int state = m_proj == NULL ? 1 : !m_proj->IsImage() ? (SharedCurrentLayer() ? 5 : 0) : m_proj->HasPalette() ? 4 : 3;
+    int state = m_proj == NULL ? 1 : !m_proj->IsImage() ? (LockedCurrentLayer() ? 5 : 0) : m_proj->HasPalette() ? 4 : 3;
     BOOL off, image = state == 3 || state == 4, locked = state == 5;
     unsigned int i, j;
 
@@ -1617,6 +1617,8 @@ void CGUI :: UpdateGadgets()
     }
     for (i = 0; i < sizeof(painttools) / sizeof(painttools[0]); i++)
         IIntuition->RefreshSetGadgetAttrs(m_gad[painttools[i]], win, NULL, GA_Disabled, image || locked, TAG_DONE);
+    /* The Text tool makes a layer of its own: on any icon. */
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_TEXT], win, NULL, GA_Disabled, state == 1 || image, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, GA_Disabled, state != 0 && state != 5, TAG_DONE);
     /* Choosing transparent colours: palette pictures only. */
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_PALTRANSP], win, NULL, GA_Disabled, state != 4, TAG_DONE);
@@ -1667,10 +1669,11 @@ void CGUI :: ImageTools()
     struct Window *win;
     int mode = m_mode;
 
-    /* A shared layer (read-only here) too. */
-    BOOL selectonly = IsImageTab() || SharedCurrentLayer();
+    /* A shared or text layer (read-only here) too; the Text tool also
+       stays on an icon. */
+    BOOL selectonly = IsImageTab() || LockedCurrentLayer();
 
-    if (selectonly && m_mode != GADID_SELECT)
+    if (selectonly && m_mode != GADID_SELECT && (IsImageTab() || m_mode != GADID_TEXT))
     {
         m_iconmode = m_mode;
         mode = GADID_SELECT;
@@ -1706,7 +1709,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_FILLED_POLYGON: case GADID_PIPETTE: case GADID_UNDO: case GADID_REDO:
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
-    case GADID_ICONSIZE: case GADID_CROPSEL:
+    case GADID_ICONSIZE: case GADID_CROPSEL: case GADID_TEXT:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -1720,7 +1723,7 @@ static BOOL NeedsIcon(uint32 id)
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
         id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) || id == GADID_LAYERSHARED ||
-        id == GADID_CROPSEL || id == GADID_ICONFROMSEL || id == GADID_SELCLEAR;
+        id == GADID_CROPSEL || id == GADID_ICONFROMSEL || id == GADID_SELCLEAR || id == GADID_TEXT;
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -2142,6 +2145,8 @@ int CGUI :: Handle()
     {
         if (mymsg->type == MYMSG_ZOOM)
             Zoom(mymsg->value);
+        else if (mymsg->type == MYMSG_TEXT)
+            TextTool((int16)(mymsg->value & 0xFFFF), (int16)(mymsg->value >> 16));
         else if (mymsg->type == MYMSG_REDRAW)
             refresh = 1;
         else if (mymsg->type == MYMSG_REDRAW_PREVIEW)
@@ -2329,7 +2334,7 @@ int CGUI :: Handle()
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 break;
             case GADID_ARROWUP:
-                if (MoveShared(0, -1))
+                if (MoveShared(0, -1) || MoveText(0, -1))
                     break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
@@ -2343,7 +2348,7 @@ int CGUI :: Handle()
                 RedrawPreview();
                 break;
             case GADID_ARROWDOWN:
-                if (MoveShared(0, 1))
+                if (MoveShared(0, 1) || MoveText(0, 1))
                     break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
@@ -2357,7 +2362,7 @@ int CGUI :: Handle()
                 RedrawPreview();
                 break;
             case GADID_ARROWLEFT:
-                if (MoveShared(-1, 0))
+                if (MoveShared(-1, 0) || MoveText(-1, 0))
                     break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
@@ -2371,7 +2376,7 @@ int CGUI :: Handle()
                 RedrawPreview();
                 break;
             case GADID_ARROWRIGHT:
-                if (MoveShared(1, 0))
+                if (MoveShared(1, 0) || MoveText(1, 0))
                     break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
@@ -2396,6 +2401,7 @@ int CGUI :: Handle()
             case GADID_SELECT:
             case GADID_ERASER:
             case GADID_BRUSH:
+            case GADID_TEXT:
                 CancelStroke();
                 BrushPreview(FALSE, 0, 0);
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -2522,6 +2528,11 @@ int CGUI :: Handle()
                         }
                         else if (context == &m_tabctx)
                             TabCommand(id);
+                        else if (context == &m_layerctx)
+                        {
+                            if (id == LAYM_MAKEPIXELS)
+                                MakePixels();
+                        }
                         else
                             ExplorerCommand(id, context);
                     }
@@ -2871,6 +2882,8 @@ Object *CGUI :: CreateToolbox()
                 LAYOUT_AddChild, ImageButton(GADID_BRUSH, "brush", "Brush (paints with the copy)", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PIPETTE, "pipette", "Pick colour", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_TEXT, "text", "Text (click a text to change it)", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, SpaceObject, SPACE_MinHeight, 12, EndObject,
                 CHILD_WeightedHeight, 0,
@@ -3355,7 +3368,8 @@ void CGUI :: SetState(int state)
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_STATE], win, NULL, GA_Selected, m_state, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_stateradio, win, NULL, RADIOBUTTON_Selected, m_state, TAG_DONE);
-    Redraw();
+    /* The layer may be text in one image only: the tools follow. */
+    LayersChanged();
 }
 
 void CGUI :: RedrawPreview()

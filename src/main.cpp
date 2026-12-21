@@ -71,6 +71,8 @@ int main(int argc, char **argv)
         else
            printf("GUI Setup failure.\n");
         delete cfg;
+        /* FreeType and the font file it holds open. */
+        TextCleanup();
         FreeAreaRastPort();
         return 0;
 }

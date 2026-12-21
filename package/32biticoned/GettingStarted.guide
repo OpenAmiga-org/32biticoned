@@ -33,6 +33,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Shared layers      " LINK Shared}  One layer used by many icons
    @{" Effects            " LINK Effects}  Brightness, outline, glow, shadow
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
+   @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
    @{" The menus          " LINK Menus}  Every menu item
    @{" Keyboard           " LINK Keys}  Shortcuts
@@ -333,6 +334,9 @@ the left mouse button. They paint with the current colour (see
                       @{"Select and copy" LINK Copy}.
    @{b}Pick colour@{ub}        Click a pixel to make its colour the
                       current colour.
+   @{b}Text@{ub}               Click on the icon to put a text there, or
+                      on a text to change it. See
+                      @{"Text" LINK Text}.
 
    @{b}Undo, Redo@{ub}         See @{"Undo and redo" LINK Undo}.
    @{b}Clear@{ub}              Clears the image you edit (on the current
@@ -528,7 +532,8 @@ of each other.
 
 A new or loaded icon has one layer, "Layer 0". The @{b}Layers@{ub}
 panel on the right lists them with the top layer first. Each row has a
-checkbox and the name of the layer, then "fx" when the layer has
+checkbox and the name of the layer, then "text" for a
+@{"text layer" LINK Text} and "fx" when the layer has
 @{"effects" LINK Effects} on either image.
 
    - @{b}Click a name@{ub} to make that layer the current one. Drawing,
@@ -567,6 +572,10 @@ The buttons below the list:
 
    @{b}Move up@{ub}     Moves the current layer one place up.
    @{b}Move down@{ub}   Moves it one place down.
+
+The right mouse button over the list opens a menu with
+@{b}Make pixels@{ub}, which turns the current
+@{"text layer" LINK Text} into an ordinary one.
 
 Both images of the icon (normal and selected) share the layers.
 
@@ -1214,6 +1223,78 @@ The buttons at the bottom:
 
 @ENDNODE
 
+@NODE Text "Text"
+
+@{b}Text layers@{ub}
+
+The @{b}Text@{ub} tool (the T among the paint tools) puts text on an
+icon. Click on the icon where the text should go: iconed adds a layer
+named "Text" above the current one and opens the Text window. The
+middle of the text is where you clicked. Click on a text with the Text
+tool to change it again: that layer becomes the current one and the
+window opens with its text.
+
+The text is drawn from the font's outlines, in the size and at the
+angle you choose, with smooth (anti-aliased) edges and at its exact
+place, also between pixels, so it stays sharp at any angle. It stays
+text: you can change it at any time, and the .iced file keeps it as
+text (with its pixels too, so the icon looks the same where the font
+is missing).
+
+The Text window:
+
+   @{b}The text@{ub}     Type it here; it can have several lines. The
+                view shows it as you type.
+   @{b}Font@{ub}         Opens a font requester with the outline
+                fonts (those with a .otag file in FONTS:, such
+                as DejaVu Sans); bitmap fonts are left out.
+                Bold or italic: choose that font, such as
+                DejaVu Sans Bold.
+   @{b}Size@{ub}         The height of the font in pixels (4 to 256).
+   @{b}Style@{ub}        @{b}Bold@{ub} makes the letters thicker and
+                @{b}Italic@{ub} slants them, for a font that has
+                no bold or italic of its own.
+   @{b}Lines@{ub}        Left, Centre or Right: how the lines line up
+                with each other.
+   @{b}Colour@{ub}       Opens the Colour window; a new text starts in
+                the current colour.
+   @{b}Angle@{ub}        Turns the text about its middle, clockwise to
+                the right (-179 to 180 degrees).
+   @{b}Both images@{ub}  Puts the text in the normal and the selected
+                image (on for a new text); without it only the
+                image you edit changes.
+   @{b}OK@{ub}           Keeps the text, as one undo step in each
+                image it goes to.
+   @{b}Cancel@{ub}       Leaves the layer as it was; a new text layer
+                goes again. A text needs at least one letter.
+
+On a text layer the paint tools are off (Select and Text still work),
+and so are Clear, Paste, Del, the brush, the Effects window's Apply
+and dropping a picture on it. The other things work as on any layer:
+
+   - The @{"arrow buttons" LINK Toolbar} move the text a pixel at a
+     time (in the image you edit).
+   - @{"Effects" LINK Effects}, such as an outline or a shadow, go
+     around the letters.
+   - @{"Transform" LINK Transform}, Batch > Transform, Crop to
+     selection and Batch > Icon size change the text's place, angle
+     and size, so it is drawn again and stays sharp. A flip only
+     mirrors where the text is: the letters stay readable (they turn
+     the other way instead).
+   - Merge puts the text's pixels onto the layer below; nothing is
+     merged into a text layer.
+
+To paint on a text, right-click the layer list and choose
+@{b}Make pixels@{ub}: the layer becomes an ordinary one in both images
+(it asks first; Undo takes it back in the image you edit).
+
+When the font of a text is not on this Amiga, the text keeps its
+pixels; choose another font in the Text window to change it. Transform
+and Batch > Transform then leave that text as it was (they say so), and
+Crop to selection makes it pixels to crop it.
+
+@ENDNODE
+
 @NODE Undo "Undo and redo"
 
 @{b}Undo and redo@{ub}
@@ -1454,6 +1535,11 @@ public domain.
    Version 2.0      OpenAmiga.org, 2026.
    Project explorer ProjectExplorerGadget, OpenAmiga.org, 2026
                     (public domain).
+   Text             FreeType 2.14.3, https://freetype.org
+
+Portions of this software are copyright © 1996-2026 The FreeType
+Project (https://freetype.org). All rights reserved. FreeType is used
+under the FreeType License (FTL).
 
 iconed is released under the MIT licence; see the LICENSE file. The
 source code, test versions and bug reports are at
@@ -1476,6 +1562,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Effects           " LINK Effects}
    @{"Eraser            " LINK Tools}
    @{"Explorer          " LINK Projects}
+   @{"Fonts             " LINK Text}
    @{"Glow              " LINK Effects}
    @{"Grid              " LINK View}
    @{"Icon data         " LINK IconData}
@@ -1485,6 +1572,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Keyboard          " LINK Keys}
    @{"Layers            " LINK Layers}
    @{"Main toolbar      " LINK Toolbar}
+   @{"Make pixels       " LINK Text}
    @{"Menus             " LINK Menus}
    @{"Normal image      " LINK Images}
    @{"Paint tools       " LINK Tools}
@@ -1502,6 +1590,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Size              " LINK Transform}
    @{"Start window      " LINK Projects}
    @{"Tabs              " LINK Tabs}
+   @{"Text              " LINK Text}
    @{"Tool types        " LINK IconData}
    @{"Toolbar images    " LINK TBImages}
    @{"Transform         " LINK Transform}

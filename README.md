@@ -119,6 +119,7 @@ The OpenAmiga.org project page described the goal like this:
   - The brush can be turned and flipped from the toolbar (also Z, Shift+Z, X and Y), turned to any angle and sized from 50% to 150% (also [, ], - and +), and paints in one of five modes: Normal, Replace, Colour, Erase and Behind.
   - Filled ellipse tool.
   - Outline effect: a line around the picture, 1 to 4 pixels wide, in a colour of its own, live like the other effects (also in Batch > Effects).
+  - Text tool: a click puts a text layer on the icon and opens the Text window (text in several lines, outline font, size in pixels, Bold, Italic, lines left, centred or right, colour, any angle); the view shows it as you type. The text is drawn from the font's outlines (FreeType) with smooth edges at its exact place, so it is sharp at any angle, and stays text in the .iced file. A click on a text changes it again; Transform, crop and the batch actions keep it text. Make pixels (right-click the layer list) turns it into an ordinary layer.
   - Shadow effect in the current colour, with horizontal and vertical offset and softness, and a Colour button that opens a colour window; image buttons for Undo and Redo in the Effects window.
   - Layers: add, remove, merge, rename and move them, show or hide them with a checkbox; each has its own undo; the icon is saved with the visible layers merged.
   - GettingStarted.guide rewritten for 2.0.

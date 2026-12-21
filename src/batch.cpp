@@ -992,6 +992,9 @@ void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
                     for (int st = 0; st < 2; st++)
                         if (!ShiftBitMap(p->LayerBitMap(j, st), dx, dy))
                             moved = FALSE;
+            /* The texts move with their pixels (whole pixels: the
+               same as drawing them again there). */
+            p->MoveTexts(dx, dy);
             if (!moved)
                 Note(&bn, rels[i], "not enough memory");
             else
@@ -1623,17 +1626,40 @@ void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
             Note(&bn, rels[i], "not enough memory");
         else
         {
-            BOOL any = FALSE, mem = TRUE;
+            BOOL any = FALSE, mem = TRUE, nofont = FALSE;
 
             for (int j = 0; j < p->GetNumLayers(); j++)
                 if (!p->IsShared(j))
                 {
                     any = TRUE;
                     for (int st = 0; st < 2; st++)
-                        if ((bx.image == FXI_BOTH || bx.image == st) &&
-                            !XformBitMap(p->LayerBitMap(j, st), p->GetWidth(), p->GetHeight(), &bx.t))
-                            mem = FALSE;
+                        if (bx.image == FXI_BOTH || bx.image == st)
+                        {
+                            /* A text stays text: drawn again with the
+                               change (without its font, it is left as
+                               it was, as in the Transform window). */
+                            if (p->IsText(j, st))
+                            {
+                                struct TextParams *tp = p->GetLayer(j)->text[st], old = *tp;
+                                int err;
+
+                                TextXformFx(tp, &bx.t, p->GetWidth(), p->GetHeight());
+                                if ((err = p->RenderText(j, st)) != 0)
+                                {
+                                    *tp = old;
+                                    if (err == 2)
+                                        mem = FALSE;
+                                    else
+                                        nofont = TRUE;
+                                }
+                                continue;
+                            }
+                            if (!XformBitMap(p->LayerBitMap(j, st), p->GetWidth(), p->GetHeight(), &bx.t))
+                                mem = FALSE;
+                        }
                 }
+            if (nofont)
+                Note(&bn, rels[i], "a text left as it was (its font is missing)");
             if (!any)
                 Note(&bn, rels[i], "only shared layers");
             else if (!mem)

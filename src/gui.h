@@ -16,6 +16,7 @@
 #define MYMSG_REDRAW 1
 #define MYMSG_REDRAW_PREVIEW 2
 #define MYMSG_ZOOM 3
+#define MYMSG_TEXT 4     /* the Text tool clicked: value = x | y << 16 (pixels) */
 #define COLORS 32
 #define POLYPOINTS 20
 
@@ -71,7 +72,7 @@ UWORD UIPen(int which);
 /* Whether a screen's background is dark (explorer.cpp). */
 BOOL DarkBackground(struct Screen *s);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_NUMGADS};
 
 /* How the brush paints (Brush tool, the mode in the toolbar). */
 enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
@@ -96,6 +97,8 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 #define PREVM_SWAP 101     /* ... Swap images */
 /* The tabs' menu. */
 enum {TABM_CLOSE = 1, TABM_CLOSEOTHERS, TABM_CLOSEALL, TABM_SHOW};
+/* The layer list's menu. */
+enum {LAYM_MAKEPIXELS = 1};
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
 #define ITEM_OPEN 3
@@ -111,7 +114,7 @@ enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REB
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
 
-enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS};
+enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS, OP_TEXT};
 
 struct MyMessage
 {
@@ -131,6 +134,8 @@ struct Operation
     int alphamode;
     uint32 *pixels;     /* OP_IMAGE: startx/starty, endx (w) x endy (h) ARGB */
     struct LayerFx fxold, fxnew;    /* OP_EFFECTS: the layer's effects before and after */
+    struct TextParams *textold, *textnew;   /* OP_TEXT: its text before and after
+                                               (malloc'd; NULL: pixels) */
 };
 
 void FreeOperation(struct Node *node);
@@ -342,6 +347,25 @@ public:
         BOOL    SharedCurrentLayer();
         BOOL    MoveShared(int dx, int dy);
         BOOL    SharedNote();
+        /* Text layers (text.cpp's settings, textwin.cpp): the current
+           layer is text in the image you edit; a shared or text layer,
+           whose pixels the paint tools leave alone. */
+        BOOL    TextCurrentLayer();
+        BOOL    LockedCurrentLayer();
+        /* Says why the current layer cannot be changed (shared or text),
+           and TRUE; FALSE when it can. */
+        BOOL    LockedNote();
+        /* The arrow buttons on a text layer move its text. */
+        BOOL    MoveText(int dx, int dy);
+        void    TextStoreNote(int err, const char *font);
+        /* Make pixels: the current text layer becomes an ordinary one in
+           both images (an undo step in each). */
+        void    MakePixels();
+        /* The Text tool clicked at x, y (pixels): the text layer whose
+           text is there, or a new one there, in the Text window. */
+        void    TextTool(int32 x, int32 y);
+        void    DropCurrentLayer();
+        BOOL    m_textdown;     /* the Text tool's button is held in the view */
         void    SharedSaved(const char *name);
         int     SharedUsers(const char *name, const char *newname);
         BOOL    SharedRenameOK(const char *name, const char *newname);
@@ -464,6 +488,8 @@ private:
         Object *m_prevmenu[2];  /* over each preview: the background, Copy to the other image */
         Object *m_tabmenu;      /* over the tabs: Close, Close others, Close all, Show in explorer */
         int     m_tabctx;       /* its context (only the address counts) */
+        Object *m_layermenu;    /* over the layer list: Make pixels */
+        int     m_layerctx;
         int32   m_tabmx, m_tabmy;   /* where it popped up, in the tabs gadget */
         int     m_prevctx[2];   /* their contexts (only the address counts) */
         Object *CreateExplorer();
@@ -650,6 +676,11 @@ public:
            step; FALSE when out of memory (they are then left alone). */
         BOOL    StoreEffects(const struct LayerFx *fxold, const struct LayerFx *fxnew);
         void    UndoBaseEffects();
+        /* The current layer's text in an image (NULL: pixels), drawn, as
+           one undo step there: 0, 1 the font could not be opened, 2 out
+           of memory (then nothing changed). */
+        int     StoreText(int state, const struct TextParams *t);
+        void    UndoBaseText();
         /* Strokes on a layer with effects: the part of the view still to
            be shown with them, and when they were last worked out. */
         BOOL    m_fxpendset;
@@ -778,6 +809,8 @@ public:
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
                 m_prevmenu[0] = m_prevmenu[1] = NULL;
                 m_tabmenu = NULL;
+                m_layermenu = NULL;
+                m_textdown = FALSE;
                 m_prevctx[0] = m_prevctx[1] = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;
