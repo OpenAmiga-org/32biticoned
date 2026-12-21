@@ -858,7 +858,8 @@ Each step is useful on its own.
         only after the start window (4acb10c). New icon from selection,
         Clear selection and Del in the Select tool's panel. A small window
         says what is done while a project opens.
-13. Beta 2 (user 2026-12-20): released before any work on step 14. The
+13. (Done, 2026-12-21: GitHub pre-release v2.0-beta2) Beta 2 (user
+    2026-12-20): released before any work on step 14. The
     user tested everything first; only fixes of what that found went in
     before the release. The test checklist was removed then (user
     2026-12-21).
@@ -932,6 +933,11 @@ Each step is useful on its own.
         its font. So it is kept as text in the .iced file (a text
         layer, perhaps) and drawn again when it changes, not only
         stored as pixels.
+15. A possible work item (user 2026-12-21), not decided yet: an ARexx
+    port, so other programs and scripts can automate icon handling
+    with iconed. docs/arexx.md is the proposed interface, sent to other
+    developers for review; their comments decide what is built, and
+    when (after step 14 or between its items).
 
 ## Later, depending on feedback
 
