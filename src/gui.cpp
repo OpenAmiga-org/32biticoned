@@ -362,6 +362,7 @@ BOOL CGUI :: ColourWindow(Object *refwin)
     IIntuition->SetGadgetAttrs(cg[GADID_COLORWHEEL], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
     IIntuition->SetGadgetAttrs(cg[GADID_GRADIENT], win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
     IIntuition->SetAttrs(refwin, WA_BusyPointer, TRUE, TAG_DONE);
+    Block(TRUE);
     m_cg = cg;
     m_cwin = colwin;
     IIntuition->GetAttr(WINDOW_SigMask, colwin, &sigmask);
@@ -370,8 +371,7 @@ BOOL CGUI :: ColourWindow(Object *refwin)
     {
         IExec->Wait(sigmask | othersig | m_sigmask);
         /* Keep the other windows' messages flowing (refreshes). */
-        while (IIntuition->IDoMethod((Object *)m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-            ;
+        DrainBlocked(colwin);
         while (IIntuition->IDoMethod(refwin, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
             ;
         while ((result = IIntuition->IDoMethod(colwin, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
@@ -394,6 +394,7 @@ BOOL CGUI :: ColourWindow(Object *refwin)
     m_cwin = NULL;
     IIntuition->DisposeObject(colwin);
     IIntuition->SetAttrs(refwin, WA_BusyPointer, FALSE, TAG_DONE);
+    Block(FALSE);
     SyncColors();
     return TRUE;
 }
@@ -2171,7 +2172,8 @@ int CGUI :: Handle()
             CopyAlphaToARGB();
         RedrawPreview();
     }
-    while ((result = RA_HandleInput(m_win, &code)) != WMHI_LASTMSG)
+    /* Once a quit is confirmed, the rest of the input is not acted on. */
+    while (returncode != CLOSE_APP && (result = RA_HandleInput(m_win, &code)) != WMHI_LASTMSG)
     {
         switch (result & WMHI_CLASSMASK)
         {
@@ -2604,7 +2606,24 @@ int CGUI :: Handle()
     {
         m_switchscreen = FALSE;
         if (returncode != CLOSE_APP && !SwitchScreen())
+        {
+            int n = 0;
+            struct EasyStruct es =
+            {
+                sizeof(struct EasyStruct), 0, "32BitIconEd",
+                "32BitIconEd could not open its window again,\n"
+                "on its own screen nor on Workbench, and quits.\n"
+                "%ld icon(s) had changes that were not saved.", "OK"
+            };
+
+            for (int i = 0; i < m_numdocs; i++)
+                if (i == m_curdoc ? m_changed : m_docs[i].changed)
+                    n++;
+            /* The project's tabs as they were, for the next start. */
+            SaveSession();
+            IIntuition->EasyRequest(NULL, &es, 0, n);
             returncode = CLOSE_APP;
+        }
     }
     /* For the explorer's menu (on Intuition's task): whether exactly
        two pictures are selected. */
@@ -3530,7 +3549,7 @@ BOOL CGUI :: OpenMainWindow()
         WA_Activate,    !m_hidden,
         WA_Hidden,      m_hidden,
         WA_ReportMouse, TRUE,
-        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE | IDCMP_INACTIVEWINDOW,
+        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE | IDCMP_INACTIVEWINDOW | IDCMP_ACTIVEWINDOW,
         ScreenTag(),    m_s,
         WINDOW_GadgetHelp,      TRUE,
         WINDOW_IDCMPHook,       &idcmphook,
@@ -3575,7 +3594,11 @@ BOOL CGUI :: OpenMainWindow()
     m_expgad = NULL;
     m_previewgad[0] = m_previewgad[1] = NULL;
     if (m_win != NULL)
+    {
+        IExec->ObtainSemaphore(&m_expsem);
         IIntuition->DisposeObject(m_win);
+        IExec->ReleaseSemaphore(&m_expsem);
+    }
     m_win = NULL;
     m_stateradio = NULL;
     m_previewgad[0] = m_previewgad[1] = NULL;
@@ -3591,18 +3614,26 @@ void CGUI :: Shutdown()
     struct MyMessage *mymsg;
     struct Node *node;
 
+        /* The progress window (a project opening when a quit came). */
+        ProgressDone();
         /* No context-menu hook may reach the tree or the previews while
            they go. */
         m_expgad = NULL;
         m_previewgad[0] = m_previewgad[1] = NULL;
         if (m_win != NULL)
+        {
+            IExec->ObtainSemaphore(&m_expsem);
             IIntuition->DisposeObject(m_win);
+            IExec->ReleaseSemaphore(&m_expsem);
+        }
         m_win = NULL;
         m_tabsgad = NULL;
         m_expgad = NULL;
         m_expwork = NULL;
     m_bodygad = m_rootgad = NULL;
+        IExec->ObtainSemaphore(&m_expsem);
         FreeExplorerList();
+        IExec->ReleaseSemaphore(&m_expsem);
         FreeContextMenus();
         while ((node = IExec->RemHead(&m_tablabels)) != NULL)
             IClickTab->FreeClickTabNode(node);

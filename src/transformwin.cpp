@@ -157,6 +157,9 @@ static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct FxXform *t
         return TRUE;
     if (l->dst == NULL && (l->dst = (uint32_t *)calloc(256 * 256, 4)) == NULL)
         return FALSE;
+    /* The pixels beyond the icon's size (kept for a larger size again)
+       stay as they are: only w x h is transformed. */
+    memcpy(l->dst, l->src, 256 * 256 * 4);
     FxTransform(l->src, l->dst, tf->pv.w, tf->pv.h, 256, t);
     return l->shown = TRUE;
 }
@@ -480,14 +483,13 @@ void CGUI :: Transform()
 
     if (tfwin != NULL && (win = (struct Window *)IIntuition->IDoMethod(tfwin, WM_OPEN)) != NULL)
     {
-        IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+        Block(TRUE);
         TfUndoButtons(tf, gad, win);
         IIntuition->GetAttr(WINDOW_SigMask, tfwin, &sigmask);
         while (!done)
         {
             IExec->Wait(sigmask | m_sigmask);
-            while (IIntuition->IDoMethod((Object *)m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-                ;
+            DrainBlocked(tfwin);
             while ((result = IIntuition->IDoMethod(tfwin, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
             {
                 struct TfLayer *l = TfHist(tf);
@@ -737,7 +739,7 @@ void CGUI :: Transform()
                     !TfRun(tf, &tf->layer[i], tf->whole ? &tf->all.hist[tf->all.pos] : &tf->layer[i].hist[tf->layer[i].pos]))
                     use = FALSE;
         }
-        IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+        Block(FALSE);
         IExec->Signal(IExec->FindTask(NULL), 1L << m_port->mp_SigBit);
     }
     if (tfwin != NULL)
@@ -768,6 +770,7 @@ void CGUI :: Transform()
                     rp.BitMap = m_proj->LayerBitMap(i, other);
                     ri.Memory = tf->layer[i].src;
                     IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
+                    memcpy(tf->layer[i].dst, tf->layer[i].src, 256 * 256 * 4);
                     FxTransform(tf->layer[i].src, tf->layer[i].dst, tf->pv.w, tf->pv.h, 256, &tf->all.hist[tf->all.pos]);
                     SelectLayer(i);
                     oldalpha = m_alphamode;

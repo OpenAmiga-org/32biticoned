@@ -312,7 +312,9 @@ public:
            newname (NULL: only counted). Returns how many, -1 on error.
            An oldname ending in / is a drawer in the shared drawer: the
            layers in it, and newname (ending in / too) takes its place. */
-        static int SharedRefs(const char *path, const char *oldname, const char *newname);
+        /* check: only whether the rename could be made (the file
+           writable, every new name fitting); nothing is written. */
+        static int SharedRefs(const char *path, const char *oldname, const char *newname, BOOL check = FALSE);
         /* Whether the shared layer name is oldname (as SharedRefs takes
            it; NULL: any); out (SHAREDNAMELEN), when given: its new name
            with newname. FALSE also when the new name does not fit. */

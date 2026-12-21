@@ -52,10 +52,10 @@ static struct ExpEntry *Entry(struct TreeNode *node)
 /* The tree gadget class (projectexplorer.c, ProjectExplorerGadget), made with the context menus. */
 static Class *treeclass;
 
-/* dir/name, or name in the root. */
-static void RelJoin(const char *dir, const char *name, char *out, size_t size)
+/* dir/name, or name in the root; FALSE when it does not fit (cut). */
+static BOOL RelJoin(const char *dir, const char *name, char *out, size_t size)
 {
-    snprintf(out, size, "%s%s%s", dir, dir[0] != '\0' ? "/" : "", name);
+    return (size_t)snprintf(out, size, "%s%s%s", dir, dir[0] != '\0' ? "/" : "", name) < size;
 }
 
 /* The drawer an entry is in ("" for the root). */
@@ -296,6 +296,10 @@ static int ScanDir(const char *path, BOOL root, struct ScanItem **out, BOOL firs
         {
             if (root && strcasecmp(ed->Name, "build") == 0)
                 continue;
+            /* A name too long to keep whole is left out, as other
+               entries are (it would name another drawer). */
+            if (strlen(ed->Name) >= sizeof(it->name))
+                continue;
             it = &items[n++];
             snprintf(it->name, sizeof(it->name), "%s", ed->Name);
             it->kind = EXP_DRAWER;
@@ -500,7 +504,13 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
     {
         if ((e = (struct ExpEntry *)malloc(sizeof(*e))) == NULL)
             break;
-        RelJoin(rel, items[i].name, e->rel, sizeof(e->rel));
+        /* A path too long to keep whole is left out (it would name
+           something else). */
+        if (!RelJoin(rel, items[i].name, e->rel, sizeof(e->rel)))
+        {
+            free(e);
+            continue;
+        }
         /* A project opening: what is being read (its thumbnail). */
         if (ProgressShown())
             Progress("Reading %s", e->rel);
@@ -564,7 +574,22 @@ void CGUI :: FreeExplorerList()
     m_expgen++;
 }
 
-static void KeepOpen(CGUI *gui, struct TreeNode *node);
+static void KeepOpen(CGUI *gui, struct TreeNode *node, char (*old)[EXP_RELLEN], int nold);
+
+/* Whether e is the selected entry s of EXPL: its name, then \001 and
+   its kind + 1 (none in files of older versions: any kind). */
+static BOOL SelKind(const struct ExpEntry *e, const char *s)
+{
+    size_t l = strlen(s);
+    int kind = -1;
+
+    if (l >= 2 && s[l - 2] == '\001')
+    {
+        kind = (uint8)s[l - 1] - 1;
+        l -= 2;
+    }
+    return strlen(e->rel) == l && strncasecmp(e->rel, s, l) == 0 && (kind < 0 || kind == e->kind);
+}
 
 /* What the tree shows (open drawers, selection, scroll), so that it can
    be built again the same: from the disk, or in a new window. */
@@ -581,9 +606,19 @@ void CGUI :: KeepExplorerState()
     IIntuition->GetAttr(TREEA_Root, (Object *)m_expgad, (uint32 *)&root);
     IIntuition->GetAttr(TREEA_Selected, (Object *)m_expgad, (uint32 *)&sel);
     IIntuition->GetAttr(TREEA_Top, (Object *)m_expgad, &top);
+    /* The list as it was: drawers open inside a drawer not read since
+       (closed when the tree was built) stay listed. */
+    char (*old)[EXP_RELLEN] = NULL;
+    int nold = m_expnopen;
+
+    if (nold > 0 && (old = (char (*)[EXP_RELLEN])malloc(nold * EXP_RELLEN)) != NULL)
+        memcpy(old, m_expopen, nold * EXP_RELLEN);
+    else
+        nold = 0;
     m_expnopen = 0;
     if (root != NULL)
-        KeepOpen(this, root->tn_First);
+        KeepOpen(this, root->tn_First, old, nold);
+    free(old);
     if ((e = Entry(sel)) != NULL)
     {
         snprintf(m_expsel, sizeof(m_expsel), "%s", e->rel);
@@ -594,17 +629,31 @@ void CGUI :: KeepExplorerState()
     m_exptop = (int32)top;
 }
 
-static void KeepOpen(CGUI *gui, struct TreeNode *node)
+/* The open drawers, also those in a closed drawer (open again when it
+   opens, as in IntelliJ); in a drawer not read yet, the ones listed in
+   old. */
+static void KeepOpen(CGUI *gui, struct TreeNode *node, char (*old)[EXP_RELLEN], int nold)
 {
     struct ExpEntry *e;
+    size_t l;
+    int i;
 
     for (; node != NULL; node = node->tn_Next)
-        if ((node->tn_Flags & (TNF_OPEN | TNF_LOADED)) == (TNF_OPEN | TNF_LOADED) &&
-            (e = Entry(node)) != NULL)
+    {
+        if ((e = Entry(node)) == NULL || e->kind != EXP_DRAWER)
+            continue;
+        if ((node->tn_Flags & TNF_LOADED) == 0)
         {
-            gui->AddOpenDrawer(e->rel);
-            KeepOpen(gui, node->tn_First);
+            l = strlen(e->rel);
+            for (i = 0; i < nold; i++)
+                if (strncasecmp(old[i], e->rel, l) == 0 && old[i][l] == '/')
+                    gui->AddOpenDrawer(old[i]);
+            continue;
         }
+        if (node->tn_Flags & TNF_OPEN)
+            gui->AddOpenDrawer(e->rel);
+        KeepOpen(gui, node->tn_First, old, nold);
+    }
 }
 
 /* The tree's state for the project file (EXPL): uint32 the first row
@@ -622,7 +671,7 @@ size_t CGUI :: ExplorerStateSize()
     if (m_expgad != NULL && !m_expfresh)
         while ((n = TreeNextSelected((Object *)m_expgad, n)) != NULL)
             if ((e = Entry(n)) != NULL)
-                size += strlen(e->rel) + 1;
+                size += strlen(e->rel) + 3;
     for (i = 0; i < m_expnselx; i++)
         size += strlen(m_expselx[i]) + 1;
     for (i = 0; i < m_expnopen; i++)
@@ -664,10 +713,10 @@ size_t CGUI :: ExplorerStateWrite(uint8 *buf)
     }
     if (m_expgad != NULL && !m_expfresh)
         while ((n = TreeNextSelected((Object *)m_expgad, n)) != NULL)
-            if ((e = Entry(n)) != NULL && strcasecmp(e->rel, m_expsel) != 0)
+            if ((e = Entry(n)) != NULL && (strcasecmp(e->rel, m_expsel) != 0 || e->kind != m_expselkind))
             {
-                strcpy((char *)buf + len, e->rel);
-                len += strlen(e->rel) + 1;
+                /* Its kind after it (SelKind). */
+                len += sprintf((char *)buf + len, "%s\001%c", e->rel, (char)(e->kind + 1)) + 1;
                 nsel++;
             }
     /* A project just opened, its window not built yet: as read. */
@@ -703,22 +752,24 @@ void CGUI :: ExplorerStateRead(const uint8 *data, size_t size)
     nsel = GetBE(data + 8);
     for (i = 0; i < nsel && i < EXPL_MAX && s < end; i++)
     {
-        if ((z = (const char *)memchr(s, '\0', end - s)) == NULL || z - s >= EXP_RELLEN)
+        if ((z = (const char *)memchr(s, '\0', end - s)) == NULL || z - s >= EXP_RELLEN + 2)
+            break;
+        if (i == 0 && z - s >= EXP_RELLEN)
             break;
         if (i == 0)
         {
-            snprintf(m_expsel, sizeof(m_expsel), "%s", s);
+            snprintf(m_expsel, sizeof(m_expsel), "%.*s", (int)(z - s), s);
             m_expselkind = (int)(int32)GetBE(data + 4);
             if (m_expselkind < -1 || m_expselkind > EXP_PICTURE)
                 m_expselkind = -1;
         }
         else
         {
-            char (*more)[EXP_RELLEN] = m_expselx;
+            char (*more)[EXP_RELLEN + 2] = m_expselx;
 
             /* Room for 64 more at a time. */
             if (m_expnselx % 64 == 0)
-                more = (char (*)[EXP_RELLEN])realloc(m_expselx, (m_expnselx + 64) * EXP_RELLEN);
+                more = (char (*)[EXP_RELLEN + 2])realloc(m_expselx, (m_expnselx + 64) * (EXP_RELLEN + 2));
             if (more != NULL)
             {
                 m_expselx = more;
@@ -761,13 +812,17 @@ void CGUI :: FillExplorer(struct Window *win)
 
     if (m_expgad == NULL)
     {
+        IExec->ObtainSemaphore(&m_expsem);
         FreeExplorerList();
+        IExec->ReleaseSemaphore(&m_expsem);
         return;
     }
     if (win != NULL)
         IIntuition->SetGadgetAttrs(m_expgad, win, NULL, TREEA_Quiet, TRUE, TAG_DONE);
+    IExec->ObtainSemaphore(&m_expsem);
     TreeClear((Object *)m_expgad, win, NULL);
     FreeExplorerList();
+    IExec->ReleaseSemaphore(&m_expsem);
     /* The tree shows no image now: those replaced since can go (all of
        them when no project is open). */
     FreeThumbs(m_projfile[0] == '\0');
@@ -788,7 +843,7 @@ void CGUI :: FillExplorer(struct Window *win)
     /* More selected entries, from the project file: once. */
     for (int i = 0; i < m_expnselx; i++)
         for (e = m_expentries; e != NULL; e = e->next)
-            if (e->node != NULL && e->node != sel && strcasecmp(e->rel, m_expselx[i]) == 0)
+            if (e->node != NULL && e->node != sel && SelKind(e, m_expselx[i]))
             {
                 TreeSelect((Object *)m_expgad, win, e->node, TREESEL_ADD);
                 break;
@@ -1107,6 +1162,26 @@ void CGUI :: DropOnPreview(const struct TreeEvent *ev)
    entry it was given (ctx) is part of it, else that entry alone. Copies (the tree is built again by most
    commands), without the entries inside a selected drawer (they go with
    it). Returns how many; *list is freed by the caller. */
+/* A picture's own icon (logo.png.info, rel logo.png) goes with the
+   picture when it is moved, copied or deleted: left out of a list that
+   has the picture too. The new count. */
+static int SkipPictureIcons(struct ExpEntry *list, int n)
+{
+    int i, j, m = 0;
+
+    for (i = 0; i < n; i++)
+    {
+        BOOL skip = FALSE;
+
+        if (list[i].kind == EXP_ICON)
+            for (j = 0; j < n && !skip; j++)
+                skip = list[j].kind == EXP_PICTURE && strcasecmp(list[j].rel, list[i].rel) == 0;
+        if (!skip)
+            list[m++] = list[i];
+    }
+    return m;
+}
+
 int CGUI :: CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list)
 {
     struct TreeNode *n, *p;
@@ -1137,26 +1212,27 @@ int CGUI :: CollectEntries(struct ExpEntry *ctx, struct ExpEntry **list)
 }
 
 /* After entries moved: all of them selected, where they are now. */
-void CGUI :: SelectMoved(char (*rels)[EXP_RELLEN], int n)
+void CGUI :: SelectMoved(char (*rels)[EXP_RELLEN], const uint8 *kinds, int n)
 {
     struct ExpEntry *e;
     int i;
 
     if (n == 0)
         return;
-    BuildExplorer(rels[0], -1);
+    /* By kind too: a drawer and its icon have the same name. */
+    BuildExplorer(rels[0], kinds[0]);
     if (m_expgad == NULL || n < 2)
         return;
     for (i = 1; i < n; i++)
         for (e = m_expentries; e != NULL; e = e->next)
-            if (e->node != NULL && strcasecmp(e->rel, rels[i]) == 0)
+            if (e->node != NULL && e->kind == kinds[i] && strcasecmp(e->rel, rels[i]) == 0)
             {
                 TreeSelect((Object *)m_expgad, MainWindow(), e->node, TREESEL_ADD);
                 break;
             }
     /* The first stays the current one. */
     for (e = m_expentries; e != NULL; e = e->next)
-        if (e->node != NULL && strcasecmp(e->rel, rels[0]) == 0)
+        if (e->node != NULL && e->kind == kinds[0] && strcasecmp(e->rel, rels[0]) == 0)
         {
             TreeSelect((Object *)m_expgad, MainWindow(), e->node, TREESEL_ADD);
             break;
@@ -1836,10 +1912,6 @@ void CGUI :: FreeContextMenus()
    root's below the last entry); elsewhere the window's menus. */
 void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
 {
-    struct TreeNode *node;
-    struct ExpEntry *e;
-    uint32 where = TREEHIT_OUTSIDE;
-
     msg->Menu = NULL;
     msg->Context = NULL;
     /* Over a preview: the background behind them, and copying its
@@ -1876,6 +1948,22 @@ void CGUI :: ContextQuery(struct Window *win, struct ContextMenuMsg *msg)
         }
     }
     if (m_expgad == NULL || !m_hasexplorer || m_projfile[0] == '\0')
+        return;
+    /* The tree being built again on iconed's task: no menu this time. */
+    if (!IExec->AttemptSemaphore(&m_expsem))
+        return;
+    ContextQueryTree(win, msg);
+    IExec->ReleaseSemaphore(&m_expsem);
+}
+
+/* ContextQuery over the tree, while the tree cannot be freed. */
+void CGUI :: ContextQueryTree(struct Window *win, struct ContextMenuMsg *msg)
+{
+    struct TreeNode *node;
+    struct ExpEntry *e;
+    uint32 where = TREEHIT_OUTSIDE;
+
+    if (m_expgad == NULL)
         return;
     /* The tree says what is under the pointer, safely on this task. */
     node = TreeNodeAt((Object *)m_expgad, win->MouseX, win->MouseY, &where);
@@ -2137,7 +2225,7 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
         return FALSE;
     if (istree && show != NULL)
         TreeMakeVisible((Object *)list, win, show);
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+    Block(TRUE);
     if (activate != NULL)
     {
         IIntuition->GetAttr(WINDOW_Layout, dlg, (uint32 *)&layout);
@@ -2150,8 +2238,7 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
     {
         IExec->Wait(sigmask | othersig);
         /* Keep the main window's messages flowing (refreshes). */
-        while (IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-            ;
+        DrainBlocked(dlg);
         while (!done && (result = IIntuition->IDoMethod(dlg, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
         {
             switch (result & WMHI_CLASSMASK)
@@ -2242,7 +2329,7 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
             }
         }
     }
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+    Block(FALSE);
     IIntuition->IDoMethod(dlg, WM_CLOSE);
     return ok;
 }
@@ -2881,8 +2968,9 @@ void CGUI :: ExpNewIcon(const char *dirrel)
             return;
         }
         IconName(name);
-        RelJoin(dirrel, name, rel, sizeof(rel));
-        if (!GoodName(name))
+        if (!RelJoin(dirrel, name, rel, sizeof(rel)))
+            Ask(MainWindow(), "The name is too long in this drawer.", "OK", NULL);
+        else if (!GoodName(name))
             Ask(MainWindow(), "Type a name, without : or /.", "OK", NULL);
         else if (IconExists(rel))
             Ask(MainWindow(), "There is something called\n%s\nhere already.", "OK", name);
@@ -2933,8 +3021,9 @@ void CGUI :: ExpNewDrawer(const char *dirrel)
     {
         if (!AskName("New drawer", "Name of the new drawer:", name, sizeof(name), NULL, NULL))
             return;
-        RelJoin(dirrel, name, rel, sizeof(rel));
-        if (!GoodName(name) || !ProjPath(rel, "", path, sizeof(path)))
+        if (!RelJoin(dirrel, name, rel, sizeof(rel)))
+            Ask(MainWindow(), "The name is too long in this drawer.", "OK", NULL);
+        else if (!GoodName(name) || !ProjPath(rel, "", path, sizeof(path)))
             Ask(MainWindow(), "Type a name, without : or /.", "OK", NULL);
         else if (InShared(rel) && !SharedFits(rel, NULL, MainWindow()))
             ;
@@ -2983,8 +3072,9 @@ void CGUI :: ExpNewShared(const char *dirrel)
         if (!AskName("New shared layer", "Name of the new shared layer:", name, sizeof(name), &w, &h))
             return;
         IconName(name);
-        RelJoin(dirrel, name, rel, sizeof(rel));
-        if (!GoodName(name))
+        if (!RelJoin(dirrel, name, rel, sizeof(rel)))
+            Ask(MainWindow(), "The name is too long in this drawer.", "OK", NULL);
+        else if (!GoodName(name))
             Ask(MainWindow(), "Type a name, without : or /.", "OK", NULL);
         else if (!SharedFits(rel, NULL, MainWindow()))
             ;
@@ -3105,7 +3195,9 @@ static const char *const entryparts[] = {"", ".info", LAYERS_SUFFIX};
 
 BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name, BOOL rebuild)
 {
-    char newrel[EXP_RELLEN], from[3][1024], to[3][1024], tabrel[MAXDOCS][EXP_RELLEN], path[1024];
+    char newrel[EXP_RELLEN], from[3][1024], to[3][1024], path[1024];
+    /* 16K: not on the stack (MoveEntry does not call itself). */
+    static char tabrel[MAXDOCS][EXP_RELLEN];
     BOOL has[3], tab[MAXDOCS], same;
     size_t rl = strlen(e->rel);
     int i, k, first = e->kind == EXP_ICON ? 1 : 0;
@@ -3114,7 +3206,11 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
     int last = e->kind == EXP_DRAWER ? 1 : 3;
     CProject *p;
 
-    RelJoin(dirrel, name, newrel, sizeof(newrel));
+    if (!RelJoin(dirrel, name, newrel, sizeof(newrel)))
+    {
+        Say(rebuild, "%s\nwould have too long a name there.", "OK", (APTR)name);
+        return FALSE;
+    }
     if (strcmp(newrel, e->rel) == 0)
         return TRUE;
     same = strcasecmp(newrel, e->rel) == 0;     /* only the case changes */
@@ -3207,6 +3303,28 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
     {
         Say(rebuild, "%s\nexists already.", "OK", path);
         return FALSE;
+    }
+    /* A shared layer (or a drawer of them) renamed within the shared
+       drawer: only when every icon that uses it can follow. */
+    if (!same && InShared(e->rel) && InShared(newrel) && (e->kind == EXP_ICON || e->kind == EXP_DRAWER))
+    {
+        char pre[EXP_RELLEN], newpre[EXP_RELLEN];
+
+        if (e->kind == EXP_DRAWER)
+        {
+            SharedPrefix(e->rel, pre, sizeof(pre));
+            SharedPrefix(newrel, newpre, sizeof(newpre));
+        }
+        else
+        {
+            snprintf(pre, sizeof(pre), "%s", SharedName(e->rel));
+            snprintf(newpre, sizeof(newpre), "%s", SharedName(newrel));
+        }
+        if (!SharedRenameOK(pre, newpre))
+        {
+            m_movecancel = TRUE;
+            return FALSE;
+        }
     }
     /* The shared drawer elsewhere or renamed: an ordinary drawer, and
        the icons miss their shared layers. Asked even among several,
@@ -3305,15 +3423,23 @@ BOOL CGUI :: MoveEntry(struct ExpEntry *e, const char *dirrel, const char *name,
 void CGUI :: MoveEntries(struct ExpEntry *list, int n, const char *dirrel)
 {
     char (*moved)[EXP_RELLEN], dir[EXP_RELLEN], firstfail[EXP_RELLEN];
+    uint8 *kinds;
     int i, m = 0, failed = 0;
 
+    n = SkipPictureIcons(list, n);
     if (n == 1)
     {
         MoveEntry(&list[0], dirrel, RelName(list[0].rel));
         return;
     }
-    if ((moved = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN)) == NULL)
+    moved = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN);
+    kinds = (uint8 *)malloc(n);
+    if (moved == NULL || kinds == NULL)
+    {
+        free(moved);
+        free(kinds);
         return;
+    }
     for (i = 0; i < n; i++)
     {
         RelParent(list[i].rel, dir, sizeof(dir));
@@ -3321,13 +3447,17 @@ void CGUI :: MoveEntries(struct ExpEntry *list, int n, const char *dirrel)
             continue;       /* there already */
         m_movecancel = FALSE;
         if (MoveEntry(&list[i], dirrel, RelName(list[i].rel), FALSE))
+        {
+            kinds[m] = (uint8)list[i].kind;
             RelJoin(dirrel, RelName(list[i].rel), moved[m++], EXP_RELLEN);
+        }
         else if (m_movecancel)
             continue;
         else if (failed++ == 0)
             snprintf(firstfail, sizeof(firstfail), "%s", list[i].rel);
     }
-    SelectMoved(moved, m);
+    SelectMoved(moved, kinds, m);
+    free(kinds);
     if (failed == 1)
         Ask(MainWindow(), "%s\ncould not be moved: something of that name\nis there already, or it could not be renamed.", "OK", (APTR)firstfail);
     else if (failed > 1)
@@ -3490,6 +3620,7 @@ void CGUI :: ExpDelete(struct ExpEntry *list, int n)
     BOOL affected[MAXDOCS], ok;
     struct ExpEntry *e = &list[0];
 
+    n = SkipPictureIcons(list, n);
     for (j = 0; j < n; j++)
     {
         if (!ProjPath(list[j].rel, "", parts[0], sizeof(parts[0])))
@@ -3718,8 +3849,7 @@ void CGUI :: AddToProject()
     snprintf(name, sizeof(name), "%s", strcmp(m_proj->GetName(), defname) == 0 ? "" : IDOS->FilePart(m_proj->GetName()));
     for (;;)
     {
-        RelJoin(dir, name, rel, sizeof(rel));
-        if (GoodName(name) && !IconExists(rel))
+        if (RelJoin(dir, name, rel, sizeof(rel)) && GoodName(name) && !IconExists(rel))
             break;
         if (!AskName("Add to project", GoodName(name) ? "There is something of that name there already.\nName of the icon in the project:" :
                 "Name of the icon in the project:", name, sizeof(name), NULL, NULL))
@@ -4078,6 +4208,7 @@ void CGUI :: ExpClipboard(struct ExpEntry *e, BOOL cut)
 
     if ((n = CollectEntries(e, &list)) <= 0)
         return;
+    n = SkipPictureIcons(list, n);
     rels = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN);
     kinds = (uint8 *)malloc(n);
     if (rels == NULL || kinds == NULL)
@@ -4142,6 +4273,22 @@ static BOOL CopyFile(const char *from, const char *to)
     free(buf);
     if (!ok)
         IDOS->Delete(to);
+    else
+    {
+        /* Its date, protection and comment as they were: an exported
+           icon copied stays exported (its .info not older than its
+           .iced). */
+        struct ExamineData *ed = IDOS->ExamineObjectTags(EX_StringNameInput, from, TAG_END);
+
+        if (ed != NULL)
+        {
+            IDOS->SetDate(to, &ed->Date);
+            IDOS->SetProtection(to, ed->Protection);
+            if (ed->Comment != NULL && ed->Comment[0] != '\0')
+                IDOS->SetComment(to, ed->Comment);
+            IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);
+        }
+    }
     return ok;
 }
 
@@ -4218,7 +4365,11 @@ BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newre
     else
         ext = "";
     snprintf(name, sizeof(name), "%s", base);
-    RelJoin(dirrel, name, newrel, EXP_RELLEN);
+    if (!RelJoin(dirrel, name, newrel, EXP_RELLEN))
+    {
+        Say(loud, "%s\nwould have too long a name there.", "OK", (APTR)name);
+        return FALSE;
+    }
     for (k = 1; IconExists(newrel); k++)
     {
         char sfx[16];
@@ -4234,7 +4385,11 @@ BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newre
         if (st + strlen(sfx) > room)
             st = room - strlen(sfx);
         snprintf(name, sizeof(name), "%.*s%s%s", (int)st, base, sfx, ext);
-        RelJoin(dirrel, name, newrel, EXP_RELLEN);
+        if (!RelJoin(dirrel, name, newrel, EXP_RELLEN))
+        {
+            Say(loud, "%s\nwould have too long a name there.", "OK", (APTR)name);
+            return FALSE;
+        }
     }
     if (toshared && !SharedFits(newrel, e->kind == EXP_DRAWER &&
         ProjPath(e->rel, "", path, sizeof(path)) ? path : NULL, loud ? MainWindow() : NULL))
@@ -4289,6 +4444,7 @@ BOOL CGUI :: CopyEntry(const struct ExpEntry *e, const char *dirrel, char *newre
 void CGUI :: ExpPaste(const struct ExpEntry *at)
 {
     char dir[EXP_RELLEN], path[1024], (*done)[EXP_RELLEN], firstfail[EXP_RELLEN] = "";
+    uint8 *donekinds;
     struct ExpEntry *list;
     int i, n = 0, m = 0, failed = 0;
 
@@ -4372,22 +4528,27 @@ void CGUI :: ExpPaste(const struct ExpEntry *at)
         ExpClipChanged();
         return;
     }
-    if ((done = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN)) == NULL)
+    done = (char (*)[EXP_RELLEN])malloc(n * EXP_RELLEN);
+    donekinds = (uint8 *)malloc(n);
+    if (done == NULL || donekinds == NULL)
     {
+        free(done);
+        free(donekinds);
         free(list);
         return;
     }
     for (i = 0; i < n; i++)
         if (CopyEntry(&list[i], dir, done[m], n == 1))
-            m++;
+            donekinds[m++] = (uint8)list[i].kind;
         else if (failed++ == 0)
             snprintf(firstfail, sizeof(firstfail), "%s", list[i].rel);
     if (m > 0)
-        SelectMoved(done, m);
+        SelectMoved(done, donekinds, m);
     if (n > 1 && failed == 1)
         Ask(MainWindow(), "%s\ncould not be copied.", "OK", (APTR)firstfail);
     else if (n > 1 && failed > 1)
         Ask(MainWindow(), "%ld entries could not be copied.", "OK", (APTR)(long)failed);
     free(done);
+    free(donekinds);
     free(list);
 }

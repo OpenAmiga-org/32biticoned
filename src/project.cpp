@@ -4,6 +4,7 @@
 #include <string.h>
 #include <new>
 #include "project.h"
+#include "workspace.h"
 #include <proto/icon.h>
 #include <proto/graphics.h>
 #include <graphics/blitattr.h>
@@ -113,7 +114,14 @@ int CProject :: LoadPicture(const char *name, uint32 maxpixels)
         IDataTypes->DisposeDTObject(dto);
         return FAILURE;
     }
-    IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, w * 4, 0, 0, w, h);
+    /* Not read (out of memory in the datatype, a damaged file): not
+       loaded, rather than an image of whatever the memory held. */
+    if (IIntuition->IDoMethod(dto, PDTM_READPIXELARRAY, argb, PBPAFMT_ARGB, w * 4, 0, 0, w, h) == 0)
+    {
+        free(argb);
+        IDataTypes->DisposeDTObject(dto);
+        return FAILURE;
+    }
     if (!alpha)
         for (i = 0; i < w * h; i++)
             argb[i] |= 0xFF000000;
@@ -464,6 +472,9 @@ int CProject :: LoadBitMappedIcon()
                 bm[1] = bm[0];
         m_width = IGraphics->GetBitMapAttr(bm[0], BMA_WIDTH);
         m_height = IGraphics->GetBitMapAttr(bm[0], BMA_HEIGHT);
+        /* Larger than every image here (256 x 256), or none. */
+        if (m_width == 0 || m_height == 0 || m_width > 256 || m_height > 256)
+                return FAILURE;
         if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
         {
                 IGraphics->InitRastPort(&rp);
@@ -531,6 +542,9 @@ int CProject :: LoadPaletteMappedIcon()
                 return FAILURE;
         if (bm[1] == NULL)
                 bm[1] = bm[0];
+        /* Larger than every image here (256 x 256), or none. */
+        if (m_width == 0 || m_height == 0 || m_width > 256 || m_height > 256)
+                return FAILURE;
         if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
         {
                 IGraphics->InitRastPort(&rp);
@@ -605,6 +619,9 @@ int CProject :: LoadIcon()
                 return FAILURE;
             if (imagedata[1] == NULL)
                 imagedata[1] = imagedata[0];
+            /* Larger than every image here (256 x 256), or none. */
+            if (m_width == 0 || m_height == 0 || m_width > 256 || m_height > 256)
+                return FAILURE;
             if ((m_bm[0] = AllocARGB(256, 256)) != NULL)
             {
                 IGraphics->InitRastPort(&rp);
@@ -1498,7 +1515,6 @@ int CProject :: SaveProject(char *name)
     int i, s, y;
     BOOL ok;
     char temp[64], tempinfo[72], newname[1040];
-    BOOL deleted;
 
     if (!Buffers())
         return FAILURE;
@@ -1599,19 +1615,11 @@ int CProject :: SaveProject(char *name)
     ok = o.ok;
     if (!IDOS->Close(fh))
         ok = FALSE;
-    deleted = FALSE;
-    if (ok)
-    {
-        deleted = IDOS->Delete(name);
-        ok = IDOS->Rename(newname, name);
-    }
     if (!ok)
-    {
-        /* With the old file gone, the new one is all there is: keep it. */
-        if (!deleted)
-            IDOS->Delete(newname);
+        IDOS->Delete(newname);
+    /* The old file stays until the new one has its name. */
+    if (!ok || !ReplaceFile(newname, name))
         return FAILURE;
-    }
     strncpy(m_projname, name, sizeof(m_projname) - 1);
     m_projname[sizeof(m_projname) - 1] = '\0';
     return SUCCESS;
@@ -1738,7 +1746,8 @@ int CProject :: ReadIced(char *name)
     IDOS->Close(fh);
     if (!ok || in.bad || !gotinfo || m_numlayers != (int)hd.numlayers || m_curlayer < 0)
         return FAILURE;
-    m_layerseq = hd.layerseq > (uint32)m_numlayers ? hd.layerseq : m_numlayers;
+    /* "Layer n" stays a sane number whatever the file says. */
+    m_layerseq = hd.layerseq > (uint32)m_numlayers && hd.layerseq < 100000 ? hd.layerseq : m_numlayers;
     /* CGUI::OpenLayers names it after the file; without a name, the
        file's is used here too. */
     SetName(iconname[0] != '\0' ? iconname : IDOS->FilePart(name));
@@ -1775,6 +1784,9 @@ BOOL CProject :: ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd)
         if (ld.shared[0] == '\0')
             return FALSE;
         strcpy(l->shared, ld.shared);
+        /* Its name is its file's (a rename of the file changes only the
+           reference in the files that use it). */
+        snprintf(l->name, LAYERNAMELEN, "%s", l->shared);
         l->sharedx = ld.spos[0] < -LSIZE ? -LSIZE : ld.spos[0] > LSIZE ? LSIZE : ld.spos[0];
         l->sharedy = ld.spos[1] < -LSIZE ? -LSIZE : ld.spos[1] > LSIZE ? LSIZE : ld.spos[1];
         l->missing = TRUE;
@@ -1903,7 +1915,7 @@ int CProject :: ReadOldProject(char *name)
         }
     }
     IDOS->Close(fh);
-    m_layerseq = hd.layerseq > m_numlayers ? hd.layerseq : m_numlayers;
+    m_layerseq = hd.layerseq > m_numlayers && hd.layerseq < 100000 ? hd.layerseq : m_numlayers;
     if (!ok || m_numlayers != (int)hd.numlayers)
         return FAILURE;
     SetName(hd.iconname);  /* CGUI::OpenLayers names it after the file */
@@ -2015,7 +2027,7 @@ BOOL CProject :: SharedMatch(const char *name, const char *oldname, const char *
     return TRUE;
 }
 
-int CProject :: SharedRefs(const char *path, const char *oldname, const char *newname)
+int CProject :: SharedRefs(const char *path, const char *oldname, const char *newname, BOOL check)
 {
     struct IffIn in;
     struct LayrData ld;
@@ -2026,9 +2038,23 @@ int CProject :: SharedRefs(const char *path, const char *oldname, const char *ne
 
     if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
         return -1;
+    /* A file that cannot be written cannot be renamed in. */
+    if (check && newname != NULL)
+    {
+        struct ExamineData *ed = IDOS->ExamineObjectTags(EX_FileHandleInput, fh, TAG_END);
+        BOOL ro = ed == NULL || (ed->Protection & EXDF_NO_WRITE) != 0;
+
+        if (ed != NULL)
+            IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);
+        if (ro)
+        {
+            IDOS->Close(fh);
+            return -1;
+        }
+    }
     /* A rename looks first (pass 0) and writes only when every name
        fits (pass 1), so that a file is never half renamed. */
-    for (pass = newname != NULL ? 0 : 1; pass < 2 && count >= 0; pass++)
+    for (pass = newname != NULL ? 0 : 1; pass < (check ? 1 : 2) && count >= 0; pass++)
     {
         count = 0;
         if (!IDOS->ChangeFilePosition(fh, 0, OFFSET_BEGINNING) || !IffOpen(&in, fh, ID_ICED))

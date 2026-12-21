@@ -211,10 +211,28 @@ void CGUI :: SharedSaved(const char *name)
         LayersChanged();
 }
 
+/* The .iced files that a rename could not be made in (check) or was
+   not (rename): how many, and the first names. */
+struct RefFails
+{
+    int n;
+    char names[300];
+};
+
+static void RefFailed(struct RefFails *f, const char *path)
+{
+    size_t len = strlen(f->names);
+
+    if (f->n++ < 4)
+        snprintf(f->names + len, sizeof(f->names) - len, "%s%s", len > 0 ? ", " : "", (const char *)IDOS->FilePart(path));
+}
+
 /* The .iced files of a drawer and its drawers (not build/ nor the shared
    drawer in the root): their shared layers called oldname counted, and
-   renamed to newname when given. */
-static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, const char *newname)
+   renamed to newname when given (check: only whether they could be);
+   the files where that fails go in fails. */
+static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, const char *newname,
+    BOOL check = FALSE, struct RefFails *fails = NULL)
 {
     APTR ctx;
     struct ExamineData *ed;
@@ -234,11 +252,19 @@ static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, c
         if (EXD_IS_DIRECTORY(ed))
         {
             if (!(root && (strcasecmp(ed->Name, "build") == 0 || strcasecmp(ed->Name, SHARED_DIR) == 0)))
-                n += RefsIn(child, FALSE, depth + 1, oldname, newname);
+                n += RefsIn(child, FALSE, depth + 1, oldname, newname, check, fails);
         }
-        else if (EXD_IS_FILE(ed) && HasSuffix(ed->Name, LAYERS_SUFFIX) &&
-            (c = CProject::SharedRefs(child, oldname, newname)) > 0)
-            n += oldname == NULL ? 1 : c;
+        else if (EXD_IS_FILE(ed) && HasSuffix(ed->Name, LAYERS_SUFFIX))
+        {
+            /* A rename: a file that does not use it is not looked at
+               for being writable. */
+            if (newname != NULL && check && CProject::SharedRefs(child, oldname, NULL) <= 0)
+                continue;
+            if ((c = CProject::SharedRefs(child, oldname, newname, check)) > 0)
+                n += oldname == NULL ? 1 : c;
+            else if (c < 0 && newname != NULL && fails != NULL)
+                RefFailed(fails, child);
+        }
     }
     IDOS->ReleaseDirContext(ctx);
     return n;
@@ -250,11 +276,22 @@ static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, c
 int CGUI :: SharedUsers(const char *name, const char *newname)
 {
     char dir[1024];
+    struct RefFails fails = {0, ""};
     int n;
 
     if (m_projfile[0] == '\0' || !ProjPath("", "", dir, sizeof(dir)))
         return 0;
-    n = RefsIn(dir, TRUE, 0, name, name != NULL ? newname : NULL);
+    n = RefsIn(dir, TRUE, 0, name, name != NULL ? newname : NULL, FALSE, &fails);
+    if (fails.n > 0)
+    {
+        char text[600];
+
+        snprintf(text, sizeof(text), "%ld icon(s) could not be changed to the new name of the\n"
+            "shared layer (write-protected, in use or damaged): %s%s\n"
+            "Their layer is missing now: give the shared layer its old\n"
+            "name back, or add it to them again.", (long)fails.n, fails.names, fails.n > 4 ? ", ..." : "");
+        Ask(MainWindow(), "%s", "OK", text);
+    }
     if (newname != NULL && name != NULL)
     {
         for (int i = 0; i < m_numdocs; i++)
@@ -277,6 +314,27 @@ int CGUI :: SharedUsers(const char *name, const char *newname)
         SharedSaved(name[0] != '\0' && name[strlen(name) - 1] == '/' ? NULL : newname);
     }
     return n;
+}
+
+/* Before a shared layer (or a drawer of them: name ends in /) is renamed
+   to newname: whether every icon that uses it can follow. FALSE (said
+   already) when one cannot, and nothing should be renamed. */
+BOOL CGUI :: SharedRenameOK(const char *name, const char *newname)
+{
+    char dir[1024], text[600];
+    struct RefFails fails = {0, ""};
+
+    if (m_projfile[0] == '\0' || !ProjPath("", "", dir, sizeof(dir)))
+        return TRUE;
+    RefsIn(dir, TRUE, 0, name, newname, TRUE, &fails);
+    if (fails.n == 0)
+        return TRUE;
+    snprintf(text, sizeof(text), "\"%s\" was not renamed: %ld icon(s) that use it\n"
+        "cannot take the new name (write-protected, in use, damaged,\n"
+        "or the name is too long for them):\n%s%s", name, (long)fails.n, fails.names,
+        fails.n > 4 ? ", ..." : "");
+    Ask(MainWindow(), "%s", "OK", text);
+    return FALSE;
 }
 
 /* A shared layer of the project (one-layer .iced files in its shared
@@ -501,7 +559,7 @@ void CGUI :: MergeLayer()
     oldalpha = m_alphamode;
     m_alphamode = 0;
     IGraphics->InitRastPort(&rp);
-    for (s = 0; s < 2; s++)
+    for (s = 0; s < 2 && ok; s++)
     {
         m_state = s;
         ri.Memory = upper;
@@ -510,13 +568,25 @@ void CGUI :: MergeLayer()
         /* The upper layer goes on as it looks: with its effects. */
         m_proj->LayerFxPixels(cur, s, upper);
         ReadCurrent(lower);
-        for (y = 0; y < h; y++)
-            for (x = 0; x < w; x++)
+        /* All of it: the pixels beyond the icon's size (kept for a
+           larger size again) too; the effects only reach w x h. */
+        for (y = 0; y < SIZE; y++)
+            for (x = 0; x < SIZE; x++)
                 lower[y * SIZE + x] = OverPixel(lower[y * SIZE + x], upper[y * SIZE + x]);
-        if (StoreRegion(lower, SIZE, 0, 0, w, h))
-            WriteRegion(lower, SIZE, 0, 0, w, h);
+        if (StoreRegion(lower, SIZE, 0, 0, SIZE, SIZE))
+            WriteRegion(lower, SIZE, 0, 0, SIZE, SIZE);
         else
+        {
             ok = FALSE;
+            /* The normal image merged already: taken back, so that the
+               upper layer (which stays) is not seen twice. */
+            if (s == 1)
+            {
+                m_state = 0;
+                Undo();
+                FlushTop();
+            }
+        }
     }
     m_state = oldstate;
     m_alphamode = oldalpha;
@@ -530,6 +600,8 @@ void CGUI :: MergeLayer()
         FreeLayerUndo(l);
         m_proj->FreeLayer(l);
     }
+    if (!ok)
+        Ask(MainWindow(), "Not enough memory: the layers were not merged.", "OK", NULL);
     MarkChanged();
     LayersChanged();
 }
@@ -570,8 +642,12 @@ void CGUI :: ApplyEffects()
         /* Without memory for the pixels' undo step the effects come back. */
         if (!ApplyImage(buf))
         {
+            /* Taken back, and no Redo of it (it would turn the effects
+               off without their pixels). */
             Undo();
+            FlushTop();
             m_proj->SetLayerFx(cur, m_state, &old);
+            Ask(MainWindow(), "Not enough memory to write the effects into the pixels.", "OK", NULL);
         }
     }
     free(buf);

@@ -739,7 +739,7 @@ void CGUI :: Effects()
     if (fxwin != NULL && (win = (struct Window *)IIntuition->IDoMethod(fxwin, WM_OPEN)) != NULL)
     {
         /* The main window takes no input meanwhile. */
-        IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+        Block(TRUE);
         FxSet(fx, gad, win, &fx->layer[fx->sel].hist[0]);
         FxUndoButtons(fx, gad, win);
         IIntuition->GetAttr(WINDOW_SigMask, fxwin, &sigmask);
@@ -747,8 +747,7 @@ void CGUI :: Effects()
         {
             IExec->Wait(sigmask | m_sigmask);
             /* Keep the main window's messages flowing (refreshes). */
-            while (IIntuition->IDoMethod((Object *)m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-                ;
+            DrainBlocked(fxwin);
             while ((result = IIntuition->IDoMethod(fxwin, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
             {
                 switch (result & WMHI_CLASSMASK)
@@ -909,7 +908,7 @@ void CGUI :: Effects()
             FxGet(fx, gad, &p);
             fx->layer[fx->sel].hist[fx->layer[fx->sel].pos] = p;
         }
-        IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+        Block(FALSE);
         /* Messages posted to our port meanwhile: let Handle() see them. */
         IExec->Signal(IExec->FindTask(NULL), 1L << m_port->mp_SigBit);
     }

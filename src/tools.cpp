@@ -117,9 +117,14 @@ static BOOL BuildBrush()
         double k = t->size / 100.0, a = t->angle * M_PI / 180.0, c = fabs(cos(a)), sn = fabs(sin(a));
         int32 cw, ch;
         uint32 *in, *big;
+        double fw = ceil(k * (w * c + h * sn)) + 4, fh = ceil(k * (w * sn + h * c)) + 4;
 
-        nw = (int32)ceil(k * (w * c + h * sn)) + 4;
-        nh = (int32)ceil(k * (w * sn + h * c)) + 4;
+        /* A turned or sized brush of at most 16M pixels (64 MB a buffer):
+           a copy of a large picture may be too large to turn. */
+        if (fw * fh > 16.0 * 1024 * 1024 || (double)max(w, (int32)fw) * max(h, (int32)fh) > 16.0 * 1024 * 1024)
+            return FALSE;
+        nw = (int32)fw;
+        nh = (int32)fh;
         if ((nw - w) & 1) nw++;
         if ((nh - h) & 1) nh++;
         cw = max(w, nw);

@@ -8,6 +8,7 @@
 #include <proto/graphics.h>
 #include <proto/dos.h>
 #include "gui.h"
+#include "workspace.h"
 
 #define COLORS 32
 
@@ -101,15 +102,22 @@ static int ReadConfig(const char *name, union anyconfig *cfg)
     return version;
 }
 
+/* Written through name.tmp: a failed write (disk full) leaves the old
+   settings as they were. */
 static void WriteConfig(const char *name, struct config *cfg)
 {
     FILE *f;
+    char tmp[64];
+    BOOL ok;
 
-    if ((f = fopen(name, "w")) != NULL)
-    {
-        fwrite(cfg, sizeof(struct config), 1, f);
-        fclose(f);
-    }
+    snprintf(tmp, sizeof(tmp), "%s.tmp", name);
+    if ((f = fopen(tmp, "w")) == NULL)
+        return;
+    ok = fwrite(cfg, sizeof(struct config), 1, f) == 1;
+    if (fclose(f) != 0)
+        ok = FALSE;
+    if (!ok || !ReplaceFile(tmp, name))
+        IDOS->Delete(tmp);
 }
 
 void CConfig :: LoadConfig()
@@ -117,7 +125,8 @@ void CConfig :: LoadConfig()
     static union anyconfig cfg;   /* 5.5 KB: not on the stack */
     int i, version;
 
-    if ((version = ReadConfig(CONFIG_ENV, &cfg)) == 0)
+    /* ENVARC: when ENV: has none (cleared, or a failed write). */
+    if ((version = ReadConfig(CONFIG_ENV, &cfg)) == 0 && (version = ReadConfig(CONFIG_ENVARC, &cfg)) == 0)
         if ((version = ReadConfig(CONFIG_OLD, &cfg)) == 0)
             version = ReadConfig(CONFIG_OLDER, &cfg);
     UiColorsDefault(&g_uicol);

@@ -190,7 +190,7 @@ static int BuildIcon(const char *src, BOOL iced, const char *out, const char *sh
         if (p->LoadDiskIcon(s) != SUCCESS)
         {
             delete p;
-            return FALSE;
+            return FAILED;
         }
         ok = p->SaveIcon(o) != 0;
     }
@@ -254,7 +254,6 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     struct BuildList bl = {NULL, 0, 0};
     struct List labels;
     struct ColumnInfo *ci;
-    struct Requester block;
     struct Gadget *list, *status, *button;
     struct Window *mainwin = MainWindow(), *win;
     Object *wobj;
@@ -266,7 +265,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     uint16 code;
     int i, n, built = 0, uptodate = 0, failed = 0, changed = 0, cur;
     BOOL all = FALSE;
-    BOOL blocked, done = FALSE, stop = FALSE, iced;
+    BOOL done = FALSE, stop = FALSE, iced;
 
     if (m_projfile[0] == '\0' || !ProjPath("", "", build, sizeof(build)) ||
         !IDOS->AddPart(build, BUILD_DIR, sizeof(build)))
@@ -406,9 +405,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
         free(bl.rel);
         return;
     }
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
-    IIntuition->InitRequester(&block);
-    blocked = mainwin != NULL && IIntuition->Request(&block, mainwin);
+    Block(TRUE);
     IIntuition->GetAttr(WINDOW_SigMask, wobj, &sigmask);
     IIntuition->GetAttr(WINDOW_SigMask, m_win, &othersig);
 
@@ -428,8 +425,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     for (i = 0; i < bl.n && !stop; i++)
     {
         /* The window's own messages between icons: Stop, refreshes. */
-        while (IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-            ;
+        DrainBlocked(wobj);
         while ((result = IIntuition->IDoMethod(wobj, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
             if ((result & WMHI_CLASSMASK) == WMHI_CLOSEWINDOW ||
                 ((result & WMHI_CLASSMASK) == WMHI_GADGETUP && (result & WMHI_GADGETMASK) == BID_BUTTON) ||
@@ -498,8 +494,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
     while (!done)
     {
         IExec->Wait(sigmask | othersig);
-        while (IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-            ;
+        DrainBlocked(wobj);
         while ((result = IIntuition->IDoMethod(wobj, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
             if ((result & WMHI_CLASSMASK) == WMHI_CLOSEWINDOW ||
                 ((result & WMHI_CLASSMASK) == WMHI_GADGETUP && (result & WMHI_GADGETMASK) == BID_BUTTON) ||
@@ -507,9 +502,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
                     ((result & WMHI_KEYMASK) == 0x45 || (result & WMHI_KEYMASK) == 0x44 || (result & WMHI_KEYMASK) == 0x43)))
                 done = TRUE;
     }
-    if (blocked)
-        IIntuition->EndRequest(&block, mainwin);
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+    Block(FALSE);
     IIntuition->DisposeObject(wobj);
     IListBrowser->FreeListBrowserList(&labels);
     IListBrowser->FreeLBColumnInfo(ci);

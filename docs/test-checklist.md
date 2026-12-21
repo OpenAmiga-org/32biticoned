@@ -179,7 +179,16 @@ Notes:
 - [ ] Copy path: paste the text somewhere to check it is the full path.
 - [ ] Over a picture: New icon from image... makes an icon from all
       of it. A picture's own icon shows as `logo.png.info`.
-- [ ] A renamed or moved drawer stays open.
+- [ ] A renamed or moved drawer stays open. A drawer left open inside
+      a drawer that was then closed is open again when that one is
+      reopened, also after a rename elsewhere.
+- [ ] Select a picture and its own icon (`logo.png.info`) and move,
+      copy or delete them together: no error, no extra `_copy`, and
+      a copy keeps the files' dates.
+- [ ] While any dialog is open (Rename, Move, Effects, Transform,
+      Transparency, Build...), clicks, drags and double-clicks in the
+      main window do nothing, also afterwards; clicking it brings the
+      dialog back to the front.
 - [ ] Close and reopen the project: the open drawers, the selection
       and the scroll position are as they were.
 - [ ] The menu opens with the last-picked item under the pointer. Is
@@ -209,7 +218,10 @@ Notes:
 - [ ] Change and save the shared layer: every icon using it shows the
       change at once, also its image in the explorer. An icon whose
       only layer is a shared one shows that layer there, not a blank.
-- [ ] Rename it in Shared: it is renamed in all icons using it.
+- [ ] Rename it in Shared: it is renamed in all icons using it, also
+      the layer's name in their layer lists. With one of those .iced
+      files write-protected, nothing is renamed and iconed names the
+      icon.
 - [ ] Move it out of Shared or delete it: iconed asks first, with the
       number of icons using it. Those icons then show its name in red
       and draw nothing in its place.
@@ -405,6 +417,9 @@ Notes:
       (t), Undo and Redo (u, o), Reset, Use (asks first), Cancel.
 - [ ] Apply to: Whole icon turns all own layers, hidden ones too; Both
       images does both images. Undo takes back each layer separately.
+- [ ] Make an icon smaller with Icon size, Transform it, then make it
+      its old size again: the pixels outside the smaller size are
+      still there. The same after Merge down.
 - [ ] Is painting on a large icon (256 x 256) with effects fast enough
       on your machine?
 

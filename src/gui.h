@@ -59,7 +59,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 #define PENSIZE_MAX 16
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
-#define MAXIMAGES 64
+#define MAXIMAGES 96
 
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 32
@@ -344,6 +344,7 @@ public:
         BOOL    SharedNote();
         void    SharedSaved(const char *name);
         int     SharedUsers(const char *name, const char *newname);
+        BOOL    SharedRenameOK(const char *name, const char *newname);
         BOOL    SaveLayers(BOOL ask, const char *to = NULL);
         BOOL    OpenLayers(const char *path, BOOL quiet = FALSE);
         BOOL    OpenPath(const char *path, BOOL quiet);
@@ -452,6 +453,12 @@ private:
         struct Gadget *m_expwork;       /* the rest of the window, beside the explorer */
         Object  *m_bodygad, *m_rootgad;  /* the group of the explorer and the rest; the window's */
         BOOL    m_hidden;               /* the main window opens (and is) hidden */
+        int     m_blockdepth;           /* Block: how many windows block it */
+        /* Held while the tree's nodes and entries are freed: the context
+           menu hook (Intuition's task) reads them only when it gets it. */
+        struct SignalSemaphore m_expsem;
+        struct Requester m_blockreq;
+        struct Window *m_blockwin;      /* the window it is on, or NULL */
         uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
         Object *m_ctxmenu[CTXM_NUM];
         Object *m_prevmenu[2];  /* over each preview: the background, Copy to the other image */
@@ -484,7 +491,7 @@ public:
 private:
         void    ExpandAll(struct TreeNode *node);
         CProject *m_expshown;           /* the tab ExplorerShowTab last saw */
-        char  (*m_expselx)[EXP_RELLEN]; /* more selected entries, from the project file */
+        char  (*m_expselx)[EXP_RELLEN + 2]; /* more selected entries, from the project file (SelKind) */
         int     m_expnselx;
 public:
         void    ExpandNode(struct TreeNode *node);
@@ -525,7 +532,7 @@ private:
         char    m_typebuf[32];          /* letters typed in the explorer */
         int     m_typelen;
         uint32  m_typesecs, m_typemicros;
-        void    SelectMoved(char (*rels)[EXP_RELLEN], int n);
+        void    SelectMoved(char (*rels)[EXP_RELLEN], const uint8 *kinds, int n);
         BOOL    IsImageTab() { return m_proj != NULL && m_proj->IsImage(); }
         BOOL    OpenPicture(const char *path, BOOL quiet);
         BOOL    OpenObject(const char *path, BOOL quiet);
@@ -587,6 +594,7 @@ public:
         void    AddToProject();
         void    ProjectSettings();
         void    ContextQuery(struct Window *win, struct ContextMenuMsg *msg);
+        void    ContextQueryTree(struct Window *win, struct ContextMenuMsg *msg);
 private:
 public:
         void    PreviewLost();
@@ -762,6 +770,9 @@ public:
                 m_expwork = NULL;
                 m_bodygad = m_rootgad = NULL;
                 m_hidden = FALSE;
+                m_blockdepth = 0;
+                IExec->InitSemaphore(&m_expsem);
+                m_blockwin = NULL;
                 m_expfresh = FALSE;
                 m_expgen = m_ctxgen = 0;
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
@@ -798,6 +809,10 @@ public:
            opens: opened by the first Progress (its first line), the
            later ones its second; closed by ProgressDone. */
         void Progress(const char *fmt, ...);
+        /* The main window takes no input (an invisible requester and a
+           busy pointer) while a window of ours runs its own loop; nests. */
+        void Block(BOOL on);
+        void    DrainBlocked(Object *dlg);
         void ProgressDone();
         BOOL ProgressShown();
         /* The background behind the previews: PREVBG_... */

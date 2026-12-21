@@ -235,9 +235,7 @@ BOOL CGUI :: TransparencyWindow(CProject *p)
     struct Hook renderhook = {{NULL, NULL}, (HOOKFUNC)tprenderfunc, NULL, NULL};
     struct Hook idcmphook = {{NULL, NULL}, (HOOKFUNC)tpidcmpfunc, NULL, NULL};
     struct Gadget *grid, *preview;
-    struct Window *win, *mainwin;
-    struct Requester block;
-    BOOL blocked;
+    struct Window *win;
     Object *wobj;
     uint32 sigmask = 0, othersig = 0, result;
     uint16 code;
@@ -317,19 +315,15 @@ BOOL CGUI :: TransparencyWindow(CProject *p)
     }
     IIntuition->SetGadgetAttrs(grid, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
     IIntuition->SetGadgetAttrs(preview, win, NULL, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE);
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
-    /* An invisible requester: the main window ignores clicks and keys. */
-    mainwin = MainWindow();
-    IIntuition->InitRequester(&block);
-    blocked = mainwin != NULL && IIntuition->Request(&block, mainwin);
+    /* The main window ignores clicks and keys meanwhile. */
+    Block(TRUE);
     IIntuition->GetAttr(WINDOW_SigMask, wobj, &sigmask);
     IIntuition->GetAttr(WINDOW_SigMask, m_win, &othersig);
     while (done == 0)
     {
         IExec->Wait(sigmask | othersig);
         /* Keep the main window's messages flowing (refreshes). */
-        while (IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-            ;
+        DrainBlocked(wobj);
         while (done == 0 && (result = IIntuition->IDoMethod(wobj, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
         {
             switch (result & WMHI_CLASSMASK)
@@ -356,9 +350,7 @@ BOOL CGUI :: TransparencyWindow(CProject *p)
             tp.redraw = 0;
         }
     }
-    if (blocked)
-        IIntuition->EndRequest(&block, mainwin);
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+    Block(FALSE);
     IIntuition->DisposeObject(wobj);
     free(tp.pidx);
     if (done == TPID_CANCEL)

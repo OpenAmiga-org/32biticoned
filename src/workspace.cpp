@@ -210,6 +210,39 @@ BOOL Exists(const char *path)
     return TRUE;
 }
 
+/* The complete new file tmp takes path's place. The old one is kept as
+   path.bak until then, and comes back if the new one cannot be named:
+   path is never left missing. FALSE (tmp deleted, the old file as it
+   was) when it cannot. */
+BOOL ReplaceFile(const char *tmp, const char *path)
+{
+    char bak[1100];
+    BOOL had;
+
+    if ((size_t)snprintf(bak, sizeof(bak), "%s.bak", path) >= sizeof(bak))
+    {
+        IDOS->Delete(tmp);
+        return FALSE;
+    }
+    IDOS->Delete(bak);
+    had = Exists(path);
+    if (had && !IDOS->Rename(path, bak))
+    {
+        IDOS->Delete(tmp);
+        return FALSE;
+    }
+    if (!IDOS->Rename(tmp, path))
+    {
+        if (had)
+            IDOS->Rename(bak, path);
+        IDOS->Delete(tmp);
+        return FALSE;
+    }
+    if (had)
+        IDOS->Delete(bak);
+    return TRUE;
+}
+
 /* Writes a file through name.tmp, so a failed write leaves the old file
    as it was. */
 BOOL WriteSafely(const char *path, const void *data, int32 len)
@@ -225,17 +258,12 @@ BOOL WriteSafely(const char *path, const void *data, int32 len)
         if (!IDOS->Close(fh))
             ok = FALSE;
     }
-    /* The old file goes only when the new one is complete; if it cannot
-       be deleted (protected, in use), the new one goes instead. */
-    if (ok && !IDOS->Delete(path) && IDOS->IoErr() != ERROR_OBJECT_NOT_FOUND)
-        ok = FALSE;
     if (!ok)
     {
         IDOS->Delete(tmp);
         return FALSE;
     }
-    /* If this fails, the project is in name.tmp. */
-    return IDOS->Rename(tmp, path);
+    return ReplaceFile(tmp, path);
 }
 
 /* A project's name: its file's name without .icedp. */
@@ -690,6 +718,61 @@ void CGUI :: Progress(const char *fmt, ...)
         IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
 }
 
+/* The main window's messages while a dialog blocks it (refreshes); a
+   click on it (to the front, over the dialog) brings the dialog back. */
+void CGUI :: DrainBlocked(Object *dlg)
+{
+    struct Window *w = NULL;
+    uint32 result;
+    uint16 code;
+    BOOL front = FALSE;
+
+    if (m_win == NULL)
+        return;
+    while ((result = IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
+        if ((result & WMHI_CLASSMASK) == WMHI_ACTIVE)
+            front = TRUE;
+    if (front && dlg != NULL)
+    {
+        IIntuition->GetAttr(WINDOW_Window, dlg, (uint32 *)&w);
+        if (w != NULL)
+        {
+            IIntuition->WindowToFront(w);
+            IIntuition->ActivateWindow(w);
+        }
+    }
+}
+
+void CGUI :: Block(BOOL on)
+{
+    struct Window *win;
+
+    if (on)
+    {
+        if (m_blockdepth++ > 0)
+            return;
+        m_blockwin = NULL;
+        if (m_win == NULL)
+            return;
+        IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+        if (win != NULL)
+        {
+            IIntuition->InitRequester(&m_blockreq);
+            if (IIntuition->Request(&m_blockreq, win))
+                m_blockwin = win;
+        }
+        return;
+    }
+    if (m_blockdepth == 0 || --m_blockdepth > 0)
+        return;
+    if (m_blockwin != NULL)
+        IIntuition->EndRequest(&m_blockreq, m_blockwin);
+    m_blockwin = NULL;
+    if (m_win != NULL)
+        IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+}
+
 BOOL CGUI :: ProgressShown()
 {
     return busywin != NULL;
@@ -789,7 +872,9 @@ BOOL CGUI :: OpenProjectFile(const char *path)
         index[i] = -1;
         Progress("Icon %lu of %lu: %s", (unsigned long)i + 1, (unsigned long)pf.numtabs, pf.tabs[i]);
         strcpy(file, m_projroot);
-        if (IDOS->AddPart(file, pf.tabs[i], sizeof(file)) && OpenPath(file, TRUE))
+        /* Only inside the project (a hand-made file may name others). */
+        if (strchr(pf.tabs[i], ':') == NULL && pf.tabs[i][0] != '/' && strstr(pf.tabs[i], "//") == NULL &&
+            IDOS->AddPart(file, pf.tabs[i], sizeof(file)) && OpenPath(file, TRUE))
             index[i] = m_curdoc;
         else
             missing++;
@@ -1304,15 +1389,14 @@ void CGUI :: StartWindow()
         return;
     }
     startwin = win;
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+    Block(TRUE);
     IIntuition->GetAttr(WINDOW_SigMask, sw, &sigmask);
     IIntuition->GetAttr(WINDOW_SigMask, m_win, &othersig);
     while (!done)
     {
         IExec->Wait(sigmask | othersig);
         /* Keep the main window's messages flowing (refreshes). */
-        while (IIntuition->IDoMethod(m_win, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
-            ;
+        DrainBlocked(sw);
         while (!done && (result = IIntuition->IDoMethod(sw, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
         {
             act = FALSE;
@@ -1400,7 +1484,7 @@ void CGUI :: StartWindow()
     IListBrowser->FreeListBrowserList(&labels);
     if (ci != NULL)
         IListBrowser->FreeLBColumnInfo(ci);
-    IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+    Block(FALSE);
 }
 
 /* The main window, hidden while the start window was open, shown as the
@@ -1809,7 +1893,11 @@ BOOL CGUI :: SwitchScreen()
     m_expgad = NULL;
     m_previewgad[0] = m_previewgad[1] = NULL;
     if (m_win != NULL)
+    {
+        IExec->ObtainSemaphore(&m_expsem);
         IIntuition->DisposeObject(m_win);
+        IExec->ReleaseSemaphore(&m_expsem);
+    }
     m_win = NULL;
     m_sigmask = 0;
     m_stateradio = NULL;
@@ -1817,7 +1905,10 @@ BOOL CGUI :: SwitchScreen()
     m_tabsgad = NULL;
     m_expgad = NULL;
     m_expwork = NULL;
+    m_bodygad = m_rootgad = NULL;
     FreeImages();
+    /* Nothing of ours may stay open on the screen that closes. */
+    ProgressDone();
     CloseScreenPart();
     m_screenwhy = SWHY_NONE;
     m_screensaid = FALSE;
