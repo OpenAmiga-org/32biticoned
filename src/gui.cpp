@@ -3304,7 +3304,7 @@ void CGUI :: RedrawPreview()
     IIntuition->DoGadgetMethod(m_previewgad[1], win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
 }
 
-int CGUI :: Setup(CConfig *cfg, CProject *proj)
+int CGUI :: Setup(CConfig *cfg, CProject *proj, BOOL shown)
 {
         if (proj == NULL)
         {
@@ -3336,11 +3336,14 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj)
             m_tempbm = AllocARGB(256, 256);
             if (m_tempbm != NULL && AddDoc(proj))
             {
+                m_hidden = !shown;
                 if (OpenMainWindow())
                 {
-                    ScreenNote();
+                    if (shown)
+                        ScreenNote();
                     return SUCCESS;
                 }
+                m_hidden = FALSE;
             }
             m_stateradio = NULL;
             m_previewgad[0] = m_previewgad[1] = NULL;
@@ -3440,7 +3443,8 @@ BOOL CGUI :: OpenMainWindow()
        between it and the rest. */
     m_hasexplorer = m_projfile[0] != '\0';
     m_expgad = NULL;
-    m_expwork = NULL;
+    m_expwork = (struct Gadget *)work;
+    m_bodygad = m_rootgad = NULL;
     if (m_hasexplorer && work != NULL)
     {
         /* Weights are percentages (layout.gadget takes no more than
@@ -3452,7 +3456,6 @@ BOOL CGUI :: OpenMainWindow()
             pct = 5;
         if (pct > 60)
             pct = 60;
-        m_expwork = (struct Gadget *)work;
         body = HGroupObject,
             LAYOUT_AddChild, CreateExplorer(),
             CHILD_WeightedWidth, pct,
@@ -3463,7 +3466,12 @@ BOOL CGUI :: OpenMainWindow()
         EndGroup;
     }
     else
-        body = work;
+        /* In a group of its own, so that opening a project can put the
+           explorer beside it (AddExplorer) without a new window. */
+        body = work == NULL ? NULL : HGroupObject,
+            LAYOUT_AddChild, work,
+        EndGroup;
+    m_bodygad = body;
     m_win = WindowObject,
         WA_Left,        box.Left,
         WA_Top,         box.Top,
@@ -3475,7 +3483,8 @@ BOOL CGUI :: OpenMainWindow()
         WA_DepthGadget, TRUE,
         WA_DragBar,     TRUE,
         WA_SizeGadget,  TRUE,
-        WA_Activate,    TRUE,
+        WA_Activate,    !m_hidden,
+        WA_Hidden,      m_hidden,
         WA_ReportMouse, TRUE,
         WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE | IDCMP_INACTIVEWINDOW,
         ScreenTag(),    m_s,
@@ -3488,7 +3497,7 @@ BOOL CGUI :: OpenMainWindow()
         WINDOW_AppPort,         m_appport,
         WINDOW_AppWindow,       m_appport != NULL,
         WA_ContextMenuHook,     &ctxhook,
-        WINDOW_Layout, VGroupObject,
+        WINDOW_Layout, m_rootgad = VGroupObject,
             LAYOUT_DeferLayout, TRUE,
             LAYOUT_AddChild, CreateToolbar(),
             CHILD_WeightedHeight, 0,
@@ -3529,6 +3538,7 @@ BOOL CGUI :: OpenMainWindow()
     m_tabsgad = NULL;
     m_expgad = NULL;
     m_expwork = NULL;
+    m_bodygad = m_rootgad = NULL;
     return FALSE;
 }
 
@@ -3547,6 +3557,7 @@ void CGUI :: Shutdown()
         m_tabsgad = NULL;
         m_expgad = NULL;
         m_expwork = NULL;
+    m_bodygad = m_rootgad = NULL;
         FreeExplorerList();
         FreeContextMenus();
         while ((node = IExec->RemHead(&m_tablabels)) != NULL)

@@ -60,10 +60,11 @@ also works without AISS.
 
 ## Using it
 
-Start `iconed` from its icon. It opens one window on Workbench (or on
-a 32-bit screen of its own: Own screen in Settings > Settings...), and
-over it the start window: open one of the last projects, make a new
-one, or choose No project (Esc) to work on single icons as before.
+Start `iconed` from its icon. It shows the start window first: open
+one of the last projects, make a new one, or choose No project (Esc)
+to work on single icons as before. Then its one window opens on
+Workbench (or on a 32-bit screen of its own: Own screen in Settings >
+Settings...).
 Started on a file (`iconed <file>`, or as the default tool of an icon),
 iconed opens it at once without the start window. A project is a drawer
 of icons with a project file (name.icedp) in it, which remembers the

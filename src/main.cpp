@@ -6,6 +6,7 @@
 #include <proto/exec.h>
 #include <stdio.h>
 #include <workbench/workbench.h>
+#include <workbench/startup.h>
 #include <graphics/rastport.h>
 #include <graphics/gfx.h>
 #include <proto/graphics.h>
@@ -52,12 +53,18 @@ int main(int argc, char **argv)
         cfg = new CConfig;
 
         cfg->LoadConfig();
-        if (gui.Setup(cfg, NULL) == SUCCESS)
+        /* Started on files (Workbench or Shell): the main window at once.
+           Without: the start window first; the main window is shown once
+           the user has chosen there, as the choice made it. */
+        BOOL files = argc == 0 ? argv != NULL && ((struct WBStartup *)argv)->sm_NumArgs > 1 : argc > 1;
+
+        if (gui.Setup(cfg, NULL, files) == SUCCESS)
         {
-            /* On a file (Workbench or Shell): quick mode at once. */
-            if (!gui.OpenArgs(argc, argv))
+            /* On a file: quick mode at once. */
+            if (!files || !gui.OpenArgs(argc, argv))
                 gui.StartWindow();
-            while (gui.Handle() != CLOSE_APP);
+            if (gui.ShowMainWindow())
+                while (gui.Handle() != CLOSE_APP);
             cfg->SaveConfig(&gui);
             gui.Shutdown();
         }

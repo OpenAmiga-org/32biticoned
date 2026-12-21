@@ -25,7 +25,11 @@ Notes:
 
 - [ ] Start iconed from Workbench without a file: the start window
       shows the 32BitIconEd picture above the list, as wide as it, and
-      lists the last projects (empty the first time).
+      lists the last projects (empty the first time). The main window
+      is not shown until you choose; Open shows it once, with the
+      explorer and tabs already in it (it doesn't vanish and come back).
+- [ ] No project, then Project > Open project...: the explorer is
+      added to the open window, which stays where it is.
 - [ ] New project...: choose a drawer, type a name. `name.icedp`, a
       `build` drawer and a `.shared` drawer appear in it; the project
       opens with the explorer on the left, Shared at the top.

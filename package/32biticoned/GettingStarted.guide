@@ -681,7 +681,7 @@ any icon from anywhere, change it, save it.
 
 When iconed starts, a window shows its picture (Images/splash) and
 lists the projects you used last, the newest first and selected, each
-with its drawer:
+with its drawer. The main window is shown once you have chosen:
 
    @{b}Open@{ub}               Opens the selected project (also
                       Return, or a double-click on it).

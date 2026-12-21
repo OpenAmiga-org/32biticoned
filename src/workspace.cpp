@@ -251,6 +251,10 @@ static void ProjName(const char *path, char *out, size_t size)
     out[n] = '\0';
 }
 
+/* The start window while the main window waits: requesters asked for
+   with no window go on its screen. */
+static struct Window *startwin;
+
 int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
 {
     struct EasyStruct es =
@@ -258,7 +262,7 @@ int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
         sizeof(struct EasyStruct), 0, "32BitIconEd", (STRPTR)text, (STRPTR)gadgets
     };
 
-    return IIntuition->EasyRequest(win, &es, 0, arg);
+    return IIntuition->EasyRequest(win != NULL ? win : startwin, &es, 0, arg);
 }
 
 struct Window *CGUI :: MainWindow()
@@ -1135,7 +1139,7 @@ void CGUI :: StartWindow()
         WA_Activate, TRUE,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
         WINDOW_RefWindow, mainw,
-        WINDOW_Position, WPOS_CENTERWINDOW,
+        WINDOW_Position, m_hidden ? WPOS_CENTERSCREEN : WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
             LAYOUT_HorizAlignment, LALIGN_CENTER,
             m_splash != NULL ? LAYOUT_AddImage : TAG_IGNORE, m_splash,
@@ -1198,6 +1202,7 @@ void CGUI :: StartWindow()
             IListBrowser->FreeLBColumnInfo(ci);
         return;
     }
+    startwin = win;
     IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
     IIntuition->GetAttr(WINDOW_SigMask, sw, &sigmask);
     IIntuition->GetAttr(WINDOW_SigMask, m_win, &othersig);
@@ -1290,10 +1295,30 @@ void CGUI :: StartWindow()
         }
     }
     IIntuition->DisposeObject(sw);
+    startwin = NULL;
     IListBrowser->FreeListBrowserList(&labels);
     if (ci != NULL)
         IListBrowser->FreeLBColumnInfo(ci);
     IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+}
+
+/* The main window, hidden while the start window was open, shown as the
+   choice there made it: with a project, the explorer is put in first, so
+   the window is seen only once and whole. */
+BOOL CGUI :: ShowMainWindow()
+{
+    struct Window *win;
+
+    if (!m_hidden)
+        return m_win != NULL;
+    m_hidden = FALSE;
+    /* A window built again (no explorer could be added) opens shown. */
+    if (!SyncExplorer() || (win = MainWindow()) == NULL)
+        return FALSE;
+    IIntuition->ShowWindow(win, WINDOW_FRONTMOST);
+    IIntuition->ActivateWindow(win);
+    ScreenNote();
+    return TRUE;
 }
 
 /* ---- Starting on a file, and icons dropped on the window -------------- */

@@ -3893,13 +3893,70 @@ BOOL CGUI :: ReopenWindow()
     return OpenMainWindow();
 }
 
-/* The explorer is there while a project is open: opening or closing one
-   builds the window again (after the input, as it closes the window). */
+/* The explorer is there while a project is open. Opening one puts it in
+   the window as it is (AddExplorer); closing one builds the window again
+   (after the input, as it closes the window). */
 BOOL CGUI :: SyncExplorer()
 {
     if (m_win == NULL || ((m_projfile[0] != '\0') == m_hasexplorer && !m_expfresh))
         return TRUE;
+    if (m_projfile[0] != '\0' && AddExplorer())
+        return TRUE;
     return ReopenWindow();
+}
+
+/* A project opened: the explorer at the window's left with the project's
+   width, or the one there filled anew; the window stays (no flicker).
+   FALSE: it could not be done here. */
+BOOL CGUI :: AddExplorer()
+{
+    struct Window *win = MainWindow();
+    int32 pct = (m_expshare + 5) / 10;
+
+    if (win == NULL || m_bodygad == NULL || m_rootgad == NULL || m_expwork == NULL)
+        return FALSE;
+    if (pct < 5)
+        pct = 5;
+    if (pct > 60)
+        pct = 60;
+    CancelStroke();
+    EndPolygon();
+    m_bpvalid = FALSE;
+    if (m_hasexplorer)
+    {
+        if (m_expgad == NULL)
+            return FALSE;
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_bodygad, win, NULL,
+            LAYOUT_ModifyChild, m_expgad,
+            CHILD_WeightedWidth, pct,
+            LAYOUT_ModifyChild, m_expwork,
+            CHILD_WeightedWidth, 100 - pct,
+        TAG_DONE);
+        FillExplorer(win);
+    }
+    else
+    {
+        Object *tree;
+
+        /* Added at the head of the group: the bar, then the tree before
+           it. */
+        if ((tree = CreateExplorer()) == NULL)
+            return FALSE;
+        IIntuition->SetGadgetAttrs((struct Gadget *)m_bodygad, win, NULL,
+            LAYOUT_Inverted, TRUE,
+            LAYOUT_WeightBar, TRUE,
+            LAYOUT_AddChild, tree,
+            CHILD_WeightedWidth, pct,
+            CHILD_MinWidth, 60,
+            LAYOUT_ModifyChild, m_expwork,
+            CHILD_WeightedWidth, 100 - pct,
+        TAG_DONE);
+        m_hasexplorer = TRUE;
+    }
+    m_expfresh = FALSE;
+    ILayout->RethinkLayout((struct Gadget *)m_rootgad, win, NULL, TRUE);
+    ShowDoc();
+    return TRUE;
 }
 
 static ULONG ctxfunc(struct Hook *hook, struct Window *win, struct ContextMenuMsg *msg)

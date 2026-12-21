@@ -11,12 +11,13 @@ Projects and the project explorer
 
 - Projects: a drawer of icons with a project file (name.icedp) that
   remembers the open tabs and the explorer's state. A start window
-  shows a new picture and lists the last projects. The Project menu
-  has New, Open and Close Project, the last ten projects, Add to
-  Project (copies an icon opened from elsewhere into a drawer of the
-  project), Build, Rebuild All and Project Settings; New project, Open
-  project and Build also have buttons at the toolbar's left end. A
-  project file dropped on the window opens its project.
+  shows a new picture and lists the last projects; the main window
+  opens once one is chosen. The Project menu has New, Open and Close
+  Project, the last ten projects, Add to Project (copies an icon
+  opened from elsewhere into a drawer of the project), Build, Rebuild
+  All and Project Settings; New project, Open project and Build also
+  have buttons at the toolbar's left end. A project file dropped on
+  the window opens its project.
 - New project makes the project file, a "build" drawer and the shared
   drawer (Shared).
 - The project explorer, a tree at the left of the window (drag the bar

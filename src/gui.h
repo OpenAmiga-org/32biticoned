@@ -448,6 +448,8 @@ private:
         int32   m_expshare;             /* the explorer's share of the width, per mille (the project's) */
         BOOL    m_expfresh;             /* a project's m_expshare, not yet in the window */
         struct Gadget *m_expwork;       /* the rest of the window, beside the explorer */
+        Object  *m_bodygad, *m_rootgad;  /* the group of the explorer and the rest; the window's */
+        BOOL    m_hidden;               /* the main window opens (and is) hidden */
         uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
         Object *m_ctxmenu[CTXM_NUM];
         Object *m_prevmenu[2];  /* over each preview: the background, Copy to the other image */
@@ -578,6 +580,7 @@ public:
         BOOL    InProject(CProject *p, char *rel, size_t size);
         void    BuildExplorer(const char *selrel, int selkind);
         BOOL    SyncExplorer();
+        BOOL    AddExplorer();
         void    ExportCurrent();
         void    AddToProject();
         void    ProjectSettings();
@@ -752,6 +755,8 @@ public:
                 m_exptop = 0;
                 m_expshare = 150;
                 m_expwork = NULL;
+                m_bodygad = m_rootgad = NULL;
+                m_hidden = FALSE;
                 m_expfresh = FALSE;
                 m_expgen = m_ctxgen = 0;
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));
@@ -780,7 +785,10 @@ public:
                 m_undobm[0] = m_undobm[1] = NULL;
                 IExec->NewList(&m_tablabels);
         }
-        int Setup(CConfig *cfg, CProject *proj);
+        /* shown FALSE: the main window opens hidden, until the start
+           window has been answered (ShowMainWindow). */
+        int Setup(CConfig *cfg, CProject *proj, BOOL shown = TRUE);
+        BOOL ShowMainWindow();          /* FALSE: there is no main window */
         /* The background behind the previews: PREVBG_... */
         int GetPreviewBg()
         {
