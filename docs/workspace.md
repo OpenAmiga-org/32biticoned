@@ -960,6 +960,15 @@ Each step is useful on its own.
         preview; a double-click on the layer edits it again. Painting
         is off on a text layer; Make pixels turns it into an ordinary
         layer (it asks first), like Make local in 14g.
+      - Text tool (user 2026-12-21): free rotation (any angle) and
+        sub-pixel rendering for smooth text. The text is drawn from the
+        font's outlines at the angle and at fractional pixel positions,
+        with grey anti-aliasing, not turned as a bitmap afterwards, so
+        it stays sharp at every angle and stays editable. (Not LCD
+        colour sub-pixels: their colour fringes would show on an icon
+        that is seen on any backdrop.) That needs outline fonts
+        (TrueType, Type 1 through the system's font engine); bitmap
+        fonts are left out of the font requester.
 15. A possible work item (user 2026-12-21), not decided yet: an ARexx
     port, so other programs and scripts can automate icon handling
     with iconed. docs/arexx.md is the proposed interface, sent to other
