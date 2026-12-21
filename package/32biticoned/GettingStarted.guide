@@ -68,6 +68,7 @@ tool and position) as it was.
 
 Drag the 32biticoned drawer to where you want it. Keep the Images
 drawer next to iconed; it holds the images of the buttons.
+beta2-changes.readme lists what is new since 2.0 beta 1.
 
 @ENDNODE
 
@@ -747,7 +748,8 @@ Double-click an icon to open it in a tab (its .iced file if there is
 one, with its layers), or to bring its tab to the front. Double-click a
 drawer, or click its mark, to open or close it. Drag an entry onto a
 drawer to move it there (below the last entry: into the project's own
-drawer). The mouse wheel scrolls the explorer.
+drawer); while you drag, the pointer is the drag-and-drop pointer.
+The mouse wheel scrolls the explorer.
 
 Double-click a picture to open it in an image tab (Open... in the
 Icon menu opens one too). A picture can't be
