@@ -90,8 +90,9 @@ iconed opens one window on Workbench, or on a screen of its own (see
             @{"The view" LINK View}).
 
    @{b}Right@{ub}    The choice of image to edit and the two previews
-            (see @{"The two images" LINK Images}), then the pen
-            size (see @{"Pen size" LINK Pen}) and the
+            (see @{"The two images" LINK Images}), then the tool's
+            options (the @{"pen size" LINK Pen}, or the Select
+            tool's @{"buttons" LINK Copy}) and the
             @{"Layers" LINK Layers} panel.
 
    @{b}Bottom@{ub}   The @{"colours" LINK Colours}: palette, colour
@@ -100,6 +101,11 @@ iconed opens one window on Workbench, or on a screen of its own (see
 Rest the pointer on a button to see what it does. Quit with the close
 gadget of the window or Project/Quit; iconed asks first if an icon has
 changes that are not saved.
+
+While one of iconed's smaller windows is open (Rename, Move, Effects,
+Transform, Build and so on), the main window waits for it: it shows a
+busy pointer and does nothing with clicks. A click on it brings the
+small window back to the front.
 
 @ENDNODE
 
@@ -136,6 +142,8 @@ From left to right:
                        and editing the @{"alpha channel" LINK Alpha}.
    @{b}Grid@{ub}                Shows lines between the pixels when the
                        image is zoomed.
+   @{b}Transparency@{ub}        For a picture with a palette: chooses its
+                       transparent colours (see @{"Projects" LINK Projects}).
    @{b}Icon size@{ub}           Sets the icon's width and height (see
                        @{"Icon size" LINK IconSize}).
    @{b}Arrows@{ub}              Move the image one pixel up, down, left
@@ -176,15 +184,15 @@ While the icon is open, making it larger again brings them back; once
 it is saved, only what fits the size is kept; shared layers stay with
 them on the picture. Changing the size is not undone with Undo.
 
-New Icon opens the same window with a Type chooser above the size,
-so you choose the type and the size of the new icon first. The type
+New Icon opens the same window with a Type chooser above the size, so
+you choose the type and the size of the new icon first. The type
 (Disk, Drawer, Tool, Project or Garbage) gives the new icon its
-default image and its @{"icon data" LINK IconData}; iconed keeps the
-last type for the next New Icon, also after a restart. The size in a @{"project" LINK Projects} starts at the size last
-chosen in that project, which the project file keeps; without a
-project, at the size last chosen since you left one, or the default
-icon's size. New icon... in the explorer starts from it too, and sets
-it.
+default image and its @{"icon data" LINK IconData}; iconed keeps the last type for the
+next New Icon, also after a restart. The size in a @{"project" LINK Projects} starts at
+the size last chosen in that project, which the project file keeps;
+without a project, at the size last chosen since you left one, or the
+default icon's size. New icon... in the explorer starts from it too,
+and sets it.
 
 @ENDNODE
 
@@ -581,8 +589,8 @@ later; use Save icon to make the icon itself.
 
    @{b}Open@{ub}               (toolbar, or Icon/Open..., Amiga+O)
                       opens an .iced file in a new tab, like an
-                      icon or a picture. Save icon then writes name.info beside
-                      it.
+                      icon or a picture. Save icon then writes
+                      name.info beside it.
    @{b}Save with layers@{ub}   (toolbar, or Icon/Save with Layers,
                       Amiga+L) saves the .iced file; the first time
                       it asks for a name.
@@ -609,11 +617,11 @@ A shared layer is one layer that many icons of a
 frame. Change it once, and every icon that uses it shows the change.
 
 The shared layers are the icons in the drawer ".shared" at the top of
-the project, which the explorer shows as Shared (New project makes
-it, and iconed makes it again when it is needed; the unusual name keeps a drawer of your own called
-Shared from becoming it). Each is an ordinary
-.iced file with one layer, and you open and paint it like any other
-icon; it can't get more layers. Build leaves the drawer out.
+the project, which the explorer shows as Shared (New project makes it,
+and iconed makes it again when it is needed; the unusual name keeps a
+drawer of your own called Shared from becoming it). Each is an
+ordinary .iced file with one layer, and you open and paint it like any
+other icon; it can't get more layers. Build leaves the drawer out.
 
 @{b}Making one@{ub}
 
@@ -666,7 +674,12 @@ it, open it from Shared. Remove takes it out of the icon only.
 @{b}Rename, move and delete@{ub}
 
 Renaming a shared layer in Shared renames it in every icon that uses
-it. Moving it out of Shared, or deleting it, asks first and says how
+it. When one of those icons can't be changed (its .iced file is
+write-protected, in use or damaged, or the new name is too long for
+it), nothing is renamed and iconed names the icons; a damaged .iced
+file in the project's drawers stops the rename too, since iconed
+can't tell whether it uses the layer.
+Moving it out of Shared, or deleting it, asks first and says how
 many icons use it. In those icons the layer's name turns red and the
 layer shows nothing; Build fails such an icon ("missing shared layer
 <name>"), and Export asks before it writes it without the layer. To
@@ -686,11 +699,12 @@ Without a project open, an icon's shared layers are missing too.
 
 @{b}Projects@{ub}
 
-A project is a drawer of icons you work on together, such as a theme or
-the icons of a program. Its project file, name.icedp, lies in that
+A project is a drawer of icons you work on together, such as a theme
+or the icons of a program. Its project file, name.icedp, lies in that
 drawer and remembers which icons were open in tabs, which tab was in
-front, and the size last chosen for a @{"new icon" LINK IconSize}. Without a project iconed works as before (quick mode): open
-any icon from anywhere, change it, save it.
+front, and the size last chosen for a @{"new icon" LINK IconSize}. Without a project
+iconed works as before (quick mode): open any icon from anywhere,
+change it, save it.
 
 @{b}The start window@{ub}
 
@@ -764,18 +778,18 @@ in the Project menu, newest first.
 While a project is open, the explorer at the left of the window shows
 its drawers (not "build"; Shared (".shared" on disk), the drawer of
 @{"shared layers" LINK Shared}, comes first in bold), its icons and its
-pictures. Each icon shows
-its image (its layers as they are now), scaled down to the height of
-the text. A drawer shows a small drawer (Shared and its drawers a
-gold one), a picture a small picture with its type on it (PNG, IFF, JPG, GIF, BMP, TIF,
-WEBP, TGA, by its name's ending; none for other types). An icon's name tells
-its state: italic for an icon with only name.info (no layers kept yet),
-green for one with only name.iced (not exported yet), blue for one
-changed since its export, plain for one exported as it is. An icon is one
-entry for its name, whether there is name.info, name.iced or both. A
-picture keeps its full name (logo.png); its icon is then shown as
-logo.png.info. Drag the bar beside the explorer to make it wider or
-narrower; the project remembers its width.
+pictures. Each icon shows its image (its layers as they are now),
+scaled down to the height of the text. A drawer shows a small drawer
+(Shared and its drawers a gold one), a picture a small picture with
+its type on it (PNG, IFF, JPG, GIF, BMP, TIF, WEBP, TGA, by its name's
+ending; none for other types). An icon's name tells its state: italic
+for an icon with only name.info (no layers kept yet), green for one
+with only name.iced (not exported yet), blue for one changed since its
+export, plain for one exported as it is. An icon is one entry for its
+name, whether there is name.info, name.iced or both. A picture keeps
+its full name (logo.png); its icon is then shown as logo.png.info.
+Drag the bar beside the explorer to make it wider or narrower; the
+project remembers its width.
 
 Double-click an icon to open it in a tab (its .iced file if there is
 one, with its layers), or to bring its tab to the front. Double-click a
@@ -810,9 +824,10 @@ selection), at least 16 x 16; for one larger than 256 x 256 the icon
 is made smaller, its sides in the same proportion, and the picture
 fits it as chosen. The Name field starts with the picture's name
 (logo.png: logo); the icon is made beside the picture under that name,
-which must not be taken yet (nor by an open tab). Esc cancels. The new icon opens in its own tab, both
-its images from the picture, and is saved the first time you save it.
-In a project iconed remembers the choice for each picture.
+which must not be taken yet (nor by an open tab). Esc cancels. The new
+icon opens in its own tab, both its images from the picture, and is
+saved the first time you save it. In a project iconed remembers the
+choice for each picture.
 
 With exactly two pictures selected in the explorer, its menu has New
 icon from images...: the first picture becomes the normal image and
@@ -1199,9 +1214,9 @@ with the painting on that layer and image.
 
 Not undone: Add, Remove, Rename and Move of layers, showing or hiding
 them, Icon Size, the size Crop to selection gives, and where a shared
-layer is placed. The arrow buttons (on a layer of the icon's own) start
-the undo of the image you edit afresh, and Copy to Normal or Selected image that of
-the image it copies to.
+layer is placed. The arrow buttons (on a layer of the icon's own)
+start the undo of the image you edit afresh, and Copy to Normal or
+Selected image that of the image it copies to.
 
 @ENDNODE
 
@@ -1279,13 +1294,36 @@ explorer's entries after a click in the explorer, see
    Ctrl+C                Copy (the selection, or the whole image)
    Ctrl+Shift+C          Copy merged (all shown layers, with effects)
    Ctrl+V                Paste
-   (Ctrl+X, C and V also cut, copy and paste entries while the
-   explorer has the focus.)
    Ctrl + mouse wheel    Zoom in and out over the image
+   Del                   Makes the selection transparent in the
+                         current layer (see @{"Select and copy" LINK Copy})
 
    The menu shortcuts are listed in @{"The menus" LINK Menus}.
 
-In the Effects and Transform windows, u and o are Undo and Redo.
+With the Brush tool (see @{"Select and copy" LINK Copy}):
+
+   Z, Shift+Z            Turn the brush right, left
+   X, Y                  Flip it left to right, upside down
+   [, ]                  Turn it 15 degrees left, right
+   -, +                  Make it 10% smaller, larger
+
+After a click in the project explorer (see @{"Projects" LINK Projects}):
+
+   Cursor keys           Move through it; left and right close and
+                         open drawers
+   Home, End, Page Up,   First and last entry, a page up or down
+   Page Down
+   Space                 Adds or takes out an entry
+   Return, Enter         Opens the selected entries
+   Del                   Deletes them (asks first)
+   Shift+F6, F6          Rename, Move (a setting turns them off)
+   * (keypad)            Expand all
+   Amiga+X, C, V         Cut, copy and paste entries (also Ctrl)
+   Letters               Jump to the entry of that name
+
+In the Effects and Transform windows, u and o are Undo and Redo; in
+the Transform window l and i turn a quarter turn, h half a turn, and
+t puts the marker back in the middle.
 
 @ENDNODE
 
@@ -1415,11 +1453,15 @@ https://github.com/OpenAmiga-org/32biticoned
 
    @{"Alpha channel     " LINK Alpha}
    @{"Anti-alias        " LINK Pen}
+   @{"Batch actions     " LINK Projects}
    @{"Brush             " LINK Copy}
+   @{"Build             " LINK Projects}
    @{"Colours           " LINK Colours}
    @{"Copy and paste    " LINK Copy}
+   @{"Crop to selection " LINK Copy}
    @{"Effects           " LINK Effects}
    @{"Eraser            " LINK Tools}
+   @{"Explorer          " LINK Projects}
    @{"Glow              " LINK Effects}
    @{"Grid              " LINK View}
    @{"Icon data         " LINK IconData}
@@ -1433,20 +1475,23 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Normal image      " LINK Images}
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
+   @{"Pictures          " LINK Projects}
    @{"Previews          " LINK Images}
-   @{"Rotate            " LINK Transform}
    @{"Projects          " LINK Projects}
-   @{"Start window      " LINK Projects}
+   @{"Rotate            " LINK Transform}
    @{"Saving with layers" LINK SaveLayers}
+   @{"Select            " LINK Copy}
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}
    @{"Shadow            " LINK Effects}
    @{"Shared layers     " LINK Shared}
    @{"Size              " LINK Transform}
+   @{"Start window      " LINK Projects}
    @{"Tabs              " LINK Tabs}
    @{"Tool types        " LINK IconData}
    @{"Toolbar images    " LINK TBImages}
    @{"Transform         " LINK Transform}
+   @{"Transparency      " LINK Projects}
    @{"Undo and redo     " LINK Undo}
    @{"Zoom              " LINK View}
 

@@ -859,8 +859,9 @@ Each step is useful on its own.
         Clear selection and Del in the Select tool's panel. A small window
         says what is done while a project opens.
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
-    user tests everything first with docs/test-checklist.md; only
-    fixes of what that finds go in before the release.
+    user tested everything first; only fixes of what that found went in
+    before the release. The test checklist was removed then (user
+    2026-12-21).
 14. After beta 2: tools, effects and transformations for icon designers
     (user 2026-12-20). Nothing decided yet: each item is decided one by
     one, as for 12c (take it, change it or leave it out), before work

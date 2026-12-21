@@ -37,7 +37,8 @@ Projects and the project explorer
   entries are greyed until pasted), Export, Build, Expand all (also *
   on the keypad), Collapse all, Show in Workbench, Copy path, a Batch
   submenu, and for pictures New icon from image... and
-  Transparency.... Move and Add to Project choose the drawer in a tree.
+  Transparency.... Move and Add to Project choose the drawer in a
+  tree.
 - A drawer is renamed, moved, copied and deleted alone: the icon of
   its name beside it (Drawer.info) is an entry of its own and stays.
 - In a project, Save writes the .iced file and Export writes the icon
@@ -184,3 +185,13 @@ Files
 
 - Icons with layers are saved as .iced files (Save with layers), .iced
   and .icedp are IFF files. Beta 1's .iconproject files still open.
+- Saving an .iced file, the project file or the settings writes the
+  new file first, so the old one stays if the save fails.
+
+
+Other changes
+-------------
+
+- While a smaller window (Rename, Move, Effects, Build...) is open,
+  the main window waits with a busy pointer; a click on it brings the
+  smaller window to the front.

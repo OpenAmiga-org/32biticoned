@@ -16,11 +16,13 @@ Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&
 - `old/1.0/`, `old/1.2/`: the first C versions (2011-01-05, 2011-01-09);
   `old/1.2/` includes a built `iconed`.
 - `package/32biticoned.readme`: the OS4Depot readme.
-- `package/32biticoned/`: files for the archive: `GettingStarted.guide`
-  and `Images/`, toolbar images for systems without AISS.
+- `package/32biticoned/`: files for the archive: `GettingStarted.guide`,
+  `beta2-changes.readme` (what is new since 2.0 beta 1) and `Images/`,
+  toolbar images for systems without AISS and the start window picture.
 - `package/icons/`: the release icons (`.info`) and their pictures.
 - `docs/workspace.md`: the agreed design for projects, the project
-  explorer, image tabs and Build (not built yet).
+  explorer, image tabs and Build (built in 2.0), and the plan after
+  beta 2.
 - `tools/make_lha.sh`: packs `dist/32biticoned.lha`.
 - `tools/make_icons.py`: prepares the icon pictures for mkicon.
 - `tools/update_readme.py`: makes the Changelog below from the readme.
@@ -29,7 +31,7 @@ Download: [32biticoned.lha on OS4Depot](https://os4depot.net/?function=showfile&
 
 Unpack `32biticoned.lha` and drag the `32biticoned` drawer to where you
 want it. Start `iconed`; `GettingStarted.guide` is the manual. The
-window positions and palette are saved in `ENV:` and
+window position, palette, last projects and settings are saved in `ENV:` and
 `ENVARC:32biticoned.config`.
 
 ## License
@@ -155,6 +157,8 @@ The OpenAmiga.org project page described the goal like this:
   - The settings keep one window position (default: the whole screen); the palette of a 1.x settings file is taken over.
   - The previews have a square each, the image centred in it; radio buttons above them choose the image to edit, and holding the mouse button on a preview shows the other image.
   - The colour wheel is round, and the colours are aligned with the image area. The screen is called "32BitIconEd".
+  - While a smaller window (Rename, Move, Effects, Build...) is open, the main window waits with a busy pointer; a click on it brings the smaller window to the front.
+  - Saving an .iced file, the project file or the settings writes the new file first, so the old one stays if the save fails.
   - Toolbar images are read once; iconed no longer keeps the files in `Images/` locked (it never freed them, not even after quitting).
 - **1.6** (2026-12-15):
   - First release from the OpenAmiga.org repository, rebuilt with a current compiler (adtools GCC 11).

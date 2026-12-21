@@ -30,19 +30,32 @@ The source code, test versions and bug reports are at
 ## Features
 
 - One window: the main toolbar at the top, the paint tools on the left,
-  the zoomed image and a preview in the middle, the colours below.
-- Several icons open at the same time, one tab each.
-- Edits the normal and the selected image of an icon.
-- Paint tools: freehand, dotted freehand, line, rectangle, filled
-  rectangle, ellipse, filled polygon and a pipette.
+  the zoomed image and the previews in the middle, the layers on the
+  right, the colours below.
+- Projects: a drawer of icons with a project file, a start window with
+  the last projects, and a project explorer that works like an IDE's
+  project tree (open, rename, move, copy, delete, export and build
+  icons, drawers and pictures; batch actions on many icons).
+- Up to 32 icons and pictures open at the same time, one tab each.
+- Edits the normal and the selected image of an icon, and its icon
+  data (type, default tool, tool types, position).
+- Layers, saved with the icon in an .iced file; shared layers that
+  many icons of a project use.
+- Live effects per layer (brightness, glow, shadow) and a Transform
+  window (size, rotation, flips, moves).
+- Paint tools: freehand, dotted freehand, eraser, line, rectangle,
+  filled rectangle, ellipse, filled ellipse, filled polygon, select,
+  brush and a pipette, with pen sizes and anti-alias.
+- Copy, paste and a brush that turns, flips, sizes and paints in five
+  modes; crop to the selection or make a new icon from it.
+- Pictures (any datatype picture) open in tabs to copy from, and make
+  icons: one at a time or a whole selection at once.
 - Edits the 32-bit image, or only its alpha channel as an 8-bit
   greyscale image.
 - Undo and redo of nearly every change.
-- Tooltips for all toolbar buttons.
-- Loads any picture that datatypes can read as an icon image, with its
-  alpha channel.
-- Icons up to 256x256 pixels.
-- A palette of 32 colours that is kept between runs.
+- Icons up to 256x256 pixels, held as 32-bit ARGB on any screen.
+- Opens on Workbench or on a 32-bit screen of its own, with a dark
+  mode and colours of your choice.
 
 ## Installation
 
@@ -206,9 +219,10 @@ its edges is lost. Apply to: Whole icon turns all the icon's own
 layers together (hidden ones too, shared ones stay), with Both images
 for the normal and the selected image at once.
 
-iconed keeps the window position and the palette in
-`ENVARC:32biticoned.config`. Without it, iconed starts with its built-in
-defaults; the palette of settings saved by 1.x is taken over.
+iconed keeps the window position, the palette, the last projects and
+the settings in `ENVARC:32biticoned.config`. Without it, iconed
+starts with its built-in defaults; the palette of settings saved by
+1.x is taken over.
 
 ## License
 
@@ -396,6 +410,11 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
   button on a preview shows the other image.
 - The colour wheel is round, and the colours are aligned with the image
   area. The screen is called "32BitIconEd".
+- While a smaller window (Rename, Move, Effects, Build...) is open, the
+  main window waits with a busy pointer; a click on it brings the
+  smaller window to the front.
+- Saving an .iced file, the project file or the settings writes the
+  new file first, so the old one stays if the save fails.
 - Toolbar images are read once; iconed no longer keeps the files in
   `Images/` locked (it never freed them, not even after quitting).
 
