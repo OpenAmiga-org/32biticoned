@@ -856,7 +856,8 @@ Each step is useful on its own.
         Crop to selection in the Select tool's panel, and shared layers
         placed freely with the arrow buttons. The main window shown
         only after the start window (4acb10c). New icon from selection,
-        Clear selection and Del in the Select tool's panel.
+        Clear selection and Del in the Select tool's panel. A small window
+        says what is done while a project opens.
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
     user tests everything first with docs/test-checklist.md; only
     fixes of what that finds go in before the release.

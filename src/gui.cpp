@@ -2121,9 +2121,12 @@ int CGUI :: Handle()
        explorer. */
     if (!SyncExplorer())
     {
+        ProgressDone();
         SaveSession();
         return CLOSE_APP;
     }
+    /* A project opened: its explorer is filled now. */
+    ProgressDone();
     if (m_sigmask == 0)
         return 0;
     /* A modal window (colour, effects) may have taken the signal of

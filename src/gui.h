@@ -794,6 +794,12 @@ public:
            window has been answered (ShowMainWindow). */
         int Setup(CConfig *cfg, CProject *proj, BOOL shown = TRUE);
         BOOL ShowMainWindow();          /* FALSE: there is no main window */
+        /* A small window saying what is being done while a project
+           opens: opened by the first Progress (its first line), the
+           later ones its second; closed by ProgressDone. */
+        void Progress(const char *fmt, ...);
+        void ProgressDone();
+        BOOL ProgressShown();
         /* The background behind the previews: PREVBG_... */
         int GetPreviewBg()
         {

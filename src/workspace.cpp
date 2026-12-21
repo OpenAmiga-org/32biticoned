@@ -5,6 +5,7 @@
 #define ALL_REACTION_MACROS
 
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <reaction/reaction.h>
@@ -250,6 +251,10 @@ static void ProjName(const char *path, char *out, size_t size)
     memcpy(out, f, n);
     out[n] = '\0';
 }
+
+/* The Progress window and its line of text. */
+static Object *busywin, *busytext;
+static char busyhead[300], busyline[300];
 
 /* The start window while it is open (the main window hidden behind
    it): requesters go on it. */
@@ -612,6 +617,83 @@ BOOL CGUI :: CloseProject()
 
 /* Opens a project: closes what is open, then opens the tabs of the
    project's last session. */
+void CGUI :: Progress(const char *fmt, ...)
+{
+    struct Window *ref, *win = NULL;
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(busyline, sizeof(busyline), fmt, ap);
+    va_end(ap);
+    if (busywin != NULL)
+    {
+        IIntuition->GetAttr(WINDOW_Window, busywin, (uint32 *)&win);
+        if (win != NULL)
+            IIntuition->RefreshSetGadgetAttrs((struct Gadget *)busytext, win, NULL, GA_Text, busyline, TAG_DONE);
+        return;
+    }
+    if (m_s == NULL)
+        return;
+    /* The first line: what the first call says; the second the steps. */
+    strcpy(busyhead, busyline);
+    busyline[0] = '\0';
+    /* Over the start window while it is up, else over the main window. */
+    ref = startwin != NULL ? startwin : m_hidden ? NULL : MainWindow();
+    busywin = WindowObject,
+        WA_Title, "32BitIconEd",
+        WA_ScreenTitle, "32BitIconEd",
+        ScreenTag(), m_s,
+        WA_DragBar, TRUE,
+        WA_DepthGadget, TRUE,
+        WA_Activate, FALSE,
+        WA_BusyPointer, TRUE,
+        WA_IDCMP, 0,
+        ref != NULL ? WINDOW_RefWindow : TAG_IGNORE, ref,
+        WINDOW_Position, ref != NULL ? WPOS_CENTERWINDOW : WPOS_CENTERSCREEN,
+        WINDOW_Layout, VGroupObject,
+            LAYOUT_SpaceOuter, TRUE,
+            LAYOUT_AddChild, ButtonObject,
+                GA_ReadOnly, TRUE,
+                GA_Text, busyhead,
+                BUTTON_BevelStyle, BVS_NONE,
+                BUTTON_Transparent, TRUE,
+                BUTTON_Justification, BCJ_LEFT,
+            EndObject,
+            LAYOUT_AddChild, busytext = ButtonObject,
+                GA_ReadOnly, TRUE,
+                GA_Text, busyline,
+                BUTTON_BevelStyle, BVS_NONE,
+                BUTTON_Transparent, TRUE,
+                BUTTON_Justification, BCJ_LEFT,
+            EndObject,
+            CHILD_MinWidth, 360,
+        EndGroup,
+    EndObject;
+    if (busywin == NULL || IIntuition->IDoMethod(busywin, WM_OPEN) == 0)
+    {
+        if (busywin != NULL)
+            IIntuition->DisposeObject(busywin);
+        busywin = busytext = NULL;
+    }
+    if (m_win != NULL)
+        IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
+}
+
+BOOL CGUI :: ProgressShown()
+{
+    return busywin != NULL;
+}
+
+void CGUI :: ProgressDone()
+{
+    if (busywin == NULL)
+        return;
+    IIntuition->DisposeObject(busywin);
+    busywin = busytext = NULL;
+    if (m_win != NULL)
+        IIntuition->SetAttrs(m_win, WA_BusyPointer, FALSE, TAG_DONE);
+}
+
 BOOL CGUI :: OpenProjectFile(const char *path)
 {
     struct ProjFile pf;
@@ -637,6 +719,7 @@ BOOL CGUI :: OpenProjectFile(const char *path)
         free(pf.data);
         return FALSE;
     }
+    Progress("Opening the project %s...", (const char *)IDOS->FilePart(full));
     strcpy(m_projfile, full);
     strcpy(m_projroot, full);
     *IDOS->PathPart(m_projroot) = '\0';
@@ -692,6 +775,7 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     for (i = 0; i < pf.numtabs; i++)
     {
         index[i] = -1;
+        Progress("Icon %lu of %lu: %s", (unsigned long)i + 1, (unsigned long)pf.numtabs, pf.tabs[i]);
         strcpy(file, m_projroot);
         if (IDOS->AddPart(file, pf.tabs[i], sizeof(file)) && OpenPath(file, TRUE))
             index[i] = m_curdoc;
@@ -704,7 +788,12 @@ BOOL CGUI :: OpenProjectFile(const char *path)
     RefreshMenus();
     ShowDoc();
     if (missing > 0)
+    {
+        ProgressDone();
         Ask(MainWindow(), "%ld icon(s) of the project's last session\ncould not be opened.", "OK", (APTR)missing);
+    }
+    /* The explorer is filled next (SyncExplorer), then ProgressDone. */
+    Progress("Reading the project's drawers");
     return TRUE;
 }
 
@@ -1315,9 +1404,11 @@ BOOL CGUI :: ShowMainWindow()
     /* A window built again (no explorer could be added) opens shown. */
     if (!SyncExplorer() || (win = MainWindow()) == NULL)
     {
+        ProgressDone();
         SaveSession();
         return FALSE;
     }
+    ProgressDone();
     IIntuition->ShowWindow(win, WINDOW_FRONTMOST);
     IIntuition->ActivateWindow(win);
     ScreenNote();

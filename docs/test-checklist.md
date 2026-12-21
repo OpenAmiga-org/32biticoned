@@ -28,6 +28,9 @@ Notes:
       lists the last projects (empty the first time). The main window
       is not shown until you choose; Open shows it once, with the
       explorer and tabs already in it (it doesn't vanish and come back).
+- [ ] Opening a project (start window or Project menu): a small
+      window says "Opening the project ..." with the icon or drawer
+      being read, and closes when the project is there.
 - [ ] No project, then Project > Open project...: the explorer is
       added to the open window, which stays where it is.
 - [ ] New project...: choose a drawer, type a name. `name.icedp`, a

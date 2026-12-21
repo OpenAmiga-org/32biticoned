@@ -501,6 +501,9 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
         if ((e = (struct ExpEntry *)malloc(sizeof(*e))) == NULL)
             break;
         RelJoin(rel, items[i].name, e->rel, sizeof(e->rel));
+        /* A project opening: what is being read (its thumbnail). */
+        if (ProgressShown())
+            Progress("Reading %s", e->rel);
         e->kind = items[i].kind;
         e->hasinfo = items[i].hasinfo;
         e->hasiced = items[i].hasiced;
