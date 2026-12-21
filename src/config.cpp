@@ -118,16 +118,19 @@ static BOOL WriteConfigTo(const char *name, struct config *cfg)
 
 /* Written through name.tmp: a failed write (disk full) leaves the old
    settings as they were. ENV: cannot rename files: there they are
-   written straight (ENVARC: has them too). */
+   written straight (ENVARC: keeps them safely). */
 static void WriteConfig(const char *name, struct config *cfg)
 {
     char tmp[64];
 
-    snprintf(tmp, sizeof(tmp), "%s.tmp", name);
-    if (WriteConfigTo(tmp, cfg) && ReplaceFile(tmp, name))
+    if (strcmp(name, CONFIG_ENV) == 0)
+    {
+        WriteConfigTo(name, cfg);
         return;
-    IDOS->Delete(tmp);
-    WriteConfigTo(name, cfg);
+    }
+    snprintf(tmp, sizeof(tmp), "%s.tmp", name);
+    if (!WriteConfigTo(tmp, cfg) || !ReplaceFile(tmp, name))
+        IDOS->Delete(tmp);
 }
 
 void CConfig :: LoadConfig()

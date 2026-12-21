@@ -211,9 +211,10 @@ BOOL Exists(const char *path)
 }
 
 /* The complete new file tmp takes path's place. The old one is kept as
-   path.bak until then, and comes back if the new one cannot be named:
-   path is never left missing. FALSE (tmp deleted, the old file as it
-   was) when it cannot. */
+   path.bak until then, and comes back if the new one cannot be named.
+   FALSE when it cannot: normally tmp deleted and the old file as it
+   was; if even putting the old one back fails, tmp and path.bak stay
+   (path missing) so that nothing is lost. */
 BOOL ReplaceFile(const char *tmp, const char *path)
 {
     char bak[1100];
