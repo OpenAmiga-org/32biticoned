@@ -114,8 +114,11 @@ Painting and effects
   buttons, with a new Transform button beside it.
 - The view's bottom left corner shows the pixel under the pointer and
   the size of a shape or selection while it is drawn.
-- Crop to selection, in the Select tool's panel: the icon becomes the
-  size of the selection, every layer in both images.
+- The Select tool's panel: Crop to selection (the icon becomes the
+  size of the selection, every layer in both images), New icon from
+  selection (what is seen there, as a new icon) and Clear selection
+  (the outline only). Del makes the selection transparent in the
+  current layer.
 
 
 Icons

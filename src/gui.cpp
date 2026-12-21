@@ -1719,7 +1719,7 @@ static BOOL NeedsIcon(uint32 id)
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
         id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) || id == GADID_LAYERSHARED ||
-        id == GADID_CROPSEL;
+        id == GADID_CROPSEL || id == GADID_ICONFROMSEL || id == GADID_SELCLEAR;
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -2055,6 +2055,10 @@ void CGUI :: HandleKey(struct InputEvent *ie)
             else if (ie->ie_Code == 0x15)
                 EditUndo(TRUE);
         }
+        /* Del: the selected part of the current layer made transparent. */
+        else if (ie->ie_Code == 0x46 && !m_stroking &&
+            !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
+            DeleteSelected();
         else if (m_mode == GADID_BRUSH && !m_stroking &&
             !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
         {
@@ -2469,6 +2473,14 @@ int CGUI :: Handle()
             case GADID_CROPSEL:
                 CropToSelection();
                 break;
+            case GADID_ICONFROMSEL:
+                NewIconFromSelection();
+                break;
+            case GADID_SELCLEAR:
+                /* The outline only: no pixel changes. */
+                ClearSelection();
+                ShowDoc();
+                break;
             }
             break;
         case WMHI_MENUPICK:
@@ -2612,6 +2624,24 @@ void CGUI :: EditUndo(BOOL redo)
 }
 
 /* A toolbar button with an AISS image (or the one in PROGDIR:Images/). */
+/* A button of the Select tool's panel: its image, or (no image) its
+   name as text. */
+struct Gadget *CGUI :: SelectButton(int id, const char *image, const char *hint)
+{
+    char selimage[32];
+    Object *img;
+
+    strcpy(selimage, image);
+    strcat(selimage, "_s");
+    img = MakeImage(TBImage(image), TBImage(selimage));
+    return (struct Gadget *)ButtonObject,
+        GA_ID, id,
+        GA_RelVerify, TRUE,
+        GA_HintInfo, hint,
+        img != NULL ? GA_Image : GA_Text, img != NULL ? (uint32)img : (uint32)hint,
+    EndObject;
+}
+
 /* A small image button of the Layers panel. */
 struct Gadget *CGUI :: LayerButton(int id, const char *image, const char *hint)
 {
@@ -2931,11 +2961,15 @@ Object *CGUI :: CreateView()
                                 /* The Select tool's. */
                                 PAGE_Add, VGroupObject,
                                         LAYOUT_BevelStyle, BVS_GROUP,
-                                        LAYOUT_AddChild, m_cropgad = (struct Gadget *)ButtonObject,
-                                                GA_ID, GADID_CROPSEL,
-                                                GA_RelVerify, TRUE,
-                                                GA_Text, "Crop to selection",
-                                        EndObject,
+                                        LAYOUT_AddChild, HGroupObject,
+                                                LAYOUT_HorizAlignment, LALIGN_LEFT,
+                                                LAYOUT_AddChild, m_cropgad = SelectButton(GADID_CROPSEL, "cropsel", "Crop to selection"),
+                                                CHILD_WeightedWidth, 0,
+                                                LAYOUT_AddChild, SelectButton(GADID_ICONFROMSEL, "iconfromsel", "New icon from selection"),
+                                                CHILD_WeightedWidth, 0,
+                                                LAYOUT_AddChild, SelectButton(GADID_SELCLEAR, "selclear", "Clear selection"),
+                                                CHILD_WeightedWidth, 0,
+                                        EndGroup,
                                 EndObject,
                                 PAGE_Current, 0,
                         EndObject,

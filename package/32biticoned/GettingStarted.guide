@@ -359,8 +359,9 @@ inverts what is under it.
    @{b}Select@{ub}   With the Select tool, drag a rectangle over the
             image. A click without dragging removes the selection.
 
-   @{b}Crop to selection@{ub} The Select tool's button at the right
-            makes the icon the size of the selection: every layer
+   The Select tool's panel at the right has three buttons:
+
+   @{b}Crop to selection@{ub} Makes the icon the size of the selection: every layer
             of its own, hidden ones too, is cut to it in both images
             (it asks first). The selection must be 16 x 16 at
             least. Shared layers stay where they were on the
@@ -368,6 +369,20 @@ inverts what is under it.
             (Icon size... changes it) nor the shared layers' places.
             In a shared layer's own tab it is off: its size would
             move it in every icon.
+
+   @{b}New icon from selection@{ub} Makes a new icon, in a tab of its
+            own, of what you see in the selection: all shown layers
+            put together, in both images, at the selection's size
+            (16 x 16 at least). It asks the name and goes beside
+            this icon. In a picture tab it is New Icon from Picture
+            with the selection.
+
+   @{b}Clear selection@{ub} Removes the selection's outline; no pixel
+            changes.
+
+   @{b}Del@{ub}      The Del key makes the selection transparent in the
+            current layer and image (in alpha mode only its alpha).
+            Undo takes it back.
 
    @{b}Copy@{ub}     The Copy button, Amiga+C or Ctrl+C copies the selection, or
             the whole image when nothing is selected: the

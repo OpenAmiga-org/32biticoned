@@ -854,7 +854,9 @@ Each step is useful on its own.
         Build. Empty drawers without the open/close mark (4053292);
         icons with shared layers show them in the explorer (e1a1377);
         Crop to selection in the Select tool's panel, and shared layers
-        placed freely with the arrow buttons.
+        placed freely with the arrow buttons. The main window shown
+        only after the start window (4acb10c). New icon from selection,
+        Clear selection and Del in the Select tool's panel.
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
     user tests everything first with docs/test-checklist.md; only
     fixes of what that finds go in before the release.

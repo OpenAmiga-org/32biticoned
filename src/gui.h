@@ -41,6 +41,8 @@
 #define GADID_BRUSHPAGE  117   /* the brush buttons in the toolbar */
 #define GADID_LAYERSHARED 118  /* the Layers panel: Add shared layer */
 #define GADID_CROPSEL    119   /* the Select tool's panel: Crop to selection */
+#define GADID_ICONFROMSEL 120  /* ... New icon from selection */
+#define GADID_SELCLEAR   121   /* ... Clear selection (the outline only) */
 
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
@@ -603,6 +605,9 @@ public:
         void    BrushFields();
         void    ClearSelection();
         void    CropToSelection();
+        void    NewIconFromSelection();
+        void    DeleteSelected();
+        struct Gadget *SelectButton(int id, const char *image, const char *hint);
         BOOL    GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1);
 private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);

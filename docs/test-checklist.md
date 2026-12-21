@@ -357,6 +357,15 @@ Notes:
       takes each layer back but not the size nor the shared layers'
       places. With nothing selected, or less than 16 x 16, it says so;
       in a shared layer's own tab the button is off.
+- [ ] Select tool: New icon from selection asks a name (this icon's
+      name with _part) and opens a new tab of the selection's size
+      with what you see there, in both images. In a picture tab it
+      opens New icon from picture for the selection.
+- [ ] Select tool: Clear selection removes the outline and changes no
+      pixels.
+- [ ] Del with a selection makes it transparent in the current layer
+      (undo takes it back); in a shared layer it says it can't; in a
+      picture tab it does nothing.
 - [ ] Icon size... and Batch > Icon size (top left) on an icon with a
       placed shared layer: it stays where it was on the picture.
 

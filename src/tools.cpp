@@ -12,6 +12,7 @@
 #include <reaction/reaction_macros.h>
 #include <libraries/Picasso96.h>
 #include <proto/exec.h>
+#include <proto/dos.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <graphics/rpattr.h>
@@ -1591,5 +1592,98 @@ void CGUI :: CropToSelection()
         CopyARGBToAlpha();
     MarkChanged();
     LayersChanged();
+    ShowDoc();
+}
+
+/* New icon from selection: what is seen in the selection (all shown
+   layers, merged, in both images) as a new icon of that size, beside
+   this one. A picture tab: New Icon from Picture with its selection. */
+void CGUI :: NewIconFromSelection()
+{
+    char name[108], path[1024], from[1024];
+    uint32 *buf, *img[2];
+    int32 x0, y0, x1, y1, w, h, j;
+    int s;
+
+    if (m_proj == NULL)
+        return;
+    if (m_proj->IsImage())
+    {
+        NewIconFromPicture(FALSE);
+        return;
+    }
+    if (!GetSelection(&x0, &y0, &x1, &y1))
+    {
+        Ask(MainWindow(), "Select a part of the icon first.", "OK", NULL);
+        return;
+    }
+    w = x1 - x0 + 1;
+    h = y1 - y0 + 1;
+    if (w < 16 || h < 16)
+    {
+        Ask(MainWindow(), "An icon is 16 x 16 at least:\nselect a larger part.", "OK", NULL);
+        return;
+    }
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    snprintf(from, sizeof(from), "%s", m_proj->GetName());
+    snprintf(name, sizeof(name), "%s_part", (const char *)IDOS->FilePart(from));
+    do
+        if (!AskName("New icon from selection", "Name of the new icon:", name, sizeof(name), NULL, NULL))
+            return;
+    while (!NewIconName(from, name, path, sizeof(path)));
+    buf = (uint32 *)malloc(SIZE * SIZE * 4);
+    img[0] = (uint32 *)malloc(w * h * 4);
+    img[1] = (uint32 *)malloc(w * h * 4);
+    if (buf != NULL && img[0] != NULL && img[1] != NULL)
+    {
+        /* The current layer's alpha edits into its pixels first, as
+           Copy Merged does. */
+        if (m_alphamode)
+            CopyAlphaToARGB();
+        for (s = 0; s < 2; s++)
+        {
+            m_proj->Compose(s, 0, m_proj->GetNumLayers(), x0, y0, x1, y1, buf);
+            for (j = y0; j <= y1; j++)
+                memcpy(img[s] + (j - y0) * w, buf + j * SIZE + x0, w * 4);
+        }
+        OpenNewIcon(img[0], img[1], w, h, path);
+    }
+    else
+        Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);
+    free(buf);
+    free(img[0]);
+    free(img[1]);
+}
+
+/* Del: the selection in the current layer and image made transparent
+   (in alpha mode its alpha only), as one step of undo. */
+void CGUI :: DeleteSelected()
+{
+    int32 x0, y0, x1, y1, w, h, i, j;
+    uint32 *cur, *out;
+
+    if (m_proj == NULL || m_proj->IsImage() || !GetSelection(&x0, &y0, &x1, &y1) || SharedNote())
+        return;
+    if (m_mode == GADID_FILLED_POLYGON)
+        RestoreTemp();
+    CancelStroke();
+    w = x1 - x0 + 1;
+    h = y1 - y0 + 1;
+    if ((cur = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+        return;
+    if ((out = (uint32 *)malloc(w * h * 4)) == NULL || !ReadCurrent(cur))
+    {
+        free(out);
+        free(cur);
+        return;
+    }
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            out[j * w + i] = m_alphamode ? cur[(y0 + j) * SIZE + x0 + i] & 0x00FFFFFF : 0;
+    free(cur);
+    if (StoreRegion(out, w, x0, y0, w, h))
+        WriteRegion(out, w, x0, y0, w, h);
+    free(out);
     ShowDoc();
 }
