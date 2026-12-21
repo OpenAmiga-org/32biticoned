@@ -675,7 +675,7 @@ void CGUI :: Progress(const char *fmt, ...)
                 GA_Underscore, 0,
                 BUTTON_Justification, BCJ_LEFT,
             EndObject,
-            CHILD_MinWidth, 400,
+            CHILD_MinWidth, 440,
         EndGroup,
     EndObject;
     if (busywin == NULL || IIntuition->IDoMethod(busywin, WM_OPEN) == 0)
