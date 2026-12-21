@@ -2195,6 +2195,16 @@ int CGUI :: Handle()
             case GADID_NEW:
                 NewIcon();
                 break;
+            case GADID_PROJNEW:
+                ProjectMenu(PCMD_NEW);
+                break;
+            case GADID_PROJOPEN:
+                ProjectMenu(PCMD_OPEN);
+                break;
+            case GADID_BUILD:
+                if (m_projfile[0] != '\0')
+                    ProjectMenu(PCMD_BUILD);
+                break;
             case GADID_OPEN:
                 LoadIcon();
                 break;
@@ -2626,6 +2636,14 @@ Object *CGUI :: CreateToolbar()
 {
         return HGroupObject,
                 LAYOUT_SpaceInner, FALSE,
+                LAYOUT_AddChild, ImageButton(GADID_PROJNEW, "projectnew", "New project...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_PROJOPEN, "projectopen", "Open project...", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_BUILD, "build", "Build the project (Amiga+B)", FALSE, FALSE),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_NEW, "new", "New icon", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_OPEN, "open", "Open (an icon, or one saved with layers)...", FALSE, FALSE),

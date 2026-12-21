@@ -231,6 +231,9 @@ Notes:
 - [ ] Project > Build (Amiga+B): the `build` drawer gets every icon
       with the same drawers. The window lists what was built, and Stop
       works.
+- [ ] The toolbar's first three buttons: New project and Open project
+      open their requesters; Build builds as the menu does, and is off
+      after Close Project and on again when a project is open.
 - [ ] Build again with nothing changed: nothing is written. Change one
       icon: only it is built. Change a shared layer: the icons using it
       are built again.

@@ -1007,6 +1007,7 @@ void CGUI :: UpdateProjectItems()
     if (win == NULL)
         return;
     inproj = InProject(m_proj, NULL, 0);
+    IIntuition->RefreshSetGadgetAttrs(m_gad[GADID_BUILD], win, NULL, GA_Disabled, !open, TAG_DONE);
     ProjectItem(PCMD_ADD, open && m_proj != NULL && !inproj && !m_proj->IsImage());
     if (inproj && m_proj->GetProjName()[0] != '\0')
         IIntuition->OnMenu(win, FULLMENUNUM(MENU_ICON, ITEM_EXPORT, NOSUB));

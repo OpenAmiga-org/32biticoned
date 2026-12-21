@@ -542,9 +542,9 @@ today). Image tabs are read-only, so they never get the mark.
     not found, failed), with a Stop button that becomes Close; the main
     window is blocked meanwhile. Rebuild all deletes `build/` and makes
     it again; Build on a part never deletes anything.
-  - There is no toolbar button: the `build` image is in
-    `package/32biticoned/Images/` but no button uses it yet (nor
-    `projectnew` and `projectopen`).
+  - Build has a toolbar button, with New project and Open project, at
+    the toolbar's left end (user 2026-12-21); it is off while no
+    project is open.
 - As built (step 11, `src/thumbs.cpp`):
   - Each icon entry shows its icon before the name: the source's image
     (the `.iced` file's visible layers, else the `.info`), its visible
@@ -841,7 +841,8 @@ Each step is useful on its own.
         deleted alone (edc38d7). A drawer renamed, moved and copied
         alone (2e99a6a). The drag-and-drop pointer (c8aa3fd). New
         project makes `.shared` (cd05413). This document brought up to
-        date (e1761f5).
+        date (e1761f5). Toolbar buttons New project, Open project and
+        Build.
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
     user tests everything first with docs/test-checklist.md; only
     fixes of what that finds go in before the release.

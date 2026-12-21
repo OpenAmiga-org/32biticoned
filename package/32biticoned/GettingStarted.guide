@@ -108,6 +108,13 @@ changes that are not saved.
 
 From left to right:
 
+   @{b}New project@{ub}         Makes a new project (as Project/New
+                       Project...).
+   @{b}Open project@{ub}        Opens a project (Project/Open
+                       Project...).
+   @{b}Build@{ub}               Builds the project (Project/Build,
+                       Amiga+B); off while no project is open.
+
    @{b}New icon@{ub}            A new, empty icon in a new tab. A
                        window asks its type and @{"size" LINK IconSize}.
    @{b}Open@{ub}                Opens an icon (.info), one saved with

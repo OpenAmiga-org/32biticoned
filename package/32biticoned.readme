@@ -265,7 +265,8 @@ https://github.com/OpenAmiga-org/ProjectExplorerGadget).
 - Projects: a drawer of icons with a project file (name.icedp) that
   remembers the open tabs. A start window lists the last projects;
   the Project menu has New, Open and Close Project and the last ten
-  projects, and the icon items are now in the Icon menu.
+  projects, and the icon items are now in the Icon menu. New project,
+  Open project and Build also have buttons at the toolbar's left end.
 - The project explorer: the project's drawers, icons (name.info and
   name.iced as one entry) and pictures in a tree at the left of the
   window, with a bar to drag for its width. Double-click opens an icon
