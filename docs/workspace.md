@@ -585,11 +585,11 @@ Each step is useful on its own.
 9. (Done) New icon from an image or a selection, with the size window.
 10. (Done) Build and Rebuild all.
 11. (Done) Images in the explorer, scaled to the font height.
-12. Later, each a step of its own:
+12. (Done, 2026-12-20) Later, each a step of its own:
     - 12a. (Done) The explorer's state marks: a mark per icon entry for only
       `.info` (imported, no layers), not exported yet, exported, and
       changed since the export.
-    - 12b. Batch actions in the explorer, such as one effect on many
+    - 12b. (Done) Batch actions in the explorer, such as one effect on many
       icons.
       First round done (2026-12-19): 1, 3, 5, 6 in a Batch submenu
       (batch.cpp; CollectIcons shared with Build). Second round done
@@ -645,7 +645,7 @@ Each step is useful on its own.
       the shared layer at the bottom, not above the current layer (the
       common use is a drawer base under an existing icon); the current
       layer stays current.
-    - 12c. The explorer working like IntelliJ IDEA's project tree.
+    - 12c. (Done) The explorer working like IntelliJ IDEA's project tree.
       Decided item by item with the user (2026-12-18):
       Part 1 (done): 1, 2 (it was already so), 5, 8, 9 (already so),
       10, 11, 12. Keys other than the cursor keys go to the explorer
@@ -739,7 +739,7 @@ Each step is useful on its own.
       common sizes or any width and height, Use and Cancel. New Icon
       asks the size in it; the project file keeps the last one (NSIZ),
       and the explorer's New icon... starts from it and sets it.)
-    - 12g. Brushes: rotating the brush, and brush modes such as Replace.
+    - 12g. (Done) Brushes: rotating the brush, and brush modes such as Replace.
       Part 1 (done): with the Brush tool a group at the right of the
       toolbar (a page, empty for the other tools) turns the copy a
       quarter left or right and flips it (also Shift+Z, Z, X and Y, by
@@ -827,14 +827,20 @@ Each step is useful on its own.
       bytes so a rename can patch it in place, EFFX, NIMG, SIMG: raw
       ARGB, uncompressed); .icedp is FORM ICDP with the same chunks as
       before. The IEDP reader stays for .iconproject (versions 1, 2).
-    - After the plan, user requests before beta 2 (all pushed):
-      8729b55 ProjectExplorerGadget; fbde56d the Move window's tree;
-      0f5fac6 drawers in Shared and the shared pickers as trees;
-      05151f3 the picture's size for new icons; edc38d7 tab menu, 32
-      tabs, Swap images, drop on previews, the Name field, New icon from
-      images, a drawer deleted alone; 2e99a6a a drawer renamed, moved
-      and copied alone; c8aa3fd the drag-and-drop pointer; cd05413 New
-      project makes `.shared`.
+    - 12o. (Done) After the plan, the user's requests before beta 2 (all
+      pushed):
+      - 2026-12-20: the explorer uses ProjectExplorerGadget (8729b55);
+        Move... and Add to project pick drawers in the same tree gadget
+        (fbde56d); drawers
+        in Shared, and the shared layer pickers as trees (0f5fac6); New
+        icon(s) from picture(s) can use the picture's size (05151f3).
+      - 2026-12-21: a tab menu (Close, Close others, Close all, Show in
+        explorer) and 32 tabs; Swap images; icons and pictures dropped
+        on the previews; a Name field and New icon from images; a drawer
+        deleted alone (edc38d7). A drawer renamed, moved and copied
+        alone (2e99a6a). The drag-and-drop pointer (c8aa3fd). New
+        project makes `.shared` (cd05413). This document brought up to
+        date (e1761f5).
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
     user tests everything first with docs/test-checklist.md; only
     fixes of what that finds go in before the release.
