@@ -40,10 +40,10 @@ The word "project" now means the drawer-based project. So, first:
   load item. In a project these two items are not needed: Save writes
   the `.iced` file there (see Sources, Save and Export), so they are
   disabled while a project is open.
-- The layer buttons get new images, `savelayers` and `savelayersas`
-  (see Images for new buttons); `projectsave` and `projectsaveas` are
-  then no longer used and are removed. `projectopen` stays, for Open
-  project.
+- The layer buttons get new images, `savelayers` and `savelayersas`;
+  `projectsave` and `projectsaveas` are then no longer used and are
+  removed. (Done: the icon creation session drew these and the other
+  new button images, now in `package/32biticoned/Images/`.)
 - The readme, `GettingStarted.guide` and the History follow.
 
 ## Starting iconed
@@ -542,8 +542,9 @@ today). Image tabs are read-only, so they never get the mark.
     not found, failed), with a Stop button that becomes Close; the main
     window is blocked meanwhile. Rebuild all deletes `build/` and makes
     it again; Build on a part never deletes anything.
-  - There is no toolbar button yet: the `build` image waits for the
-    icon creation session.
+  - There is no toolbar button: the `build` image is in
+    `package/32biticoned/Images/` but no button uses it yet (nor
+    `projectnew` and `projectopen`).
 - As built (step 11, `src/thumbs.cpp`):
   - Each icon entry shows its icon before the name: the source's image
     (the `.iced` file's visible layers, else the `.info`), its visible
@@ -911,17 +912,3 @@ Each step is useful on its own.
 
 - Image tabs are read-only. Editing pictures may come later, depending
   on what users ask for.
-
-## Images for new buttons
-
-From the icon creation session, 24 x 24 RGBA PNG with a `_s` selected
-image, like the others in `package/32biticoned/Images/`:
-
-- `savelayers`, `savelayersas`: Save with layers, Save with layers as.
-- `projectnew`: New project. Open project uses the existing
-  `projectopen`.
-- `build`: Build.
-- `flipx`, `flipy`: flip the brush left to right and upside down
-  (2026-12-18), with `rotateleft`, `rotateright` and `rotatehalf` redrawn
-  as one set: each `_s` image shows the picture turned or flipped.
-- `iconsize`: Icon size (2026-12-18).
