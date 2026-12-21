@@ -129,8 +129,12 @@ static void WriteConfig(const char *name, struct config *cfg)
         return;
     }
     snprintf(tmp, sizeof(tmp), "%s.tmp", name);
-    if (!WriteConfigTo(tmp, cfg) || !ReplaceFile(tmp, name))
+    /* ReplaceFile deletes tmp itself, except when it is all that is
+       left of the new settings. */
+    if (!WriteConfigTo(tmp, cfg))
         IDOS->Delete(tmp);
+    else
+        ReplaceFile(tmp, name);
 }
 
 void CConfig :: LoadConfig()
