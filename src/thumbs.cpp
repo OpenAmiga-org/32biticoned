@@ -109,13 +109,82 @@ struct Thumb
     uint32 gen;                 /* the tree it was last used in */
     Object *img;                /* NULL: could not be read */
     BOOL retired;               /* replaced; disposed once the tree lets go */
+    BOOL shared;                /* the icon has shared layers */
+    uint32 sharedsig;           /* the shared drawer as it was then */
 };
 
 static struct Thumb *thumbs;
 static uint32 thumbgen;
 
-/* The source's pixels, w x h ARGB (malloc'd); NULL if it cannot be read. */
-static uint32 *IconPixels(const char *path, BOOL iced, int *w, int *h)
+/* What the files in the shared drawer and its drawers are (names, dates,
+   sizes) as one number, so that an icon's image is made again when one
+   of its shared layers changes, comes or goes. */
+static void SigAdd(uint32 *h, const void *data, size_t n)
+{
+    const uint8 *b = (const uint8 *)data;
+
+    while (n-- > 0)
+        *h = (*h ^ *b++) * 16777619;
+}
+
+static void SharedSigDir(const char *dir, uint32 *h, int depth)
+{
+    APTR ctx;
+    struct ExamineData *ed;
+    char sub[1024];
+
+    if (depth > 8 || (ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, dir,
+            EX_DataFields, EXF_NAME | EXF_TYPE | EXF_DATE | EXF_SIZE, TAG_DONE)) == NULL)
+        return;
+    while ((ed = IDOS->ExamineDir(ctx)) != NULL)
+    {
+        if (EXD_IS_LINK(ed))
+            continue;
+        SigAdd(h, ed->Name, strlen(ed->Name) + 1);
+        if (EXD_IS_DIRECTORY(ed))
+        {
+            snprintf(sub, sizeof(sub), "%s", dir);
+            if (IDOS->AddPart(sub, ed->Name, sizeof(sub)))
+                SharedSigDir(sub, h, depth + 1);
+        }
+        else if (EXD_IS_FILE(ed))
+        {
+            SigAdd(h, &ed->Date, sizeof(ed->Date));
+            SigAdd(h, &ed->FileSize, sizeof(ed->FileSize));
+        }
+    }
+    IDOS->ReleaseDirContext(ctx);
+}
+
+/* Worked out once per tree (and again after a save). Each save also
+   counts in: a save in the same second keeps the file's date, and
+   often its size. */
+static uint32 sharedsig, sharedsiggen = (uint32)-1, sharedsaves;
+
+static uint32 SharedSig(const char *dir)
+{
+    if (sharedsiggen != thumbgen)
+    {
+        sharedsig = 2166136261U;
+        SigAdd(&sharedsig, &sharedsaves, sizeof(sharedsaves));
+        if (dir != NULL)
+            SharedSigDir(dir, &sharedsig, 0);
+        sharedsiggen = thumbgen;
+    }
+    return sharedsig;
+}
+
+/* A file in the shared drawer was written: work it out again. */
+void ThumbsSharedChanged()
+{
+    sharedsiggen = (uint32)-1;
+    sharedsaves++;
+}
+
+/* The source's pixels, w x h ARGB (malloc'd); NULL if it cannot be read.
+   shareddir: where an .iced file's shared layers are read from;
+   *shared: it has some. */
+static uint32 *IconPixels(const char *path, BOOL iced, const char *shareddir, int *w, int *h, BOOL *shared)
 {
     char s[1024];
     CProject *p = new CProject;
@@ -123,8 +192,12 @@ static uint32 *IconPixels(const char *path, BOOL iced, int *w, int *h)
     BOOL ok;
 
     snprintf(s, sizeof(s), "%s", path);
+    *shared = FALSE;
     if (iced)
-        ok = p->LoadProject(s) == SUCCESS;
+    {
+        ok = p->LoadProject(s, shareddir) == SUCCESS;
+        *shared = ok && p->HasShared();
+    }
     else
     {
         s[strlen(s) - 5] = '\0';            /* without .info */
@@ -156,13 +229,13 @@ static uint32 *IconPixels(const char *path, BOOL iced, int *w, int *h)
 
 /* The icon's visible part (alpha not 0) scaled to fit size x size, in
    the middle; transparent around it. */
-static Object *MakeThumb(const char *path, BOOL iced, int size)
+static Object *MakeThumb(const char *path, BOOL iced, const char *shareddir, int size, BOOL *shared)
 {
     uint32 *argb, *out;
     int w, h, x, y, x0, y0, x1, y1, cw, ch, tw, th;
     Object *img;
 
-    if ((argb = IconPixels(path, iced, &w, &h)) == NULL)
+    if ((argb = IconPixels(path, iced, shareddir, &w, &h, shared)) == NULL)
         return NULL;
     x0 = w; y0 = h; x1 = y1 = -1;
     for (y = 0; y < h; y++)
@@ -276,6 +349,8 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
     int size = ThumbSize();
     BOOL iced = FALSE;
     int sym = -1;
+    char shared[1024];
+    BOOL haveshared = SharedDir(shared, sizeof(shared));
 
     /* A drawer or a picture: its symbol, kept as "\1" and its number. */
     if (e->kind != EXP_ICON)
@@ -307,7 +382,8 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
         if (!t->retired && strcmp(t->path, path) == 0)
         {
             if (!(fresh && path[0] != '\0' && sym < 0) && t->size == size && t->fsize == fsize &&
-                IDOS->CompareDates(&t->date, &date) == 0)
+                IDOS->CompareDates(&t->date, &date) == 0 &&
+                (!t->shared || t->sharedsig == SharedSig(haveshared ? shared : NULL)))
             {
                 t->gen = thumbgen;
                 return t->img;
@@ -325,7 +401,10 @@ Object *CGUI :: EntryThumb(const struct ExpEntry *e, BOOL fresh)
     t->size = size;
     t->gen = thumbgen;
     t->retired = FALSE;
-    t->img = sym >= 0 ? MakeSymbol(sym, size) : path[0] != '\0' ? MakeThumb(path, iced, size) : NULL;
+    t->shared = FALSE;
+    t->img = sym >= 0 ? MakeSymbol(sym, size) :
+        path[0] != '\0' ? MakeThumb(path, iced, haveshared ? shared : NULL, size, &t->shared) : NULL;
+    t->sharedsig = t->shared ? SharedSig(haveshared ? shared : NULL) : 0;
     if (t->img == NULL)
         t->img = NewThumb(NULL, size, size);   /* unreadable: a space */
     t->next = thumbs;

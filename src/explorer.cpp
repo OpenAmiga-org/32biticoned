@@ -3806,6 +3806,21 @@ void CGUI :: ExplorerSaved(BOOL iced, BOOL chosen)
     }
     if (!InProject(m_proj, rel, sizeof(rel)))
         return;
+    /* A shared layer: the icons that use it show it changed too. */
+    if (iced && InShared(rel))
+    {
+        ThumbsSharedChanged();
+        for (e = m_expentries; e != NULL; e = e->next)
+            if (e->node != NULL && e->kind == EXP_ICON && e->hasiced && m_expgad != NULL &&
+                strcasecmp(e->rel, rel) != 0)
+            {
+                Object *img = EntryThumb(e);
+
+                if (img != e->node->tn_Image)
+                    TreeSetNode((Object *)m_expgad, MainWindow(), e->node,
+                        TRNA_Image, img, TAG_DONE);
+            }
+    }
     /* The entry had the file just written: only its image is new. */
     for (e = m_expentries; e != NULL; e = e->next)
         if (e->node != NULL && e->kind == EXP_ICON && strcasecmp(e->rel, rel) == 0)

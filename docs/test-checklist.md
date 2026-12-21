@@ -196,7 +196,8 @@ Notes:
       Effects and Transform leave it out. A shared layer of another
       size is centred.
 - [ ] Change and save the shared layer: every icon using it shows the
-      change at once.
+      change at once, also its image in the explorer. An icon whose
+      only layer is a shared one shows that layer there, not a blank.
 - [ ] Rename it in Shared: it is renamed in all icons using it.
 - [ ] Move it out of Shared or delete it: iconed asks first, with the
       number of icons using it. Those icons then show its name in red
