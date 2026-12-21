@@ -262,8 +262,9 @@ BOOL IsPicture(const char *path)
 
 /* What a drawer holds, for the explorer: its drawers (not build/ in the
    root), one icon per name (foo.info, foo.iced or both) and its
-   pictures. Returns the number of items in *out (malloc'd). */
-static int ScanDir(const char *path, BOOL root, struct ScanItem **out)
+   pictures. Returns the number of items in *out (malloc'd). With first
+   set it stops at the first item: whether the drawer shows anything. */
+static int ScanDir(const char *path, BOOL root, struct ScanItem **out, BOOL first = FALSE)
 {
     APTR ctx;
     struct ExamineData *ed;
@@ -277,7 +278,7 @@ static int ScanDir(const char *path, BOOL root, struct ScanItem **out)
     if ((ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, path,
             EX_DataFields, EXF_NAME | EXF_TYPE, TAG_DONE)) == NULL)
         return 0;
-    while ((ed = IDOS->ExamineDir(ctx)) != NULL)
+    while ((!first || n == 0) && (ed = IDOS->ExamineDir(ctx)) != NULL)
     {
         it = NULL;
         if (EXD_IS_LINK(ed))
@@ -479,17 +480,18 @@ void CGUI :: EntryState(const struct ExpEntry *e, uint32 *color, uint32 *style)
 
 /* Puts the entries of the drawer rel under parent (NULL: the root). A
    drawer kept open is filled at once; the others when they are opened
-   (TREEV_EXPAND). Returns how many. */
+   (TREEV_EXPAND), except empty ones, which are loaded at once. Returns
+   how many. */
 int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *win)
 {
     struct ScanItem *items;
     struct ExpEntry *e;
     struct TreeNode *node;
-    char path[1024], label[NAMELEN + 8];
+    char path[1024], sub[1024], label[NAMELEN + 8];
     int n, i, j, added = 0;
     uint32 color, style;
     int32 pen;
-    BOOL open;
+    BOOL open, empty;
 
     if (m_expgad == NULL || !ProjPath(rel, "", path, sizeof(path)))
         return 0;
@@ -515,13 +517,22 @@ int CGUI :: ScanInto(struct TreeNode *parent, const char *rel, struct Window *wi
                     break;
                 }
         open = e->kind == EXP_DRAWER && ListedOpen(m_expopen, m_expnopen, e->rel);
+        /* An empty drawer counts as loaded, so it shows no open mark. */
+        empty = FALSE;
+        if (e->kind == EXP_DRAWER && !open && ProjPath(e->rel, "", sub, sizeof(sub)))
+        {
+            struct ScanItem *one;
+
+            empty = ScanDir(sub, FALSE, &one, TRUE) == 0;
+            free(one);
+        }
         EntryMark(e, &color, &style, &pen);
         if ((node = TreeInsert((Object *)m_expgad, win, parent, TREE_LAST,
                 TRNA_Label, label,
                 TRNA_UserData, e,
                 TRNA_Drawer, e->kind == EXP_DRAWER,
                 TRNA_Open, open,
-                TRNA_Loaded, open,
+                TRNA_Loaded, open || empty,
                 TRNA_Image, EntryThumb(e),
                 TRNA_Color, color,
                 TRNA_Style, style,
@@ -851,7 +862,8 @@ void CGUI :: BuildExplorer(const char *selrel, int selkind)
     FillExplorer(MainWindow());
 }
 
-/* A drawer's entries, the first time it is opened. */
+/* A drawer's entries, the first time it is opened, or again when it was
+   empty (files may have come from outside iconed since). */
 void CGUI :: LoadDrawer(struct TreeNode *node, struct Window *win)
 {
     struct ExpEntry *e = Entry(node);
@@ -928,7 +940,7 @@ void CGUI :: OpenEntry(struct ExpEntry *e)
             TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, FALSE, TAG_DONE);
         else
         {
-            if ((node->tn_Flags & TNF_LOADED) == 0)
+            if ((node->tn_Flags & TNF_LOADED) == 0 || node->tn_First == NULL)
                 LoadDrawer(node, win);
             TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE, TAG_DONE);
         }
@@ -1388,7 +1400,7 @@ void CGUI :: ExpandNode(struct TreeNode *node)
 {
     struct Window *win = MainWindow();
 
-    if ((node->tn_Flags & TNF_LOADED) == 0)
+    if ((node->tn_Flags & TNF_LOADED) == 0 || node->tn_First == NULL)
         LoadDrawer(node, win);
     if ((node->tn_Flags & TNF_OPEN) == 0)
         TreeSetNode((Object *)m_expgad, win, node, TRNA_Open, TRUE, TAG_DONE);

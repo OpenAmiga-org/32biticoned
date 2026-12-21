@@ -746,7 +746,8 @@ narrower; the project remembers its width.
 
 Double-click an icon to open it in a tab (its .iced file if there is
 one, with its layers), or to bring its tab to the front. Double-click a
-drawer, or click its mark, to open or close it. Drag an entry onto a
+drawer, or click its mark, to open or close it; an empty drawer has no
+mark. Drag an entry onto a
 drawer to move it there (below the last entry: into the project's own
 drawer); while you drag, the pointer is the drag-and-drop pointer.
 The mouse wheel scrolls the explorer.

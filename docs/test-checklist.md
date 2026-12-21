@@ -95,6 +95,10 @@ Notes:
 - [ ] Each icon shows its tiny image, as the layers look now. Drawers
       show a small Amiga drawer. Pictures show a small picture with
       their type (PNG, JPG, ...).
+- [ ] An empty drawer has no open/close mark; it gets one when
+      something is dropped or pasted into it, and loses it again when
+      it is emptied. Copy an icon into an empty drawer from Workbench,
+      then double-click the drawer: the icon shows.
 - [ ] Name styles: italic means only a `.info`, green only a `.iced`,
       blue changed since export, plain exported. Check that they
       change when you save and export.

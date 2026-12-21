@@ -221,8 +221,14 @@ Close. (12f: the Icon Type and Images menus are gone.)
     IFF-ILBM, GIF and whatever datatypes the user has), not a list of
     extensions. They show with their full name, such as `logo.png`.
     Datatypes have to read the start of each file to tell, so a drawer
-    is checked only when it is opened in the tree, and the result is
-    remembered.
+    is checked when it is opened in the tree (and a closed one up to
+    its first entry, see below).
+- An empty drawer has no open/close mark, as in IntelliJ IDEA. To tell,
+  each closed drawer is looked into up to the first entry it would show
+  (a drawer, an icon or a picture), so a drawer of icons costs one
+  look; only other files are read as pictures on the way. An empty
+  drawer is looked into again when it is opened, so files copied into
+  it from outside iconed show.
 - Version 1 shows names only; the tree's open/close marks tell drawers
   from files. Later: each icon's image, scaled down to the height of the
   font, so that the tree stays easy to read.
