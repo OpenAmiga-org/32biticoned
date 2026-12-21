@@ -12,6 +12,7 @@
 #     iconed(.info)               the program (stripped)
 #     Images/                     toolbar images for systems without AISS
 #     GettingStarted.guide(.info) the manual
+#     beta2-changes.readme(.info) what is new since 2.0 beta 1
 #     LICENSE(.info)              MIT licence
 #
 # Needs: lha (LHa for UNIX), ppc-amigaos-strip (STRIP=...), iconv, python3.
@@ -44,7 +45,7 @@ if [ "$top" != "$ver ($date)" ]; then
 	echo "package/32biticoned.readme: newest History entry is '$top', expected '$ver ($date)'" >&2
 	exit 1
 fi
-for f in 32biticoned iconed GettingStarted.guide LICENSE; do
+for f in 32biticoned iconed GettingStarted.guide beta2-changes.readme LICENSE; do
 	if [ ! -f "$I/$f.info" ]; then
 		echo "package/icons/$f.info is missing (made with tools/make_icons.py and mkicon in an AmigaOS 4 guest)" >&2
 		exit 1
@@ -58,6 +59,8 @@ cp "$BIN" "$D/iconed"
 "$STRIP" "$D/iconed"
 cp "$ROOT"/package/32biticoned/Images/* "$D/Images/"
 cp "$ROOT/package/32biticoned/GettingStarted.guide" "$D/"
+# what is new since beta 1, ISO-8859-1 as the readme
+iconv -f UTF-8 -t ISO-8859-1 "$ROOT/package/32biticoned/beta2-changes.readme" > "$D/beta2-changes.readme"
 # the licence names people with non-ASCII letters: ISO-8859-1 too
 iconv -f UTF-8 -t ISO-8859-1 "$ROOT/LICENSE" > "$D/LICENSE"
 # Amiga readmes are ISO-8859-1
@@ -65,7 +68,7 @@ sed -e "s/@VERSION@/$ver/g" -e "s/@DATE@/$date/g" "$ROOT/package/32biticoned.rea
 	| iconv -f UTF-8 -t ISO-8859-1 > "$STAGE/32biticoned.readme"
 # icons saved by icon.library itself (tools/make_icons.py)
 cp "$I/32biticoned.info" "$STAGE/"
-cp "$I/iconed.info" "$I/GettingStarted.guide.info" "$I/LICENSE.info" "$D/"
+cp "$I/iconed.info" "$I/GettingStarted.guide.info" "$I/beta2-changes.readme.info" "$I/LICENSE.info" "$D/"
 
 rm -f "$OUT"
 (cd "$STAGE" && "$LHA" aq2o5 "$OUT" 32biticoned.info 32biticoned)

@@ -28,6 +28,7 @@ ICONS = {
     "GettingStarted.guide": ("ReadMe", WBPROJECT, MULTIVIEW, (), 32768, None),
     "LICENSE": ("ReadMe", WBPROJECT, MULTIVIEW, (), 32768, None),
     "32biticoned.readme": ("ReadMe", WBPROJECT, MULTIVIEW, (), 32768, None),
+    "beta2-changes.readme": ("ReadMe", WBPROJECT, MULTIVIEW, (), 32768, None),
 }
 
 

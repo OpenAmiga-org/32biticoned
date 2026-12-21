@@ -1,0 +1,177 @@
+32biticoned 2.0 beta 2: what is new since beta 1
+================================================
+
+Beta 1 (16.12.2026) was one window with tabs, layers and effects.
+Beta 2 adds projects, a project explorer, picture tabs, shared layers,
+live effects and much more. GettingStarted.guide describes all of it.
+
+
+Projects and the project explorer
+---------------------------------
+
+- Projects: a drawer of icons with a project file (name.icedp) that
+  remembers the open tabs and the explorer's state. A start window
+  lists the last projects. The Project menu has New, Open and Close
+  Project, the last ten projects, Add to Project (copies an icon
+  opened from elsewhere into a drawer of the project), Build, Rebuild
+  All and Project Settings; New project, Open project and Build also
+  have buttons at the toolbar's left end. A project file dropped on
+  the window opens its project.
+- New project makes the project file, a "build" drawer and the shared
+  drawer (Shared).
+- The project explorer, a tree at the left of the window (drag the bar
+  beside it for its width), works like an IDE's project tree: the
+  project's drawers, icons (name.info and name.iced as one entry) and
+  pictures, each icon with its image beside its name and its state
+  shown by the style of its name: italic (only .info), green (not
+  exported yet), blue (changed since the export), plain (exported).
+  Drawers and pictures have small symbols, Shared is in gold.
+- In the explorer: double-click or Return opens; drag entries onto a
+  drawer to move them (the pointer shows the drag); Ctrl+click and
+  Shift+click select several, a right-click selects at once; the
+  cursor keys, Space, Home, End, Page Up and Page Down work; typing a
+  name jumps to it. Its right mouse button menu has Open, New icon,
+  New drawer, Rename (Shift+F6), Move (F6), Delete (Del), Cut, Copy
+  and Paste (also Amiga+X, C and V after a click in the explorer; cut
+  entries are greyed until pasted), Export, Build, Expand all (also *
+  on the keypad), Collapse all, Show in Workbench, Copy path, a Batch
+  submenu, and for pictures New icon from image... and
+  Transparency.... Move and Add to Project choose the drawer in a tree.
+- A drawer is renamed, moved, copied and deleted alone: the icon of
+  its name beside it (Drawer.info) is an entry of its own and stays.
+- In a project, Save writes the .iced file and Export writes the icon
+  (.info), asking before it replaces one (Project Settings can turn
+  the question off).
+- Build and Rebuild All write the project's icons into its "build"
+  drawer, only those that changed (Rebuild All: all of them), with a
+  progress window. The explorer builds one icon or a drawer.
+- A Batch submenu acts on the explorer's selection (a drawer: all its
+  icons): Export, Make layered, add or remove a shared layer, icon
+  data, icon size, live effects and Transform; over pictures, new
+  icons from pictures.
+
+
+Shared layers
+-------------
+
+- The icons in a project's Shared drawer (".shared" on disk) are
+  layers its icons can use: Add shared in the Layers panel puts one at
+  the bottom of an icon. A change to it shows in every icon that uses
+  it. The explorer makes them (New shared layer..., Shared layer from
+  .info...), also in drawers inside Shared. Renaming one renames it in
+  the icons; in the layer list a shared layer is in italics, a missing
+  one in red, which fails Build and makes Export ask.
+
+
+Pictures
+--------
+
+- Picture tabs: any datatype picture (up to 64 million pixels) opens
+  read-only in its own tab, with zoom, scrolling, Select and Copy, to
+  paste parts of it into icons.
+- The Transparency window: for a picture with a palette, click colours
+  to make them transparent; a project keeps the choice. Pictures that
+  bring their own transparent colour (GIF, IFF) use it.
+- New Icon from Picture: an icon from a picture or a part of it,
+  scaled to fit, scaled to fill or cut out 1:1, at a size up to 256 x
+  256 or the picture's own size, with a name, beside the picture. With
+  two pictures selected in the explorer, New icon from images makes
+  one icon: the first the normal image, the second the selected one.
+- An icon or picture dragged from the explorer onto a preview replaces
+  that image.
+
+
+Painting and effects
+--------------------
+
+- Live effects: brightness, glow and shadow are now kept per layer and
+  per image (the Effects window's Layer chooser; each layer its own
+  shadow colour), drawn over the pixels without changing them, each
+  with a switch; the main Undo takes effect changes back; the layer
+  list marks layers with effects ("fx"); Merge and the copy to the
+  other image take them along; the .iced file keeps them as settings.
+  The Effects window's Apply writes them into the pixels.
+- The Transform window (it replaces the Effects window's Size): size,
+  rotation (quarter and half turns or any angle), flips and moves
+  about a centre marker that can be dragged, shown live, written into
+  the pixels on Use after an "are you sure". Apply to Whole icon
+  changes all the icon's own layers together, on one image or both.
+- The brush has toolbar buttons: turn (Z, Shift+Z) and flip (X, Y),
+  any angle ([ and ] turn it by 15 degrees), a size from 50% to 150%
+  (- and + by 10%), Reset, and five modes: Normal, Replace, Colour,
+  Erase and Behind.
+- An Edit menu: Undo, Redo, Copy, Copy Merged (what you see: all shown
+  layers with their effects; Amiga+M) and Paste.
+- The previews' right mouse button menu: Copy to Selected image (or
+  Normal image), Swap images, and the background behind the icon
+  (checkered, grey, black or white).
+- The toolbar: Save with layers and Save with layers as replace Load,
+  Save and Save as project; the Effects button moved to the layer
+  buttons, with a new Transform button beside it.
+- The view's bottom left corner shows the pixel under the pointer and
+  the size of a shape or selection while it is drawn.
+
+
+Icons
+-----
+
+- New Icon asks the icon's type and size; the Icon size window
+  (toolbar or Icon > Icon Size...) offers common sizes from 16 x 16 to
+  256 x 256 or any size. New Icon keeps the last type; a project
+  remembers the last size.
+- Icon > Edit Icon Data... (Amiga+I): type, default tool, stack, tool
+  types, position, frameless, and the drawer window of disks, drawers
+  and the trashcan.
+- Open... opens icons, .iced files and pictures (known by what they
+  hold, whatever their name); a file with an icon opens its icon.
+- Images are always held as 32-bit ARGB, whatever the screen's depth:
+  a picture loaded on a 16-bit screen keeps its full colours.
+
+
+Tabs
+----
+
+- Up to 32 icons and pictures (was 16); tabs that don't fit are listed
+  by a button at the tab bar's end.
+- The right mouse button on a tab: Close, Close others, Close all,
+  Show in explorer.
+
+
+Screen, settings and starting
+-----------------------------
+
+- iconed opens on Workbench, so icons can be dragged onto its window.
+  Own screen moves it to a 32-bit screen of its own; on a Workbench of
+  256 colours or fewer it always uses its own screen.
+- The Settings window (Settings > Settings...): Own screen, Dark mode
+  (on its own screen), the preview background, the colours iconed
+  draws with (and the checkerboard's square size), whether the shown
+  tab's entry is selected in the explorer, and whether Shift+F6 and F6
+  rename and move there. iconed otherwise takes its colours from GUI
+  prefs.
+- iconed opens the files it is started on, from Workbench (as default
+  tool, or with shift-click) or the Shell (iconed <file>); a project
+  file opens its project.
+- Amiga-key shortcuts that changed: Amiga+L is now Save with layers
+  (was Load project), Amiga+C copies the selection (was Copy image),
+  Amiga+K is Icon size (was Set sketchboard); Amiga+P, Amiga+J and
+  Amiga+1 to 5 are gone; Amiga+Z, Y, M (Copy merged), I (Edit icon
+  data) and B (Build) are new. Ctrl+Z, Y, C and V still work.
+
+
+Menus that changed
+------------------
+
+- Beta 1's Project menu is now the Icon menu; Project is for projects.
+- Load Icon... is now Open..., which also opens pictures (it replaces
+  Images > Load Image...).
+- The Images, Icon Type and Sketchboard menus are gone: their items
+  are in the previews' menu, the Effects window (Apply), Edit Icon
+  Data... and Icon Size....
+
+
+Files
+-----
+
+- Icons with layers are saved as .iced files (Save with layers), .iced
+  and .icedp are IFF files. Beta 1's .iconproject files still open.
