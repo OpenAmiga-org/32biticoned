@@ -22,6 +22,8 @@
 #include "effects.h"
 #include "workspace.h"
 
+extern char defname[];
+
 #define SIZE 256
 
 #ifndef min
@@ -1612,6 +1614,13 @@ void CGUI :: NewIconFromSelection()
         NewIconFromPicture(FALSE);
         return;
     }
+    /* Not in the shared drawer: it holds shared layers only. */
+    if (IsSharedDoc(m_proj))
+    {
+        Ask(MainWindow(), "A new icon cannot be made in the shared drawer:\n"
+            "use Copy merged and paste it into an icon.", "OK", NULL);
+        return;
+    }
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
         Ask(MainWindow(), "Select a part of the icon first.", "OK", NULL);
@@ -1628,10 +1637,25 @@ void CGUI :: NewIconFromSelection()
         RestoreTemp();
     snprintf(from, sizeof(from), "%s", m_proj->GetName());
     snprintf(name, sizeof(name), "%s_part", (const char *)IDOS->FilePart(from));
-    do
-        if (!AskName("New icon from selection", "Name of the new icon:", name, sizeof(name), NULL, NULL))
-            return;
-    while (!NewIconName(from, name, path, sizeof(path)));
+    /* An icon not saved yet has no drawer: the project's, or none (Save
+       then asks where, as for a new icon). */
+    if (strchr(from, ':') == NULL)
+    {
+        if (m_projroot[0] != '\0')
+        {
+            snprintf(from, sizeof(from), "%s", m_projroot);
+            IDOS->AddPart(from, name, sizeof(from));
+        }
+        else
+            from[0] = '\0';
+    }
+    if (from[0] == '\0')
+        snprintf(path, sizeof(path), "%s", defname);
+    else
+        do
+            if (!AskName("New icon from selection", "Name of the new icon:", name, sizeof(name), NULL, NULL))
+                return;
+        while (!NewIconName(from, name, path, sizeof(path)));
     buf = (uint32 *)malloc(SIZE * SIZE * 4);
     img[0] = (uint32 *)malloc(w * h * 4);
     img[1] = (uint32 *)malloc(w * h * 4);
@@ -1647,7 +1671,13 @@ void CGUI :: NewIconFromSelection()
             for (j = y0; j <= y1; j++)
                 memcpy(img[s] + (j - y0) * w, buf + j * SIZE + x0, w * 4);
         }
-        OpenNewIcon(img[0], img[1], w, h, path);
+        /* No new tab (too many): this one keeps its selection. */
+        if (!OpenNewIcon(img[0], img[1], w, h, path))
+        {
+            m_hassel = TRUE;
+            m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
+            ShowDoc();
+        }
     }
     else
         Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);

@@ -2056,7 +2056,7 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 EditUndo(TRUE);
         }
         /* Del: the selected part of the current layer made transparent. */
-        else if (ie->ie_Code == 0x46 && !m_stroking &&
+        else if (ie->ie_Code == 0x46 && !m_stroking && !(ie->ie_Qualifier & IEQUALIFIER_REPEAT) &&
             !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
             DeleteSelected();
         else if (m_mode == GADID_BRUSH && !m_stroking &&
@@ -2961,15 +2961,15 @@ Object *CGUI :: CreateView()
                                 /* The Select tool's. */
                                 PAGE_Add, VGroupObject,
                                         LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_VertAlignment, LALIGN_TOP,
+                                        /* A row of equal buttons, as the Layers panel's. */
                                         LAYOUT_AddChild, HGroupObject,
-                                                LAYOUT_HorizAlignment, LALIGN_LEFT,
+                                                LAYOUT_EvenSize, TRUE,
                                                 LAYOUT_AddChild, m_cropgad = SelectButton(GADID_CROPSEL, "cropsel", "Crop to selection"),
-                                                CHILD_WeightedWidth, 0,
                                                 LAYOUT_AddChild, SelectButton(GADID_ICONFROMSEL, "iconfromsel", "New icon from selection"),
-                                                CHILD_WeightedWidth, 0,
                                                 LAYOUT_AddChild, SelectButton(GADID_SELCLEAR, "selclear", "Clear selection"),
-                                                CHILD_WeightedWidth, 0,
                                         EndGroup,
+                                        CHILD_WeightedHeight, 0,
                                 EndObject,
                                 PAGE_Current, 0,
                         EndObject,
