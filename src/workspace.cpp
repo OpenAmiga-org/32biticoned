@@ -255,6 +255,8 @@ static void ProjName(const char *path, char *out, size_t size)
 /* The Progress window and its line of text. */
 static Object *busywin, *busytext;
 static char busyhead[300], busyline[300];
+static BOOL busyfailed;     /* it could not open: not tried again */
+#define BUSYCHARS 52        /* a longer line keeps its end */
 
 /* The start window while it is open (the main window hidden behind
    it): requesters go on it. */
@@ -625,6 +627,13 @@ void CGUI :: Progress(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(busyline, sizeof(busyline), fmt, ap);
     va_end(ap);
+    if (busywin != NULL && strlen(busyline) > BUSYCHARS)
+    {
+        size_t n = strlen(busyline);
+
+        memmove(busyline + 3, busyline + n - (BUSYCHARS - 3), BUSYCHARS - 3 + 1);
+        memcpy(busyline, "...", 3);
+    }
     if (busywin != NULL)
     {
         IIntuition->GetAttr(WINDOW_Window, busywin, (uint32 *)&win);
@@ -632,7 +641,7 @@ void CGUI :: Progress(const char *fmt, ...)
             IIntuition->RefreshSetGadgetAttrs((struct Gadget *)busytext, win, NULL, GA_Text, busyline, TAG_DONE);
         return;
     }
-    if (m_s == NULL)
+    if (m_s == NULL || busyfailed)
         return;
     /* The first line: what the first call says; the second the steps. */
     strcpy(busyhead, busyline);
@@ -656,17 +665,17 @@ void CGUI :: Progress(const char *fmt, ...)
                 GA_ReadOnly, TRUE,
                 GA_Text, busyhead,
                 BUTTON_BevelStyle, BVS_NONE,
-                BUTTON_Transparent, TRUE,
+                GA_Underscore, 0,
                 BUTTON_Justification, BCJ_LEFT,
             EndObject,
             LAYOUT_AddChild, busytext = ButtonObject,
                 GA_ReadOnly, TRUE,
                 GA_Text, busyline,
                 BUTTON_BevelStyle, BVS_NONE,
-                BUTTON_Transparent, TRUE,
+                GA_Underscore, 0,
                 BUTTON_Justification, BCJ_LEFT,
             EndObject,
-            CHILD_MinWidth, 360,
+            CHILD_MinWidth, 400,
         EndGroup,
     EndObject;
     if (busywin == NULL || IIntuition->IDoMethod(busywin, WM_OPEN) == 0)
@@ -674,6 +683,8 @@ void CGUI :: Progress(const char *fmt, ...)
         if (busywin != NULL)
             IIntuition->DisposeObject(busywin);
         busywin = busytext = NULL;
+        busyfailed = TRUE;
+        return;
     }
     if (m_win != NULL)
         IIntuition->SetAttrs(m_win, WA_BusyPointer, TRUE, TAG_DONE);
@@ -686,6 +697,7 @@ BOOL CGUI :: ProgressShown()
 
 void CGUI :: ProgressDone()
 {
+    busyfailed = FALSE;
     if (busywin == NULL)
         return;
     IIntuition->DisposeObject(busywin);
