@@ -251,8 +251,8 @@ static void ProjName(const char *path, char *out, size_t size)
     out[n] = '\0';
 }
 
-/* The start window while the main window waits: requesters asked for
-   with no window go on its screen. */
+/* The start window while it is open (the main window hidden behind
+   it): requesters go on it. */
 static struct Window *startwin;
 
 int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
@@ -262,7 +262,7 @@ int Ask(struct Window *win, const char *text, const char *gadgets, APTR arg)
         sizeof(struct EasyStruct), 0, "32BitIconEd", (STRPTR)text, (STRPTR)gadgets
     };
 
-    return IIntuition->EasyRequest(win != NULL ? win : startwin, &es, 0, arg);
+    return IIntuition->EasyRequest(startwin != NULL ? startwin : win, &es, 0, arg);
 }
 
 struct Window *CGUI :: MainWindow()
@@ -1314,7 +1314,10 @@ BOOL CGUI :: ShowMainWindow()
     m_hidden = FALSE;
     /* A window built again (no explorer could be added) opens shown. */
     if (!SyncExplorer() || (win = MainWindow()) == NULL)
+    {
+        SaveSession();
         return FALSE;
+    }
     IIntuition->ShowWindow(win, WINDOW_FRONTMOST);
     IIntuition->ActivateWindow(win);
     ScreenNote();

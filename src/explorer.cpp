@@ -3926,7 +3926,10 @@ BOOL CGUI :: AddExplorer()
     {
         if (m_expgad == NULL)
             return FALSE;
-        IIntuition->SetGadgetAttrs((struct Gadget *)m_bodygad, win, NULL,
+        /* SetAttrs, not SetGadgetAttrs: a layout in an open window is
+           not to be changed while it may render (a deadlock); the
+           WM_RETHINK below lays it out and draws it. */
+        IIntuition->SetAttrs(m_bodygad,
             LAYOUT_ModifyChild, m_expgad,
             CHILD_WeightedWidth, pct,
             LAYOUT_ModifyChild, m_expwork,
@@ -3942,7 +3945,7 @@ BOOL CGUI :: AddExplorer()
            it. */
         if ((tree = CreateExplorer()) == NULL)
             return FALSE;
-        IIntuition->SetGadgetAttrs((struct Gadget *)m_bodygad, win, NULL,
+        IIntuition->SetAttrs(m_bodygad,
             LAYOUT_Inverted, TRUE,
             LAYOUT_WeightBar, TRUE,
             LAYOUT_AddChild, tree,
@@ -3950,11 +3953,13 @@ BOOL CGUI :: AddExplorer()
             CHILD_MinWidth, 60,
             LAYOUT_ModifyChild, m_expwork,
             CHILD_WeightedWidth, 100 - pct,
+            LAYOUT_Inverted, FALSE,
         TAG_DONE);
         m_hasexplorer = TRUE;
     }
     m_expfresh = FALSE;
-    ILayout->RethinkLayout((struct Gadget *)m_rootgad, win, NULL, TRUE);
+    /* Also the window's smallest size, with the explorer in it. */
+    IIntuition->IDoMethod(m_win, WM_RETHINK);
     ShowDoc();
     return TRUE;
 }
