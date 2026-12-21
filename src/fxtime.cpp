@@ -1,5 +1,5 @@
 /* Times FxApply on the whole layer at 64, 128 and 256 pixels
-   (docs/realtime-effects.md, 3a), and FxApplyRect for a stroke's step
+   (step 3a of the live effects plan, done), and FxApplyRect for a stroke's step
    (an 8 x 8 change). Build: make fxtime. */
 #include <stdio.h>
 #include <stdint.h>

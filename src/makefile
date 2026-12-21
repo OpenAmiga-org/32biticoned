@@ -52,7 +52,7 @@ icondata.o : icondata.cpp gui.h project.h workspace.h
 projectexplorer.o : projectexplorer.c projectexplorer.h
 	$(CXX) -x c++ projectexplorer.c -c $(CXXFLAGS)
 
-# The effects timing (docs/realtime-effects.md, 3a); not part of the release.
+# The effects timing (step 3a of the live effects plan, done); not part of the release.
 # Tests of the live effect settings; runs on any machine:
 #   g++ fxtest.cpp effects.cpp -lm -o fxtest && ./fxtest
 fxtest : fxtest.cpp effects.cpp effects.h
