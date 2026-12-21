@@ -58,7 +58,7 @@ A start window opens over the main window:
 - **Open**, or Return, or a double-click on an entry: opens that
   project.
 - **New project...**: asks for the root drawer and a name, then makes
-  the project file and the `build/` drawer.
+  the project file, the `build/` drawer and `.shared/`.
 - **Open other...**: a drawer requester for a project that is not in
   the list.
 - **No project**, or Esc, or the close gadget: quick mode.
@@ -186,6 +186,10 @@ Close. (12f: the Icon Type and Images menus are gone.)
 - **Sources**: the `.info` and `.iced` files in the project's drawers.
 - **`build/`**: the output of Build, with the same drawer structure as
   the project.
+- **`.shared/`**: the shared layers (12i), shown as Shared at the top
+  of the explorer. New project makes it with `build/` (2026-12-21);
+  in older projects, or after it was deleted, it is made when a shared
+  layer is first made.
 
 ## The project explorer
 
@@ -249,7 +253,7 @@ vary per entry.) What it offers depends on the entry:
 |---|---|
 | Drawer | New icon..., New drawer..., Rename..., Move..., Delete..., Build |
 | Icon | Open, Export, Build, Rename..., Move..., Delete... |
-| Picture | Open, New icon from image..., Transparency..., Rename..., Move..., Delete... |
+| Picture | Open, New icon from image..., New icon from images... (exactly two pictures selected), Transparency..., Rename..., Move..., Delete... |
 | Empty space (the root) | New icon..., New drawer..., Build |
 
 - **New icon...** asks for a name and the size, makes the `.iced`
@@ -257,17 +261,22 @@ vary per entry.) What it offers depends on the entry:
   a name and makes the drawer (no icon for it). (Drawer, as on the
   Amiga, rather than folder.)
 - **Rename...** renames everything of the entry together: `foo.info`
-  and `foo.iced`, or a drawer or picture together with its own icon
-  (`Gfx.info`/`Gfx.iced`, `logo.png.info`/`logo.png.iced`), as
-  Workbench does. Open tabs and the per-file settings in the project
-  file follow the new name.
+  and `foo.iced`, or a picture together with its own icon
+  (`logo.png.info`/`logo.png.iced`), as Workbench does. Open tabs and
+  the per-file settings in the project file follow the new name.
+- A drawer is renamed, moved, copied and deleted alone (user
+  2026-12-21, 2e99a6a and edc38d7): its icon `Gfx.info`/`Gfx.iced` is
+  an entry of its own in the tree and stays where it is. A drawer may
+  be renamed or moved next to an icon of its new name, which Workbench
+  then uses for it; an icon may not take the name of a drawer, so the
+  pair is made by moving or renaming the drawer.
 - **Move...** moves the entry to another drawer of the project. It
   shows the project's drawers as a tree to pick from (not a file
   requester, so the entry cannot leave the project), with the root at
   the top. It moves everything of the entry together, as Rename does,
   and open tabs and the per-file settings in the project file follow.
   If the drawer already has an entry of that name, it says so and
-  moves nothing. A drawer cannot be moved into itself or into one of
+  moves nothing (a drawer may go next to an icon of its name, below). A drawer cannot be moved into itself or into one of
   its own drawers.
 - Several entries can be selected: Ctrl+click adds or takes out one,
   Shift+click selects the rows from the last plain click (or the last
@@ -288,10 +297,20 @@ vary per entry.) What it offers depends on the entry:
   does (a selected entry drags the whole selection); dropping it below
   the last entry moves it to the project's own drawer. The tree refuses
   a drop onto the drawer the entry is already in, onto itself or into
-  its own drawers.
+  its own drawers. While a drag lasts the pointer is the system's
+  drag-and-drop pointer (ProjectExplorerGadget 3a326e8, c8aa3fd).
+- An icon or picture dragged out of the tree onto one of an icon tab's
+  previews replaces that image after asking (user 2026-12-21,
+  edc38d7): a picture is fitted to the icon's size as New icon from
+  image does; for an icon it asks whether its normal or selected image
+  is taken (its visible layers), placed from the top left without
+  scaling and cut to the icon's size. It goes into the current layer
+  as one Undo step; a shared layer is refused (as for painting), and
+  an image tab only beeps. (The gadget's TREEA_DragOut and
+  TREEV_DROPOUT, ProjectExplorerGadget bea2ddc and 683d08d.)
 - **Delete...** always asks. For an icon it deletes both `foo.info` and
-  `foo.iced`; a drawer or picture goes with its own icon; for a drawer
-  it says how many files are in it. An open tab of a deleted file
+  `foo.iced`; a picture goes with its own icon, a drawer alone; for a
+  drawer it says how many files are in it. An open tab of a deleted file
   closes (asking first if it has changes). The copy in `build/` goes
   with the next Rebuild all.
 - **Export** is disabled for an icon that has no `.iced` file (there is
@@ -350,7 +369,19 @@ icon of such a tab to the project:
 - Disabled when no project is open or the current tab is a project
   file already.
 
-## The changed mark on tabs
+## Tabs
+
+Up to 32 icons and pictures (user 2026-12-21, edc38d7; 16 before).
+When the tabs do not fit, ClickTab (`CLICKTAB_AutoFit`) shows those
+that fit and its own list button; it has no scroll arrows. The right
+mouse button on a tab makes it the current one and opens a menu:
+Close, Close others, Close all (the last two ask once when tabs have
+changes), Show in explorer. In icon tabs the previews' menu has Swap
+images: the normal and selected image change places, every layer but
+shared ones, with their effects; it cannot be undone, but doing it
+again swaps them back, and Undo of both images starts afresh.
+
+### The changed mark
 
 Every tab shows whether its file has changes that are not saved: the
 tab's name gets a `*`, as in 2.0 today, and iconed asks before it closes
@@ -472,11 +503,25 @@ today). Image tabs are read-only, so they never get the mark.
     is first reduced by a whole factor, a row at a time, so a large
     picture needs no second copy in memory.
   - Both images of the new icon (normal and selected) get the picture;
-    it opens as an Unnamed icon of New Icon's last type, changed, to be
-    saved as any new icon.
+    it opens as an icon of New Icon's last type, changed, to be saved
+    as any new icon (Unnamed until edc38d7; now named, see below).
   - The window starts with the last choice for that picture (in a
     project, kept in the project file's ISIZ chunk, following the
     picture as its transparent colours do), else the last one made.
+- Added after the plan (user 2026-12-20/21):
+  - "Use the picture's size" (05151f3): the icon gets the picture's
+    (or the selection's) own size (at least 16; over 256 scaled down keeping its
+    proportions); in Batch New icons from pictures, each picture's.
+  - A Name field (edc38d7), filled with the picture's name without its
+    ending: the new icon opens in a tab with that name beside the
+    picture and is written on the first Save; the name must not be
+    taken on disk (name, name.info, name.iced) or by an open tab.
+  - New icon from images... (edc38d7): with exactly two pictures
+    selected in the explorer (on in the menu of either of them), one
+    icon with the first in the tree as the normal image and the second
+    as the selected one. The same size window with the Name field
+    (from the first picture's name); the size is the first picture's
+    when its own size is chosen.
 - As built (step 10, `src/build.cpp`):
   - Project > Build (Amiga+B) and Rebuild All, on while a project is
     open; the explorer's Build on an icon, a drawer (with its drawers)
@@ -782,6 +827,14 @@ Each step is useful on its own.
       bytes so a rename can patch it in place, EFFX, NIMG, SIMG: raw
       ARGB, uncompressed); .icedp is FORM ICDP with the same chunks as
       before. The IEDP reader stays for .iconproject (versions 1, 2).
+    - After the plan, user requests before beta 2 (all pushed):
+      8729b55 ProjectExplorerGadget; fbde56d the Move window's tree;
+      0f5fac6 drawers in Shared and the shared pickers as trees;
+      05151f3 the picture's size for new icons; edc38d7 tab menu, 32
+      tabs, Swap images, drop on previews, the Name field, New icon from
+      images, a drawer deleted alone; 2e99a6a a drawer renamed, moved
+      and copied alone; c8aa3fd the drag-and-drop pointer; cd05413 New
+      project makes `.shared`.
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
     user tests everything first with docs/test-checklist.md; only
     fixes of what that finds go in before the release.
