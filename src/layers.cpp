@@ -256,10 +256,20 @@ static int RefsIn(const char *path, BOOL root, int depth, const char *oldname, c
         }
         else if (EXD_IS_FILE(ed) && HasSuffix(ed->Name, LAYERS_SUFFIX))
         {
-            /* A rename: a file that does not use it is not looked at
-               for being writable. */
-            if (newname != NULL && check && CProject::SharedRefs(child, oldname, NULL) <= 0)
-                continue;
+            /* A rename: only the files that use it (one that cannot be
+               read may: in the check, that stops the rename). */
+            if (newname != NULL)
+            {
+                c = CProject::SharedRefs(child, oldname, NULL);
+                if (c == 0 || (c < 0 && !check))
+                    continue;
+                if (c < 0)
+                {
+                    if (fails != NULL)
+                        RefFailed(fails, child);
+                    continue;
+                }
+            }
             if ((c = CProject::SharedRefs(child, oldname, newname, check)) > 0)
                 n += oldname == NULL ? 1 : c;
             else if (c < 0 && newname != NULL && fails != NULL)
@@ -329,9 +339,9 @@ BOOL CGUI :: SharedRenameOK(const char *name, const char *newname)
     RefsIn(dir, TRUE, 0, name, newname, TRUE, &fails);
     if (fails.n == 0)
         return TRUE;
-    snprintf(text, sizeof(text), "\"%s\" was not renamed: %ld icon(s) that use it\n"
-        "cannot take the new name (write-protected, in use, damaged,\n"
-        "or the name is too long for them):\n%s%s", name, (long)fails.n, fails.names,
+    snprintf(text, sizeof(text), "\"%s\" was not renamed: %ld icon(s) that use it, or\n"
+        "could not be read, cannot take the new name (write-protected,\n"
+        "in use, damaged, or the name is too long for them):\n%s%s", name, (long)fails.n, fails.names,
         fails.n > 4 ? ", ..." : "");
     Ask(MainWindow(), "%s", "OK", text);
     return FALSE;

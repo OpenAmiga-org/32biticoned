@@ -2808,7 +2808,8 @@ void CGUI :: AddDrawers(Object *tree, struct TreeNode *parent, const char *path,
         qsort(names, n, NAMELEN, (int (*)(const void *, const void *))strcasecmp);
     for (i = 0; i < n; i++)
     {
-        RelJoin(rel, names[i], crel, sizeof(crel));
+        if (!RelJoin(rel, names[i], crel, sizeof(crel)))
+            continue;
         snprintf(child, sizeof(child), "%s", path);
         if (!IDOS->AddPart(child, names[i], sizeof(child)) || (r = KeepRel(rels, crel)) == NULL)
             continue;
@@ -3169,7 +3170,11 @@ void CGUI :: ExpAddInfo(const char *dirrel)
     IconName(name);
     if (!GoodName(name))
         return;
-    RelJoin(dirrel, name, rel, sizeof(rel));
+    if (!RelJoin(dirrel, name, rel, sizeof(rel)))
+    {
+        Ask(MainWindow(), "The name is too long in this drawer.", "OK", NULL);
+        return;
+    }
     if (!SharedFits(rel, NULL, MainWindow()))
         return;
     /* From the root's menu the shared drawer may not be there yet. */
@@ -3849,9 +3854,12 @@ void CGUI :: AddToProject()
     snprintf(name, sizeof(name), "%s", strcmp(m_proj->GetName(), defname) == 0 ? "" : IDOS->FilePart(m_proj->GetName()));
     for (;;)
     {
-        if (RelJoin(dir, name, rel, sizeof(rel)) && GoodName(name) && !IconExists(rel))
+        BOOL fits = RelJoin(dir, name, rel, sizeof(rel));
+
+        if (fits && GoodName(name) && !IconExists(rel))
             break;
-        if (!AskName("Add to project", GoodName(name) ? "There is something of that name there already.\nName of the icon in the project:" :
+        if (!AskName("Add to project", !fits ? "The name is too long in this drawer.\nName of the icon in the project:" :
+                GoodName(name) ? "There is something of that name there already.\nName of the icon in the project:" :
                 "Name of the icon in the project:", name, sizeof(name), NULL, NULL))
             return;
         IconName(name);
@@ -4014,7 +4022,11 @@ BOOL CGUI :: ReopenWindow()
     m_expgad = NULL;
     m_previewgad[0] = m_previewgad[1] = NULL;
     if (m_win != NULL)
+    {
+        IExec->ObtainSemaphore(&m_expsem);
         IIntuition->DisposeObject(m_win);
+        IExec->ReleaseSemaphore(&m_expsem);
+    }
     m_win = NULL;
     m_sigmask = 0;
     m_stateradio = NULL;
@@ -4275,15 +4287,14 @@ static BOOL CopyFile(const char *from, const char *to)
         IDOS->Delete(to);
     else
     {
-        /* Its date, protection and comment as they were: an exported
-           icon copied stays exported (its .info not older than its
-           .iced). */
+        /* Its date and comment as they were: an exported icon copied
+           stays exported (its .info not older than its .iced). Not its
+           protection: a copy is the user's to change and delete. */
         struct ExamineData *ed = IDOS->ExamineObjectTags(EX_StringNameInput, from, TAG_END);
 
         if (ed != NULL)
         {
             IDOS->SetDate(to, &ed->Date);
-            IDOS->SetProtection(to, ed->Protection);
             if (ed->Comment != NULL && ed->Comment[0] != '\0')
                 IDOS->SetComment(to, ed->Comment);
             IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);

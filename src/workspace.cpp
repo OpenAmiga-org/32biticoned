@@ -224,6 +224,8 @@ BOOL ReplaceFile(const char *tmp, const char *path)
         IDOS->Delete(tmp);
         return FALSE;
     }
+    /* One left over (delete-protected) must not stop every save. */
+    IDOS->SetProtection(bak, 0);
     IDOS->Delete(bak);
     had = Exists(path);
     if (had && !IDOS->Rename(path, bak))
@@ -233,13 +235,17 @@ BOOL ReplaceFile(const char *tmp, const char *path)
     }
     if (!IDOS->Rename(tmp, path))
     {
-        if (had)
-            IDOS->Rename(bak, path);
-        IDOS->Delete(tmp);
+        /* The old file back; if even that fails, the new one stays as
+           it is (path.bak has the old one). */
+        if (!had || IDOS->Rename(bak, path))
+            IDOS->Delete(tmp);
         return FALSE;
     }
     if (had)
+    {
+        IDOS->SetProtection(bak, 0);
         IDOS->Delete(bak);
+    }
     return TRUE;
 }
 

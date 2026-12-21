@@ -102,22 +102,32 @@ static int ReadConfig(const char *name, union anyconfig *cfg)
     return version;
 }
 
-/* Written through name.tmp: a failed write (disk full) leaves the old
-   settings as they were. */
-static void WriteConfig(const char *name, struct config *cfg)
+/* Writes the settings straight into name. */
+static BOOL WriteConfigTo(const char *name, struct config *cfg)
 {
     FILE *f;
-    char tmp[64];
     BOOL ok;
 
-    snprintf(tmp, sizeof(tmp), "%s.tmp", name);
-    if ((f = fopen(tmp, "w")) == NULL)
-        return;
+    if ((f = fopen(name, "w")) == NULL)
+        return FALSE;
     ok = fwrite(cfg, sizeof(struct config), 1, f) == 1;
     if (fclose(f) != 0)
         ok = FALSE;
-    if (!ok || !ReplaceFile(tmp, name))
-        IDOS->Delete(tmp);
+    return ok;
+}
+
+/* Written through name.tmp: a failed write (disk full) leaves the old
+   settings as they were. ENV: cannot rename files: there they are
+   written straight (ENVARC: has them too). */
+static void WriteConfig(const char *name, struct config *cfg)
+{
+    char tmp[64];
+
+    snprintf(tmp, sizeof(tmp), "%s.tmp", name);
+    if (WriteConfigTo(tmp, cfg) && ReplaceFile(tmp, name))
+        return;
+    IDOS->Delete(tmp);
+    WriteConfigTo(name, cfg);
 }
 
 void CConfig :: LoadConfig()
