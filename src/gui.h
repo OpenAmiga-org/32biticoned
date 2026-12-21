@@ -40,6 +40,7 @@
 #define GADID_EXPLORER   116   /* the project explorer */
 #define GADID_BRUSHPAGE  117   /* the brush buttons in the toolbar */
 #define GADID_LAYERSHARED 118  /* the Layers panel: Add shared layer */
+#define GADID_CROPSEL    119   /* the Select tool's panel: Crop to selection */
 
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
@@ -288,7 +289,7 @@ private:
         /* Pen size, anti-alias and the drawing done by tools.cpp. */
         int     m_pensize;
         BOOL    m_antialias;
-        struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage;
+        struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage, *m_cropgad;
         struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
         int     m_brushmode;                    /* BRUSHM_... */
         struct Gadget *m_layerlist, *m_layergad[7];    /* Add, Remove, Merge, Rename, Up, Down, Add shared */
@@ -336,6 +337,7 @@ public:
         BOOL    SharedDir(char *out, size_t size);
         BOOL    IsSharedDoc(CProject *p);
         BOOL    SharedCurrentLayer();
+        BOOL    MoveShared(int dx, int dy);
         BOOL    SharedNote();
         void    SharedSaved(const char *name);
         int     SharedUsers(const char *name, const char *newname);
@@ -596,6 +598,7 @@ public:
         void    BrushChanged(const struct FxXform *old);
         void    BrushFields();
         void    ClearSelection();
+        void    CropToSelection();
         BOOL    GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1);
 private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
@@ -755,7 +758,7 @@ public:
                 m_prevctx[0] = m_prevctx[1] = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;
-                m_pensizegad = m_antialiasgad = m_penpage = m_brushpage = NULL;
+                m_pensizegad = m_antialiasgad = m_penpage = m_brushpage = m_cropgad = NULL;
                 m_brushmode = BRUSHM_NORMAL;
                 m_layerlist = NULL;
                 memset(m_layergad, 0, sizeof(m_layergad));

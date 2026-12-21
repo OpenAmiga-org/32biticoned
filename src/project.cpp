@@ -1182,6 +1182,9 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
          NAME   the layer's name
          SHRD   a shared layer: the name of its file in the shared
                 drawer, NUL-padded to 256 bytes; it has nothing else
+                but SPOS
+         SPOS   a shared layer's place: x and y (int32 each), pixels
+                from the centre of the icon; left out when both are 0
          EFFX   live effects (LayerFxPack): n words of the normal
                 image, then n of the selected one (size 8 n); left out
                 when the layer has none
@@ -1205,6 +1208,7 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
 #define ID_LAYR IFF_ID('L', 'A', 'Y', 'R')
 #define ID_LHDR IFF_ID('L', 'H', 'D', 'R')
 #define ID_SHRD IFF_ID('S', 'H', 'R', 'D')
+#define ID_SPOS IFF_ID('S', 'P', 'O', 'S')
 #define ID_EFFX IFF_ID('E', 'F', 'F', 'X')
 #define ID_NIMG IFF_ID('N', 'I', 'M', 'G')
 #define ID_SIMG IFF_ID('S', 'I', 'M', 'G')
@@ -1416,6 +1420,7 @@ struct LayrData
     char shared[SHAREDNAMELEN];
     int64 sharedat;
     uint32 sharedsize;
+    int32 spos[2];
     uint32 nfx;
     uint8 fxw[2][64 * 4];
     int64 imgat[2];
@@ -1437,6 +1442,11 @@ static BOOL ReadLayr(struct IffIn *in, struct LayrData *ld)
         }
         else if (id == ID_NAME)
             IffString(in, size, ld->name, sizeof(ld->name));
+        else if (id == ID_SPOS && size >= 8)
+        {
+            if (!ReadAll(in->fh, ld->spos, 8))
+                in->bad = TRUE;
+        }
         else if (id == ID_SHRD)
         {
             ld->sharedat = in->data;
@@ -1556,6 +1566,12 @@ int CProject :: SaveProject(char *name)
             memset(shared, 0, sizeof(shared));
             strncpy(shared, l->shared, sizeof(shared) - 1);
             IffChunk(&o, ID_SHRD, shared, sizeof(shared));
+            if (l->sharedx != 0 || l->sharedy != 0)
+            {
+                int32 pos[2] = {l->sharedx, l->sharedy};
+
+                IffChunk(&o, ID_SPOS, pos, sizeof(pos));
+            }
         }
         else
         {
@@ -1759,6 +1775,8 @@ BOOL CProject :: ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd)
         if (ld.shared[0] == '\0')
             return FALSE;
         strcpy(l->shared, ld.shared);
+        l->sharedx = ld.spos[0] < -LSIZE ? -LSIZE : ld.spos[0] > LSIZE ? LSIZE : ld.spos[0];
+        l->sharedy = ld.spos[1] < -LSIZE ? -LSIZE : ld.spos[1] > LSIZE ? LSIZE : ld.spos[1];
         l->missing = TRUE;
         if (cur)
             for (s = 0; s < 2; s++)
@@ -2062,7 +2080,8 @@ BOOL CProject :: ReadShared(int i, const char *shareddir)
     struct ExamineData *ed;
     struct LayerFx fx[2];
     char path[1100];
-    uint32 id, size, type, s, y, ox, oy, w, h;
+    uint32 id, size, type, s;
+    int32 px, py, y, xs, xe;
     uint32 *pix = NULL;
     int layers = 0;
     BPTR fh = ZERO;
@@ -2105,21 +2124,23 @@ BOOL CProject :: ReadShared(int i, const char *shareddir)
         goto done;
     for (s = 0; s < 2 && ld.nfx > 0; s++)
         LayerFxUnpack(&fx[s], ld.fxw[s], (int)ld.nfx);
-    /* Centred: as much of it as the icon holds. */
-    w = hd.width < m_width ? hd.width : m_width;
-    h = hd.height < m_height ? hd.height : m_height;
-    ox = (m_width - w) / 2;
-    oy = (m_height - h) / 2;
+    /* Centred, moved by the icon's own sharedx and sharedy: as much of it
+       as the icon holds. */
+    l->sharedw = hd.width;
+    l->sharedh = hd.height;
+    px = ((int32)m_width - (int32)hd.width) / 2 + l->sharedx;
+    py = ((int32)m_height - (int32)hd.height) / 2 + l->sharedy;
+    xs = px < 0 ? -px : 0;
+    xe = (int32)m_width - px < (int32)hd.width ? (int32)m_width - px : (int32)hd.width;
     for (s = 0; s < 2; s++)
     {
-        uint32 sx = (hd.width - w) / 2, sy = (hd.height - h) / 2;
-
         memset(pix, 0, hd.width * hd.height * 4);
         if (ld.imgat[s] != 0 && !ReadImage(&in, &ld, s, pix, hd.width, hd.width, hd.height))
             goto done;
         memset(m_tmpbuf, 0, LSIZE * LSIZE * 4);
-        for (y = 0; y < h; y++)
-            memcpy(m_tmpbuf + (oy + y) * LSIZE + ox, pix + (sy + y) * hd.width + sx, w * 4);
+        for (y = 0; y < (int32)hd.height && xs < xe; y++)
+            if (py + y >= 0 && py + y < (int32)m_height)
+                memcpy(m_tmpbuf + (py + y) * LSIZE + px + xs, pix + y * hd.width + xs, (xe - xs) * 4);
         PutPixels(m_tmpbuf, m_viewbuf, LayerBitMap(i, s), i == m_curlayer ? m_alphabm[s] : l->alphabm[s], LSIZE, LSIZE);
     }
     if ((ed = IDOS->ExamineObjectTags(EX_StringNameInput, path, TAG_DONE)) != NULL)
@@ -2151,6 +2172,26 @@ done:
     l->missing = !ok;
     return ok;
 }
+/* A shared layer's place: as far off the icon as it can be, no more
+   (a damaged file, or many crops). */
+static int32 SharedPlace(int32 v)
+{
+    return v < -LSIZE ? -LSIZE : v > LSIZE ? LSIZE : v;
+}
+
+void CProject :: KeepSharedPlaces(int32 ow, int32 oh, int32 dx, int32 dy)
+{
+    for (int i = 0; i < m_numlayers; i++)
+        if (IsShared(i))
+        {
+            struct IconLayer *l = m_layer[i];
+            int32 sw = l->sharedw, sh = l->sharedh;
+
+            l->sharedx = SharedPlace((ow - sw) / 2 + l->sharedx + dx - ((int32)m_width - sw) / 2);
+            l->sharedy = SharedPlace((oh - sh) / 2 + l->sharedy + dy - ((int32)m_height - sh) / 2);
+        }
+}
+
 BOOL CProject :: ReloadShared(const char *shareddir, const char *only)
 {
     BOOL any = FALSE;

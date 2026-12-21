@@ -140,7 +140,9 @@ From left to right:
                        @{"Icon size" LINK IconSize}).
    @{b}Arrows@{ub}              Move the image one pixel up, down, left
                        or right. What leaves the icon is lost, and
-                       the new edge is transparent.
+                       the new edge is transparent. On a shared
+                       layer they move the layer on the icon
+                       instead (see @{"Shared layers" LINK Shared}).
 
    @{b}Copy, Paste@{ub}         See @{"Select and copy" LINK Copy}.
 
@@ -171,8 +173,8 @@ number.
 
 The pixels stay where they are: a smaller icon shows less of them.
 While the icon is open, making it larger again brings them back; once
-it is saved, only what fits the size is kept. Changing the size is not
-undone with Undo.
+it is saved, only what fits the size is kept; shared layers stay with
+them on the picture. Changing the size is not undone with Undo.
 
 New Icon opens the same window with a Type chooser above the size,
 so you choose the type and the size of the new icon first. The type
@@ -356,6 +358,16 @@ inverts what is under it.
 
    @{b}Select@{ub}   With the Select tool, drag a rectangle over the
             image. A click without dragging removes the selection.
+
+   @{b}Crop to selection@{ub} The Select tool's button at the right
+            makes the icon the size of the selection: every layer
+            of its own, hidden ones too, is cut to it in both images
+            (it asks first). The selection must be 16 x 16 at
+            least. Shared layers stay where they were on the
+            picture. Undo takes each layer back, but not the size
+            (Icon size... changes it) nor the shared layers' places.
+            In a shared layer's own tab it is off: its size would
+            move it in every icon.
 
    @{b}Copy@{ub}     The Copy button, Amiga+C or Ctrl+C copies the selection, or
             the whole image when nothing is selected: the
@@ -625,13 +637,16 @@ Add); the one you add
 goes at the bottom, under the icon's own layers (choose it and use
 Move up to raise it). Its row shows the name of its file in italics
 with " - shared" after it. The icon keeps only where the layer
-is in the stack and whether it is shown: the pixels and effects come
-from the shared file, so each change to it (once saved) shows in the
-icons at once. A shared layer of another size is centred.
+is in the stack, whether it is shown and where it is placed: the pixels
+and effects come from the shared file, so each change to it (once saved)
+shows in the icons at once. A shared layer starts centred; the arrow
+buttons of the toolbar move it a pixel at a time, in both images, so an
+emblem can go wherever the icon needs it. Each icon keeps its own place
+for it.
 
-In the icon a shared layer can't be changed: only Select works on it,
-and Effects and Transform leave it out. To change it, open it from
-Shared. Remove takes it out of the icon only.
+In the icon a shared layer can't be changed: only Select and the arrow
+buttons work on it, and Effects and Transform leave it out. To change
+it, open it from Shared. Remove takes it out of the icon only.
 
 @{b}Rename, move and delete@{ub}
 
@@ -1165,8 +1180,9 @@ Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
 with the painting on that layer and image.
 
 Not undone: Add, Remove, Rename and Move of layers, showing or hiding
-them, and Icon Size. The arrow buttons start the undo of the
-image you edit afresh, and Copy to Normal or Selected image that of
+them, Icon Size, the size Crop to selection gives, and where a shared
+layer is placed. The arrow buttons (on a layer of the icon's own) start
+the undo of the image you edit afresh, and Copy to Normal or Selected image that of
 the image it copies to.
 
 @ENDNODE

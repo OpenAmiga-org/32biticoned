@@ -1579,13 +1579,21 @@ void CGUI :: UpdateGadgets()
     };
     struct Window *win;
     /* 5: an icon whose current layer is shared (read-only here): only
-       Select of the tools, and nothing that changes its pixels. */
-    static const int lockedoff[] = {GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT,
-        GADID_CLEAR, GADID_PASTE};
+       Select of the tools, and nothing that changes its pixels; the
+       arrow buttons move it on the icon. */
+    static const int lockedoff[] = {GADID_CLEAR, GADID_PASTE};
     int state = m_proj == NULL ? 1 : !m_proj->IsImage() ? (SharedCurrentLayer() ? 5 : 0) : m_proj->HasPalette() ? 4 : 3;
     BOOL off, image = state == 3 || state == 4, locked = state == 5;
     unsigned int i, j;
 
+    /* Crop to selection: icons, but not a shared layer's own file (its
+       size would move it in every icon). */
+    if (m_cropgad != NULL)
+    {
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+        IIntuition->SetGadgetAttrs(m_cropgad, win, NULL, GA_Disabled,
+            m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj), TAG_DONE);
+    }
     if (state == m_gadsoff)
         return;
     m_gadsoff = state;
@@ -1697,7 +1705,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_FILLED_POLYGON: case GADID_PIPETTE: case GADID_UNDO: case GADID_REDO:
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
-    case GADID_ICONSIZE:
+    case GADID_ICONSIZE: case GADID_CROPSEL:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -1710,7 +1718,8 @@ static BOOL NeedsIcon(uint32 id)
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
-        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) || id == GADID_LAYERSHARED;
+        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) || id == GADID_LAYERSHARED ||
+        id == GADID_CROPSEL;
 }
 
 /* Shows the current icon: scrollers, image, preview, title and tabs. */
@@ -1974,7 +1983,7 @@ void CGUI :: NewIcon()
    where they are; a smaller icon only shows less of them. */
 void CGUI :: IconSize()
 {
-    int32 w, h;
+    int32 w, h, oldw, oldh;
 
     if (m_proj == NULL || m_proj->IsImage())
         return;
@@ -1985,11 +1994,15 @@ void CGUI :: IconSize()
         return;
     if (m_mode == GADID_FILLED_POLYGON)
         RestoreTemp();
+    oldw = m_proj->GetWidth();
+    oldh = m_proj->GetHeight();
     m_proj->SetWidth(w);
     m_proj->SetHeight(h);
-    /* Shared layers stay centred. */
+    /* The icon's own pixels stay at the top left, and the shared layers
+       with them on the picture. */
     if (m_proj->HasShared())
     {
+        m_proj->KeepSharedPlaces(oldw, oldh, 0, 0);
         char dir[1024];
 
         m_proj->ReloadShared(SharedDir(dir, sizeof(dir)) ? dir : NULL);
@@ -2300,6 +2313,8 @@ int CGUI :: Handle()
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
                 break;
             case GADID_ARROWUP:
+                if (MoveShared(0, -1))
+                    break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 if (m_alphamode == 1)
@@ -2312,6 +2327,8 @@ int CGUI :: Handle()
                 RedrawPreview();
                 break;
             case GADID_ARROWDOWN:
+                if (MoveShared(0, 1))
+                    break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 if (m_alphamode == 1)
@@ -2324,6 +2341,8 @@ int CGUI :: Handle()
                 RedrawPreview();
                 break;
             case GADID_ARROWLEFT:
+                if (MoveShared(-1, 0))
+                    break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 if (m_alphamode == 1)
@@ -2336,6 +2355,8 @@ int CGUI :: Handle()
                 RedrawPreview();
                 break;
             case GADID_ARROWRIGHT:
+                if (MoveShared(1, 0))
+                    break;
                 if (m_mode == GADID_FILLED_POLYGON)
                     RestoreTemp();
                 if (m_alphamode == 1)
@@ -2444,6 +2465,9 @@ int CGUI :: Handle()
                 break;
             case GADID_ICONSIZE:
                 IconSize();
+                break;
+            case GADID_CROPSEL:
+                CropToSelection();
                 break;
             }
             break;
@@ -2902,6 +2926,15 @@ Object *CGUI :: CreateView()
                                                 GA_RelVerify, TRUE,
                                                 GA_Text, "Anti-alias",
                                                 GA_Selected, m_antialias,
+                                        EndObject,
+                                EndObject,
+                                /* The Select tool's. */
+                                PAGE_Add, VGroupObject,
+                                        LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_AddChild, m_cropgad = (struct Gadget *)ButtonObject,
+                                                GA_ID, GADID_CROPSEL,
+                                                GA_RelVerify, TRUE,
+                                                GA_Text, "Crop to selection",
                                         EndObject,
                                 EndObject,
                                 PAGE_Current, 0,

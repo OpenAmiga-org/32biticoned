@@ -157,6 +157,30 @@ BOOL CGUI :: SharedCurrentLayer()
         m_proj->IsShared(m_proj->GetCurLayer());
 }
 
+/* The arrow buttons on a shared layer: it moves on the icon (its place
+   is kept in the icon, not in the shared file). FALSE: not a shared
+   layer. */
+BOOL CGUI :: MoveShared(int dx, int dy)
+{
+    struct IconLayer *l;
+    char dir[1024];
+
+    if (!SharedCurrentLayer())
+        return FALSE;
+    l = m_proj->GetLayer(m_proj->GetCurLayer());
+    /* No further off than SIZE (a step back is always allowed). */
+    if (abs(l->sharedx + dx) > SIZE && abs(l->sharedx + dx) > abs(l->sharedx))
+        return TRUE;
+    if (abs(l->sharedy + dy) > SIZE && abs(l->sharedy + dy) > abs(l->sharedy))
+        return TRUE;
+    l->sharedx += dx;
+    l->sharedy += dy;
+    m_proj->ReloadShared(SharedDir(dir, sizeof(dir)) ? dir : NULL, l->shared);
+    MarkChanged();
+    LayersChanged();
+    return TRUE;
+}
+
 /* Says so when the current layer is shared (and TRUE): for what would
    change it. */
 BOOL CGUI :: SharedNote()

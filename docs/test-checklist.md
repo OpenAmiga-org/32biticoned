@@ -194,7 +194,10 @@ Notes:
       " - shared", and the current layer stays current.
 - [ ] A shared layer can't be painted (only Select works on it), and
       Effects and Transform leave it out. A shared layer of another
-      size is centred.
+      size starts centred.
+- [ ] With a shared layer current, the toolbar's arrow buttons move it
+      a pixel at a time, in both images. Save, close and reopen: it is
+      where you put it. Another icon using it keeps its own place.
 - [ ] Change and save the shared layer: every icon using it shows the
       change at once, also its image in the explorer. An icon whose
       only layer is a shared one shows that layer there, not a blank.
@@ -343,6 +346,14 @@ Notes:
 - [ ] The Ctrl keys still work as extras (Ctrl+Z, Y, C, V,
       Ctrl+Shift+C). Do you want to keep them?
 - [ ] The Amiga-key shortcuts in the menus all work.
+- [ ] Select tool: the Crop to selection button at the right asks,
+      then makes the icon the selection's size, every layer in both
+      images; shared layers stay where they were on the picture. Undo
+      takes each layer back but not the size nor the shared layers'
+      places. With nothing selected, or less than 16 x 16, it says so;
+      in a shared layer's own tab the button is off.
+- [ ] Icon size... and Batch > Icon size (top left) on an icon with a
+      placed shared layer: it stays where it was on the picture.
 
 ### Brush (choose the Brush tool after a Copy)
 

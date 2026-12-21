@@ -786,9 +786,12 @@ Each step is useful on its own.
       icon and lists it as failed ("missing shared layer <name>");
       Export asks first ("<name> is missing. Export anyway?"). There is
       no special way to point a red layer at the file again: delete it
-      and add the shared layer anew. An icon keeps only a shared layer's
-      place in the stack and whether it is shown; no offset per icon
-      (pixels, both images, effects and name live in the shared file).
+      and add the shared layer anew. An icon keeps a shared layer's
+      place in the stack, whether it is shown and, since 2026-12-21
+      (user: emblems must be placed freely), where it is: an offset
+      from the centre, moved with the arrow buttons, the same in both
+      images (SPOS in the .iced). Pixels, both images, effects and name
+      live in the shared file.
       After it (user 2026-12-20): the shared drawer can have drawers, at
       any depth, shown with the gold drawer; a shared layer in one is
       named by its path there (Badges/Round). Renaming or moving such a
@@ -848,7 +851,10 @@ Each step is useful on its own.
         alone (2e99a6a). The drag-and-drop pointer (c8aa3fd). New
         project makes `.shared` (cd05413). This document brought up to
         date (e1761f5). Toolbar buttons New project, Open project and
-        Build.
+        Build. Empty drawers without the open/close mark (4053292);
+        icons with shared layers show them in the explorer (e1a1377);
+        Crop to selection in the Select tool's panel, and shared layers
+        placed freely with the arrow buttons.
 13. Beta 2 (user 2026-12-20): released before any work on step 14. The
     user tests everything first with docs/test-checklist.md; only
     fixes of what that finds go in before the release.
@@ -907,9 +913,9 @@ Each step is useful on its own.
         label under the icon.
       - Size variants: one drawing, versions at 48, 64, 128 and 256
         with touch-ups per size.
-      - Emblem positions: a shared layer placed in a chosen corner or
-        at an offset per icon (today it is always centred; 12i decided
-        no offset per icon, so this would change that decision).
+      - Emblem positions: a shared layer placed in a chosen corner with
+        one click (an offset per icon, moved with the arrow buttons, is
+        there since 12o).
       - A palette from an image: the colours of an existing icon as the
         palette, for icon sets that must match.
       - Contrast check: a warning when an icon is too faint on a light

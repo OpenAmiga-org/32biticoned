@@ -19,6 +19,7 @@
 #include "gui.h"
 #include "project.h"
 #include "effects.h"
+#include "workspace.h"
 
 #define SIZE 256
 
@@ -1301,6 +1302,9 @@ void CGUI :: UpdatePenPanel()
     case GADID_FILLED_ELLIPSE:
         page = 1;
         break;
+    case GADID_SELECT:
+        page = 2;
+        break;
     default:
         page = 0;
     }
@@ -1483,4 +1487,109 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
     if (!brush)
         for (j = pen.y0; j <= pen.y1; j++)
             memset(m_smask + j * SIZE + pen.x0, 0, pen.x1 - pen.x0 + 1);
+}
+
+/* ---- Crop to selection (the Select tool's panel) ---------------------- */
+
+/* The icon becomes the selection: every layer of its own, hidden ones
+   too, in both images, each as its own undo step (the size stays when
+   they are undone; Icon size... changes it). Shared layers keep their
+   place on the picture. */
+void CGUI :: CropToSelection()
+{
+    struct RenderInfo ri = {NULL, SIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 *src, *dst;
+    int32 x0, y0, x1, y1, w, h, ow, oh, y;
+    int i, s, cur, oldstate = m_state, oldalpha = m_alphamode;
+    BOOL ok = TRUE;
+    char text[200];
+
+    if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj))
+        return;
+    if (!GetSelection(&x0, &y0, &x1, &y1))
+    {
+        Ask(MainWindow(), "Select a part of the icon first.", "OK", NULL);
+        return;
+    }
+    w = x1 - x0 + 1;
+    h = y1 - y0 + 1;
+    if (w < 16 || h < 16)
+    {
+        Ask(MainWindow(), "An icon is 16 x 16 at least:\nselect a larger part.", "OK", NULL);
+        return;
+    }
+    ow = m_proj->GetWidth();
+    oh = m_proj->GetHeight();
+    if (w == ow && h == oh)
+        return;
+    snprintf(text, sizeof(text), "Crop the icon to %ld x %ld?\n"
+        "What is outside the selection is lost, in every\n"
+        "layer and in both images. Undo takes each layer\n"
+        "back, but not the size nor where the shared\n"
+        "layers are.", (long)w, (long)h);
+    if (Ask(MainWindow(), "%s", "Crop|Cancel", text) == 0)
+        return;
+    if ((src = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL || (dst = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
+    {
+        free(src);
+        Ask(MainWindow(), "Not enough memory to crop the icon.", "OK", NULL);
+        return;
+    }
+    CancelStroke();
+    EndPolygon();
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    cur = m_proj->GetCurLayer();
+    IGraphics->InitRastPort(&rp);
+    m_alphamode = 0;
+    for (s = 0; s < 2 && ok; s++)
+        for (i = 0; i < m_proj->GetNumLayers() && ok; i++)
+            if (!m_proj->IsShared(i))
+            {
+                rp.BitMap = m_proj->LayerBitMap(i, s);
+                ri.Memory = src;
+                IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, SIZE, SIZE);
+                memset(dst, 0, SIZE * SIZE * 4);
+                for (y = 0; y < h; y++)
+                    memcpy(dst + y * SIZE, src + (y0 + y) * SIZE + x0, w * 4);
+                SelectLayer(i);
+                m_state = s;
+                if (StoreRegion(dst, SIZE, 0, 0, SIZE, SIZE))
+                    WriteRegion(dst, SIZE, 0, 0, SIZE, SIZE);
+                else
+                    ok = FALSE;
+            }
+    m_state = oldstate;
+    SelectLayer(cur);
+    m_alphamode = oldalpha;
+    free(src);
+    free(dst);
+    if (!ok)
+    {
+        if (m_alphamode)
+            CopyARGBToAlpha();
+        LayersChanged();
+        Ask(MainWindow(), "Not enough memory to crop every layer: the icon\n"
+            "keeps its size, and the layers cropped so far\n"
+            "are moved. Undo takes them back.", "OK", NULL);
+        return;
+    }
+    /* A shared layer stays where it was on the picture: its place is
+       from the centre, which moved. */
+    m_proj->SetWidth(w);
+    m_proj->SetHeight(h);
+    m_proj->KeepSharedPlaces(ow, oh, -x0, -y0);
+    if (m_proj->HasShared())
+    {
+        char dir[1024];
+
+        m_proj->ReloadShared(SharedDir(dir, sizeof(dir)) ? dir : NULL);
+    }
+    ClearSelection();
+    if (m_alphamode)
+        CopyARGBToAlpha();
+    MarkChanged();
+    LayersChanged();
+    ShowDoc();
 }

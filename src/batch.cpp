@@ -995,8 +995,12 @@ void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
                 Note(&bn, rels[i], "not enough memory");
             else
             {
+                int32 ow = p->GetWidth(), oh = p->GetHeight();
+
                 p->SetWidth(w);
                 p->SetHeight(h);
+                /* Shared layers stay with the pixels on the picture. */
+                p->KeepSharedPlaces(ow, oh, dx, dy);
                 if (p->HasShared())
                     p->ReloadShared(haveshared ? shared : NULL);
                 p->FxDirty(-1);

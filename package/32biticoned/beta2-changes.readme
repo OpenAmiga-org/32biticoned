@@ -61,6 +61,9 @@ Shared layers
   .info...), also in drawers inside Shared. Renaming one renames it in
   the icons; in the layer list a shared layer is in italics, a missing
   one in red, which fails Build and makes Export ask.
+- A shared layer starts centred; the toolbar's arrow buttons move it
+  anywhere on the icon (an emblem in a corner, say). Each icon keeps
+  its own place for it.
 
 
 Pictures
@@ -110,6 +113,8 @@ Painting and effects
   buttons, with a new Transform button beside it.
 - The view's bottom left corner shows the pixel under the pointer and
   the size of a shape or selection while it is drawn.
+- Crop to selection, in the Select tool's panel: the icon becomes the
+  size of the selection, every layer in both images.
 
 
 Icons

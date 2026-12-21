@@ -94,6 +94,10 @@ struct IconLayer
         char shared[SHAREDNAMELEN];
         BOOL missing;
         struct DateStamp shareddate;            /* the file's, when read */
+        /* Where it is in this icon: pixels from the centred place (the
+           arrow buttons move it), and the file's size when read. */
+        int32 sharedx, sharedy;
+        uint32 sharedw, sharedh;
 };
 
 void ClearBitMap(struct BitMap *bm);
@@ -293,6 +297,10 @@ public:
         /* Reads shared layers from their files again: all, or those named
            only (NULL: all). TRUE when one was read. */
         BOOL ReloadShared(const char *shareddir, const char *only = NULL);
+        /* The icon's size changed from ow x oh (already set) and its own
+           pixels moved by dx, dy: the shared layers keep their place on
+           the picture (call ReloadShared after). */
+        void KeepSharedPlaces(int32 ow, int32 oh, int32 dx, int32 dy);
         /* A new layer that is the shared layer name (not in the list yet). */
         struct IconLayer *NewSharedLayer(const char *name);
         /* The newest date of the shared layers' files; FALSE: none. */
