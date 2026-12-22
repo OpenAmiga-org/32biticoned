@@ -156,6 +156,38 @@ int main(int argc, char **argv)
     for (i = 0, n = 0; i < W * W; i++) n += a[i] != 0;
     CHECK(n == 0);
     TextCleanup();
+    /* Layer names from the text. */
+    {
+        struct TextParams n;
+        char nm[32];
+
+        TextDefaults(&n);
+        strcpy(n.text, "OS4\nAmiga");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "OS4 Amiga") == 0);
+        strcpy(n.text, "  a \n\n  b  ");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "a b") == 0);
+        n.text[0] = '\0';
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "Text") == 0);
+        strcpy(n.text, "abcdefghijklmnopqrstuvwxyz0123456789");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strlen(nm) == 31 && strcmp(nm + 28, "...") == 0 && strncmp(nm, "abcdefghijklmnopqrstuvwxy", 25) == 0);
+        strcpy(n.text, "abcdefghijklmnopqrstuvwxyz01234");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "abcdefghijklmnopqrstuvwxyz01234") == 0);
+        strcpy(n.text, "abcdefghijklmnopqrstuvwxyz01234   ");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "abcdefghijklmnopqrstuvwxyz01234") == 0);
+        strcpy(n.text, "abcdefghijklmnopqrstuvwxyz0123 x");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "abcdefghijklmnopqrstuvwxyz01...") == 0);
+        strcpy(n.text, "abcdefghijklmnopqrstuvwxyz0 12345");
+        TextName(&n, nm, sizeof(nm));
+        CHECK(strcmp(nm, "abcdefghijklmnopqrstuvwxyz0...") == 0);
+        printf("names: '%s'\n", nm);
+    }
     printf(fails ? "FAILED (%d)\n" : "ok (0 failures)\n", fails);
     return fails != 0;
 }

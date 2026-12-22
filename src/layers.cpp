@@ -20,6 +20,8 @@
 #include <proto/requester.h>
 #include <gadgets/listbrowser.h>
 #include <classes/requester.h>
+#include <classes/popupmenu.h>
+#include <interfaces/popupmenu.h>
 #include "gui.h"
 #include "project.h"
 #include "workspace.h"
@@ -553,6 +555,83 @@ void CGUI :: AddLayer()
     LayersChanged();
 }
 
+/* The Add button: a menu of the kinds of layer (a requester when the
+   popup menu class cannot be opened). */
+void CGUI :: AddLayerMenu()
+{
+    struct ClassLibrary *pmbase;
+    struct PopupMenuIFace *ipm = NULL;
+    Class *pmclass = NULL;
+    Object *menu;
+    uint32 id = 0;
+    Object *item;
+    BOOL full, notext, noshared;
+
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0)
+        return;
+    full = m_proj->GetNumLayers() >= MAXLAYERS;
+    notext = full || IsSharedDoc(m_proj);
+    noshared = notext || m_projfile[0] == '\0';
+    if ((pmbase = IIntuition->OpenClass("popupmenu.class", 0, &pmclass)) != NULL &&
+        (ipm = (struct PopupMenuIFace *)IExec->GetInterface((struct Library *)pmbase, "main", 1, NULL)) != NULL)
+    {
+        Class *itemclass = ipm->POPUPMENU_GetItemClass();
+
+        menu = (Object *)IIntuition->NewObject(pmclass, NULL,
+            PMA_AddItem, IIntuition->NewObject(itemclass, NULL, PMIA_Title, "Layer", PMIA_ID, 1,
+                PMIA_Disabled, full, TAG_DONE),
+            PMA_AddItem, IIntuition->NewObject(itemclass, NULL, PMIA_Title, "Text layer", PMIA_ID, 2,
+                PMIA_Disabled, notext, TAG_DONE),
+            PMA_AddItem, IIntuition->NewObject(itemclass, NULL, PMIA_Title, "Shared layer...", PMIA_ID, 3,
+                PMIA_Disabled, noshared, TAG_DONE),
+            TAG_DONE);
+        if (menu != NULL)
+        {
+            /* The item picked, or NULL. */
+            if ((item = (Object *)IIntuition->IDoMethod(menu, PM_OPEN, MainWindow())) != NULL)
+                IIntuition->GetAttr(PMIA_ID, item, &id);
+            IIntuition->DisposeObject(menu);
+        }
+    }
+    else
+        id = Ask(MainWindow(), "Add which layer?", "Layer|Text layer|Shared layer...|Cancel", NULL);
+    if (ipm != NULL)
+        IExec->DropInterface((struct Interface *)ipm);
+    if (pmbase != NULL)
+        IIntuition->CloseClass(pmbase);
+    if (id == 1 && !full)
+        AddLayer();
+    else if (id == 2 && !notext)
+        TextTool(-1, -1, TEXTTOOL_NEW);
+    else if (id == 3 && !noshared)
+        AddSharedLayer();
+}
+
+/* The Edit button: a layer's name, a text layer's text (the Text
+   window), a shared layer's own file (opened in a tab). */
+void CGUI :: EditLayer()
+{
+    int cur;
+
+    if (m_proj == NULL || m_proj->IsImage() || m_proj->GetNumLayers() == 0)
+        return;
+    cur = m_proj->GetCurLayer();
+    if (m_proj->IsShared(cur))
+    {
+        char path[1024];
+
+        if (SharedDir(path, sizeof(path)) && IDOS->AddPart(path, m_proj->GetLayer(cur)->shared, sizeof(path) - 8))
+        {
+            strcat(path, LAYERS_SUFFIX);
+            OpenPath(path, FALSE);
+        }
+    }
+    else if (m_proj->IsTextLayer(cur))
+        TextTool(-1, -1, TEXTTOOL_EDIT);
+    else
+        RenameLayer();
+}
+
 /* Takes the current layer away without asking (a new text layer that
    got no text); the one below becomes current. */
 void CGUI :: DropCurrentLayer()
@@ -627,23 +706,30 @@ void CGUI :: MergeLayer()
         "%s", "Merge|Cancel"
     };
     const char *fxtext;
+    char note[400];
+    BOOL lowertext;
 
     /* Both layers must be shown: merging changes what is seen. */
     if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0 ||
-        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1) ||
-        m_proj->IsTextLayer(cur - 1))
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1))
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     upperfx = m_proj->LayerHasFx(cur);
     lowerfx = m_proj->LayerHasFx(cur - 1);
+    /* Into a text layer: it becomes pixels first (both images). */
+    lowertext = m_proj->IsTextLayer(cur - 1);
     fxtext = upperfx && lowerfx ?
         "The effects of the upper layer are written into its pixels;\n"
         "those of the lower layer then work on the merged pixels." :
         upperfx ? "The effects of the upper layer are written into its pixels." :
-        "The effects of the lower layer then work on the merged pixels.";
-    if (IIntuition->EasyRequest(win, upperfx || lowerfx ? &esfx : &es, 0,
+        lowerfx ? "The effects of the lower layer then work on the merged pixels." : "";
+    snprintf(note, sizeof(note), "%s%s%s", lowertext ?
+        "The text layer below becomes an ordinary layer of pixels:\n"
+        "its text can no longer be edited (Undo there takes the\n"
+        "merge back, then the text)." : "", lowertext && (upperfx || lowerfx) ? "\n\n" : "", fxtext);
+    if (IIntuition->EasyRequest(win, upperfx || lowerfx || lowertext ? &esfx : &es, 0,
         m_proj->GetLayer(cur)->name, m_proj->GetLayer(cur - 1)->name,
-        m_proj->GetLayer(cur - 1)->name, m_proj->GetLayer(cur)->name, fxtext) == 0)
+        m_proj->GetLayer(cur - 1)->name, m_proj->GetLayer(cur)->name, note) == 0)
         return;
     upper = (uint32 *)malloc(SIZE * SIZE * 4);
     lower = (uint32 *)malloc(SIZE * SIZE * 4);
@@ -665,6 +751,25 @@ void CGUI :: MergeLayer()
     SelectLayer(cur - 1);
     if (m_alphamode)
         CopyAlphaToARGB();
+    if (lowertext)
+    {
+        int oldst = m_state;
+
+        for (s = 0; s < 2 && ok; s++)
+            if (m_proj->IsText(cur - 1, s) && StoreText(s, NULL) != 0)
+                ok = FALSE;
+        m_state = oldst;
+        if (!ok)
+        {
+            free(upper);
+            free(lower);
+            LayersChanged();
+            Ask(MainWindow(), "Not enough memory: the layers were not merged\n"
+                "(the text layer may be pixels already; Undo there\n"
+                "takes it back).", "OK", NULL);
+            return;
+        }
+    }
     w = m_proj->GetWidth();
     h = m_proj->GetHeight();
     oldstate = m_state;
@@ -713,7 +818,9 @@ void CGUI :: MergeLayer()
         m_proj->FreeLayer(l);
     }
     if (!ok)
-        Ask(MainWindow(), "Not enough memory: the layers were not merged.", "OK", NULL);
+        Ask(MainWindow(), lowertext ? "Not enough memory: the layers were not merged\n"
+            "(the text layer is pixels now; Undo there takes it back)." :
+            "Not enough memory: the layers were not merged.", "OK", NULL);
     MarkChanged();
     LayersChanged();
 }
@@ -858,6 +965,7 @@ void CGUI :: SwapImages()
 
             l->text[0] = l->text[1];
             l->text[1] = t;
+            m_proj->NameText(i);
         }
         if (i == m_proj->GetCurLayer())
             continue;
@@ -888,8 +996,9 @@ void CGUI :: RenameLayer()
     char buf[LAYERNAMELEN];
     uint32 result;
 
-    /* A shared layer has its file's name. */
-    if (m_proj == NULL || m_proj->GetNumLayers() == 0 || SharedCurrentLayer())
+    /* A shared layer has its file's name, a text layer its text's. */
+    if (m_proj == NULL || m_proj->GetNumLayers() == 0 || SharedCurrentLayer() ||
+        m_proj->IsTextLayer(m_proj->GetCurLayer()))
         return;
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     l = m_proj->GetLayer(m_proj->GetCurLayer());
@@ -1002,16 +1111,15 @@ void CGUI :: UpdateLayerList()
     one = !off && IsSharedDoc(m_proj);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[0], win, NULL, GA_Disabled, off || one || n >= MAXLAYERS, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[1], win, NULL, GA_Disabled, off || n <= 1, TAG_DONE);
-    /* Not into a shared or text layer: it cannot change here. */
+    /* Not into a shared layer: it cannot change here (a text layer
+       becomes pixels). */
     IIntuition->RefreshSetGadgetAttrs(m_layergad[2], win, NULL, GA_Disabled, off || cur == 0 ||
-        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1) ||
-        m_proj->IsTextLayer(cur - 1), TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off || m_proj->IsShared(cur), TAG_DONE);
+        m_proj->GetLayer(cur)->hidden || m_proj->GetLayer(cur - 1)->hidden || m_proj->IsShared(cur - 1), TAG_DONE);
+    /* Edit: a shared layer's file needs the project's shared drawer. */
+    IIntuition->RefreshSetGadgetAttrs(m_layergad[3], win, NULL, GA_Disabled, off ||
+        (m_proj->IsShared(cur) && m_projfile[0] == '\0'), TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[4], win, NULL, GA_Disabled, off || cur >= n - 1, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs(m_layergad[5], win, NULL, GA_Disabled, off || cur == 0, TAG_DONE);
-    if (m_layergad[6] != NULL)
-        IIntuition->RefreshSetGadgetAttrs(m_layergad[6], win, NULL, GA_Disabled, off || one || n >= MAXLAYERS ||
-            m_projfile[0] == '\0', TAG_DONE);
 }
 
 /* A row of the list was clicked: its checkbox shows or hides the layer,

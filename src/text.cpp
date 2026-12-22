@@ -167,6 +167,51 @@ int TextFontFile(const char *font, char *path, int len)
 #endif
 }
 
+void TextName(const struct TextParams *t, char *buf, int len)
+{
+    const char *s = t->text;
+    int n = 0;
+    int space = 0;
+
+    if (len < 1)
+        return;
+    while (*s != '\0' && n < len - 1)
+    {
+        unsigned char c = (unsigned char)*s++;
+
+        if (c == '\n' || c == '\r' || c == '\t' || c == ' ')
+        {
+            space = n > 0;
+            continue;
+        }
+        if (space)
+        {
+            if (n >= len - 2)
+            {
+                s--;    /* not taken: the "..." below */
+                break;
+            }
+            buf[n++] = ' ';
+            space = 0;
+        }
+        buf[n++] = (char)c;
+    }
+    buf[n] = '\0';
+    /* Cut: "..." in the last three places. */
+    while (*s == ' ' || *s == '\n' || *s == '\r' || *s == '\t')
+        s++;
+    if (*s != '\0' && len >= 8)
+    {
+        if (n > len - 4)
+            n = len - 4;
+        while (n > 0 && buf[n - 1] == ' ')
+            n--;
+        strcpy(buf + n, "...");
+    }
+    if (buf[0] == '\0' && len > 4)
+        strcpy(buf, "Text");
+}
+
 void TextCleanup(void)
 {
     if (ftface != NULL)

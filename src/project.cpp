@@ -1831,6 +1831,7 @@ BOOL CProject :: ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd)
     /* No name: the one NewLayer gave it. */
     if (ld.name[0] != '\0')
         strcpy(l->name, ld.name);
+    NameText(i);
     l->hidden = (ld.flags & LAYER_HIDDEN) != 0;
     /* A shared layer: its pixels come from its file (LoadProject), until
        then none; the icon's own images are not its. */
@@ -2296,13 +2297,26 @@ BOOL CProject :: SetLayerText(int i, int state, const struct TextParams *t)
     {
         free(l->text[state]);
         l->text[state] = NULL;
+        NameText(i);
         return TRUE;
     }
     if (l->text[state] == NULL && (l->text[state] = (struct TextParams *)malloc(sizeof(*t))) == NULL)
         return FALSE;
     if (l->text[state] != t)
         *l->text[state] = *t;
+    NameText(i);
     return TRUE;
+}
+
+/* A text layer is named after its text (the normal image's, else the
+   selected one's); it cannot be renamed. */
+void CProject :: NameText(int i)
+{
+    struct IconLayer *l = m_layer[i];
+    struct TextParams *t = l->text[0] != NULL ? l->text[0] : l->text[1];
+
+    if (t != NULL)
+        TextName(t, l->name, LAYERNAMELEN);
 }
 
 int CProject :: RenderText(int i, int state)

@@ -17,6 +17,11 @@
 #define MYMSG_REDRAW_PREVIEW 2
 #define MYMSG_ZOOM 3
 #define MYMSG_TEXT 4     /* the Text tool clicked: value = x | y << 16 (pixels) */
+#define TEXTMSG_SHIFT 0x8000    /* in MYMSG_TEXT's x: with Shift */
+/* TextTool's modes: a click (a text there is edited, else a new one),
+   always a new one (Shift+click; x < 0: in the middle of the icon), the
+   current layer's text. */
+enum { TEXTTOOL_CLICK, TEXTTOOL_NEW, TEXTTOOL_EDIT };
 #define COLORS 32
 #define POLYPOINTS 20
 
@@ -40,7 +45,7 @@
 #define GADID_LAYERLIST  115
 #define GADID_EXPLORER   116   /* the project explorer */
 #define GADID_BRUSHPAGE  117   /* the brush buttons in the toolbar */
-#define GADID_LAYERSHARED 118  /* the Layers panel: Add shared layer */
+/* 118 was the Layers panel's Add shared button (now in Add's menu). */
 #define GADID_CROPSEL    119   /* the Select tool's panel: Crop to selection */
 #define GADID_ICONFROMSEL 120  /* ... New icon from selection */
 #define GADID_SELCLEAR   121   /* ... Clear selection (the outline only) */
@@ -300,7 +305,7 @@ private:
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage, *m_cropgad;
         struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
         int     m_brushmode;                    /* BRUSHM_... */
-        struct Gadget *m_layerlist, *m_layergad[7];    /* Add, Remove, Merge, Rename, Up, Down, Add shared */
+        struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Edit, Up, Down */
         int16   m_redpen;                       /* a missing shared layer's name; -1: none */
         struct List m_layerlabels;
         struct ColumnInfo *m_layercols;         /* shown, name */
@@ -363,7 +368,9 @@ public:
         void    MakePixels();
         /* The Text tool clicked at x, y (pixels): the text layer whose
            text is there, or a new one there, in the Text window. */
-        void    TextTool(int32 x, int32 y);
+        void    TextTool(int32 x, int32 y, int mode);
+        void    EditLayer();
+        void    AddLayerMenu();
         void    DropCurrentLayer();
         BOOL    m_textdown;     /* the Text tool's button is held in the view */
         void    SharedSaved(const char *name);

@@ -62,4 +62,8 @@ int TextFontFile(const char *font, char *path, int len);
 /* Lets go of the opened font (at the end). */
 void TextCleanup(void);
 
+/* A layer name from t's text: its lines joined by spaces, cut to len - 1
+   characters (with "..." when cut); "Text" for no text. */
+void TextName(const struct TextParams *t, char *buf, int len);
+
 #endif

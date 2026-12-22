@@ -145,15 +145,18 @@ and Undo/Redo work on the current layer only (each layer has its own
 undo), while the view and the previews show all layers together, the
 bottom one first. The checkbox in front of a layer shows or hides it; a
 hidden layer is left out of the view, the previews and the saved icon. A
-layer with effects has "fx" after its name. Add puts a new, empty layer
-above the current one; Remove deletes the current layer (it asks first,
-and it cannot be undone); Merge puts the current layer onto the one
-below (both must be shown; it asks first; Undo on that layer takes the
-merge back, but the merged layer itself is gone; the upper layer's
+layer with effects has "fx" after its name, a text layer "text". Add
+opens a menu: Layer (a new, empty layer above the current one), Text
+layer or Shared layer...; Remove deletes the current layer (it asks
+first, and it cannot be undone); Merge puts the current layer onto the
+one below (both must be shown; it asks first; Undo on that layer takes
+the merge back, but the merged layer itself is gone; the upper layer's
 effects are written into the merged pixels, and the lower layer keeps
-its own); Rename gives the layer a new name; Move up and Move down
-change its place in the stack. Both images of the icon (normal and
-selected) share the layers. Saving the icon saves the layers merged into
+its own; into a text layer, that layer becomes pixels first); Edit
+renames the layer, opens the Text window for a text layer or a shared
+layer's file in a tab; Move up and Move down change its place in the
+stack. Both images of the icon (normal and selected) share the layers.
+Saving the icon saves the layers merged into
 one image, so with more than one layer the tab stays marked as changed
 until you save it with its layers. To keep the layers, use Save with
 layers (or Project / Save with Layers): it writes an .iced file (an icon
@@ -291,13 +294,19 @@ FreeType Project (https://freetype.org). All rights reserved.
   any angle, and stays text in the .iced file. A click on a text
   changes it again; Transform, crop and the batch actions keep it
   text. Make pixels (right-click the layer list) turns it into an
-  ordinary layer.
+  ordinary layer. Shift+click always adds a new text. A text layer is
+  named after its text.
+- Layers panel: Add opens a menu (Layer, Text layer, Shared layer...),
+  in place of the Add shared button; Rename became Edit, which renames
+  an ordinary layer, opens the Text window for a text layer and opens
+  a shared layer's file in a tab. Merge into a text layer makes it
+  pixels first (it asks).
 - Shadow effect in the current colour, with horizontal and vertical
   offset and softness, and a Colour button that opens a colour window;
   image buttons for Undo and Redo in the Effects window.
-- Layers: add, remove, merge, rename and move them, show or hide them
-  with a checkbox; each has its own undo; the icon is saved with the
-  visible layers merged.
+- Layers: add, remove, merge, edit (rename) and move them, show or hide
+  them with a checkbox; each has its own undo; the icon is saved with
+  the visible layers merged.
 - GettingStarted.guide rewritten for 2.0.
 - Projects: a drawer of icons with a project file (name.icedp) that
   remembers the open tabs. A start window lists the last projects;
@@ -331,11 +340,11 @@ FreeType Project (https://freetype.org). All rights reserved.
   only those that changed (Rebuild All: all of them), with a progress
   window. The explorer builds one icon or a drawer.
 - Shared layers: the icons in a project's "Shared" drawer are layers
-  that its icons can use (Add shared in the Layers panel). A change to
-  one shows in every icon that uses it. The explorer makes them (New
-  shared layer..., or Shared layer from .info...); renaming one renames
-  it in the icons, and a missing one is shown in red, fails Build and
-  makes Export ask.
+  that its icons can use (Add > Shared layer... in the Layers panel).
+  A change to one shows in every icon that uses it. The explorer
+  makes them (New shared layer..., or Shared layer from .info...);
+  renaming one renames it in the icons, and a missing one is shown in
+  red, fails Build and makes Export ask.
 - The explorer shows each icon's image beside its name, scaled down to
   the height of the text, and marks each icon's state by its name:
   italic (only .info), green (not exported yet), blue (changed since
@@ -406,8 +415,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - The shared layers' drawer is now ".shared" (shown as Shared), so a
   drawer of your own called Shared stays yours; it can be renamed,
   moved or deleted after a warning.
-- Add shared (Layers panel) puts the shared layer at the bottom, as a
-  base under the icon.
+- Add > Shared layer... (Layers panel) puts the shared layer at the
+  bottom, as a base under the icon.
 - Batch actions in the explorer's menu, on the selection (a drawer: all
   its icons): Export, Make layered, add or remove a shared layer, icon
   data (only the ticked fields, tool types set or removed one by one),

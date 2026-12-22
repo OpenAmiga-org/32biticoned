@@ -170,7 +170,7 @@ static int TextAt(CProject *p, int state, int32 x, int32 y, uint32 *buf)
     return -1;
 }
 
-void CGUI :: TextTool(int32 x, int32 y)
+void CGUI :: TextTool(int32 x, int32 y, int mode)
 {
     struct TextParams *t, *orig = NULL;
     struct TxState tx;
@@ -195,11 +195,23 @@ void CGUI :: TextTool(int32 x, int32 y)
     EndPolygon();
     if (m_alphamode)
         CopyAlphaToARGB();
-    if ((buf = (uint32 *)malloc(256 * 256 * 4)) == NULL)
-        return;
-    /* A text there: that layer is edited; else a new one. */
-    i = TextAt(m_proj, m_state, x, y, buf);
-    free(buf);
+    if (mode == TEXTTOOL_EDIT)
+    {
+        /* The current layer: a text layer in either image. */
+        i = m_proj->GetCurLayer();
+        if (!m_proj->IsTextLayer(i))
+            return;
+    }
+    else if (mode == TEXTTOOL_NEW)
+        i = -1;
+    else
+    {
+        /* A text there: that layer is edited; else a new one. */
+        if ((buf = (uint32 *)malloc(256 * 256 * 4)) == NULL)
+            return;
+        i = TextAt(m_proj, m_state, x, y, buf);
+        free(buf);
+    }
     isnew = i < 0;
     if ((t = (struct TextParams *)malloc(sizeof(*t))) == NULL)
         return;
@@ -232,21 +244,29 @@ void CGUI :: TextTool(int32 x, int32 y)
         t->text[0] = '\0';
         t->angle = 0;
         t->color = (uint32_t)(m_red & 0xFF) << 16 | (uint32_t)(m_green & 0xFF) << 8 | (uint32_t)(m_blue & 0xFF);
-        t->x = x * 64 + 32;
-        t->y = y * 64 + 32;
+        /* Where clicked (the pixel's middle), or the icon's middle. */
+        t->x = x >= 0 ? x * 64 + 32 : (int32)m_proj->GetWidth() * 32;
+        t->y = y >= 0 ? y * 64 + 32 : (int32)m_proj->GetHeight() * 32;
         UpdateLayerList();
     }
     else
     {
         SelectLayer(i);
         cur = i;
-        *t = *m_proj->GetLayer(cur)->text[m_state];
-        if ((orig = (struct TextParams *)malloc(sizeof(*orig))) == NULL)
+        /* Text only in the other image (Edit layer): that text to start
+           from, and this image becomes text with OK. */
+        if (!m_proj->IsText(cur, m_state))
+            *t = *m_proj->GetLayer(cur)->text[otherstate];
+        else
         {
-            free(t);
-            return;
+            *t = *m_proj->GetLayer(cur)->text[m_state];
+            if ((orig = (struct TextParams *)malloc(sizeof(*orig))) == NULL)
+            {
+                free(t);
+                return;
+            }
+            *orig = *t;
         }
-        *orig = *t;
         /* Both images when the other one has the same text. */
         both = m_proj->IsText(cur, otherstate) && TextSame(m_proj->GetLayer(cur)->text[otherstate], t);
         LayersChanged();

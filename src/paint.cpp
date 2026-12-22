@@ -9,6 +9,8 @@
 #include <proto/graphics.h>
 #include <proto/exec.h>
 #include <proto/Picasso96API.h>
+#include <devices/input.h>
+#include <interfaces/input.h>
 
 #define min(a,b) ((a)<(b)?(a):(b))
 #define max(a,b) ((a)>(b)?(a):(b))
@@ -269,7 +271,9 @@ void CGUI :: Undo()
     if (checkpoint->node.ln_Succ == NULL)
     {
         m_currentop[m_state] = NULL;
-        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || m_proj->IsText(m_proj->GetCurLayer(), m_state) != hadtext)
+        /* A text layer's name follows its text: shown again. */
+        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext ||
+            m_proj->IsTextLayer(m_proj->GetCurLayer()))
             LayersChanged();
         return;
     }
@@ -389,7 +393,8 @@ void CGUI :: Undo()
     }
     CopyAlphaToARGB();
     m_begin = FALSE;
-    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || m_proj->IsText(m_proj->GetCurLayer(), m_state) != hadtext)
+    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext ||
+        m_proj->IsTextLayer(m_proj->GetCurLayer()))
         LayersChanged();
 }
 
@@ -643,6 +648,36 @@ void CGUI :: StoreCheckpoint()
     }
 }
 
+/* Shift held now, as input.device has it: the view's IDCMPUPDATE
+   message carries no qualifiers. */
+static BOOL ShiftHeld(void)
+{
+    struct MsgPort *port;
+    struct IORequest *io;
+    struct InputIFace *iinput;
+    BOOL shift = FALSE;
+
+    if ((port = (struct MsgPort *)IExec->AllocSysObject(ASOT_PORT, NULL)) == NULL)
+        return FALSE;
+    if ((io = (struct IORequest *)IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+        ASOIOR_Size, sizeof(struct IOStdReq), ASOIOR_ReplyPort, port, TAG_DONE)) != NULL)
+    {
+        if (IExec->OpenDevice("input.device", 0, io, 0) == 0)
+        {
+            if ((iinput = (struct InputIFace *)IExec->GetInterface((struct Library *)io->io_Device,
+                "main", 1, NULL)) != NULL)
+            {
+                shift = (iinput->PeekQualifier() & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
+                IExec->DropInterface((struct Interface *)iinput);
+            }
+            IExec->CloseDevice(io);
+        }
+        IExec->FreeSysObject(ASOT_IOREQUEST, io);
+    }
+    IExec->FreeSysObject(ASOT_PORT, port);
+    return shift;
+}
+
 void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
 {
     struct RastPort rp, alpharp, *currp;
@@ -671,7 +706,8 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                 (mymsg = (struct MyMessage *)IExec->AllocMem(sizeof(struct MyMessage), MEMF_SHARED|MEMF_CLEAR)) != NULL)
             {
                 mymsg->type = MYMSG_TEXT;
-                mymsg->value = (int)((x & 0xFFFF) | (y << 16));
+                mymsg->value = (int)((x & 0x7FFF) | (y << 16) |
+                    (ShiftHeld() ? TEXTMSG_SHIFT : 0));
                 IExec->PutMsg(m_port, (struct Message *)mymsg);
             }
         }

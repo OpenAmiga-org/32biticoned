@@ -545,13 +545,17 @@ checkbox and the name of the layer, then "text" for a
 
 The buttons above the list:
 
-   @{b}Add@{ub}         Puts a new, empty layer above the current one.
-               New layers are named "Layer 1", "Layer 2" and so on
-               (up to 16 layers).
-   @{b}Add shared@{ub}  Puts a @{"shared layer" LINK Shared} of the
-               project at the bottom, chosen from a list (a base,
-               such as a drawer, under the icon); the current
-               layer stays current.
+   @{b}Add@{ub}         Opens a menu of the kinds of layer (up to 16
+               layers):
+               @{b}Layer@{ub}: a new, empty layer above the current
+               one, named "Layer 1", "Layer 2" and so on.
+               @{b}Text layer@{ub}: a @{"text" LINK Text} in the
+               middle of the icon; the Text window opens.
+               @{b}Shared layer...@{ub}: a
+               @{"shared layer" LINK Shared} of the project at the
+               bottom, chosen from a list (a base, such as a
+               drawer, under the icon); the current layer stays
+               current.
    @{b}Remove@{ub}      Deletes the current layer. It asks first; this
                cannot be undone.
    @{b}Merge@{ub}       Puts the current layer onto the one below and
@@ -562,7 +566,13 @@ The buttons above the list:
                into the merged pixels. The lower layer keeps its
                own effects, which then work on the merged pixels.
                When either layer has effects, the request says so.
-   @{b}Rename@{ub}      Gives the current layer a new name.
+               Merged into a @{"text layer" LINK Text}, that layer
+               becomes pixels first (the request says so; Undo
+               there takes the merge back, then the text).
+   @{b}Edit@{ub}        Changes the current layer: an ordinary layer
+               gets a new name; a text layer opens the Text
+               window (it is named after its text); a shared
+               layer's own file opens in a tab.
    @{b}Effects@{ub}     Opens the @{"Effects" LINK Effects} window for
                the current layer.
    @{b}Transform@{ub}   Opens the @{"Transform" LINK Transform} window:
@@ -662,8 +672,8 @@ Shared is refused ("Only icons can be shared layers").
 
 @{b}Using one@{ub}
 
-In an icon of the project, the @{b}Add shared@{ub} button of the
-@{"Layers" LINK Layers} panel shows the shared layers as Shared does in
+In an icon of the project, @{b}Add@{ub} > @{b}Shared layer...@{ub} in
+the @{"Layers" LINK Layers} panel shows the shared layers as Shared does in
 the explorer, with their pictures and drawers (double-click one or use
 Add); the one you add
 goes at the bottom, under the icon's own layers (choose it and use
@@ -1228,11 +1238,17 @@ The buttons at the bottom:
 @{b}Text layers@{ub}
 
 The @{b}Text@{ub} tool (the T among the paint tools) puts text on an
-icon. Click on the icon where the text should go: iconed adds a layer
-named "Text" above the current one and opens the Text window. The
-middle of the text is where you clicked. Click on a text with the Text
-tool to change it again: that layer becomes the current one and the
-window opens with its text.
+icon. Click on the icon where the text should go: iconed adds a text
+layer above the current one and opens the Text window. The middle of
+the text is where you clicked. Click on a text with the Text tool to
+change it again: that layer becomes the current one and the window
+opens with its text. A @{b}Shift+click@{ub} always adds a new text,
+also on top of another one.
+
+The Layers panel does the same: @{b}Add@{ub} > @{b}Text layer@{ub} adds
+a text in the middle of the icon, and @{b}Edit@{ub} opens the Text
+window for the current text layer. A text layer is named after its
+text (its first letters) and cannot be renamed.
 
 The text is drawn from the font's outlines, in the size and at the
 angle you choose, with smooth (anti-aliased) edges and at its exact
@@ -1281,8 +1297,8 @@ and dropping a picture on it. The other things work as on any layer:
      and size, so it is drawn again and stays sharp. A flip only
      mirrors where the text is: the letters stay readable (they turn
      the other way instead).
-   - Merge puts the text's pixels onto the layer below; nothing is
-     merged into a text layer.
+   - Merge puts the text's pixels onto the layer below. A layer merged
+     into a text layer makes it pixels (it asks first).
 
 To paint on a text, right-click the layer list and choose
 @{b}Make pixels@{ub}: the layer becomes an ordinary one in both images
@@ -1307,7 +1323,7 @@ what you see in the view.
 Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
 with the painting on that layer and image.
 
-Not undone: Add, Remove, Rename and Move of layers, showing or hiding
+Not undone: Add, Remove, Edit (the name) and Move of layers, showing or hiding
 them, Icon Size, the size Crop to selection gives, and where a shared
 layer is placed. The arrow buttons (on a layer of the icon's own)
 start the undo of the image you edit afresh, and Copy to Normal or

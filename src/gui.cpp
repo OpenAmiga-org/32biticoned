@@ -1713,7 +1713,7 @@ static BOOL ImageGadget(uint32 id)
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
-    return !(id >= GADID_LAYERADD && id <= GADID_LAYERLIST) && id != GADID_LAYERSHARED;
+    return !(id >= GADID_LAYERADD && id <= GADID_LAYERLIST);
 }
 
 /* Gadgets that do nothing without an icon. */
@@ -1722,7 +1722,7 @@ static BOOL NeedsIcon(uint32 id)
     return (id >= GADID_SAVE && id <= GADID_ARROWRIGHT) || id == GADID_UNDO || id == GADID_REDO ||
         id == GADID_CLEAR || id == GADID_STATERADIO || id == GADID_EFFECTS || id == GADID_TRANSFORM ||
         id == GADID_COPY || id == GADID_PASTE || id == GADID_SAVELAYERS || id == GADID_SAVELAYERSAS ||
-        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) || id == GADID_LAYERSHARED ||
+        id == GADID_ICONSIZE || (id >= GADID_LAYERADD && id <= GADID_LAYERLIST) ||
         id == GADID_CROPSEL || id == GADID_ICONFROMSEL || id == GADID_SELCLEAR || id == GADID_TEXT;
 }
 
@@ -2146,7 +2146,8 @@ int CGUI :: Handle()
         if (mymsg->type == MYMSG_ZOOM)
             Zoom(mymsg->value);
         else if (mymsg->type == MYMSG_TEXT)
-            TextTool((int16)(mymsg->value & 0xFFFF), (int16)(mymsg->value >> 16));
+            TextTool(mymsg->value & 0x7FFF, (mymsg->value >> 16) & 0x7FFF,
+                (mymsg->value & TEXTMSG_SHIFT) ? TEXTTOOL_NEW : TEXTTOOL_CLICK);
         else if (mymsg->type == MYMSG_REDRAW)
             refresh = 1;
         else if (mymsg->type == MYMSG_REDRAW_PREVIEW)
@@ -2255,10 +2256,7 @@ int CGUI :: Handle()
                 SaveLayers(TRUE);
                 break;
             case GADID_LAYERADD:
-                AddLayer();
-                break;
-            case GADID_LAYERSHARED:
-                AddSharedLayer();
+                AddLayerMenu();
                 break;
             case GADID_LAYERREM:
                 RemoveLayer();
@@ -2267,7 +2265,7 @@ int CGUI :: Handle()
                 MergeLayer();
                 break;
             case GADID_LAYERNAME:
-                RenameLayer();
+                EditLayer();
                 break;
             case GADID_LAYERUP:
                 MoveLayer(1);
@@ -3021,11 +3019,10 @@ Object *CGUI :: CreateView()
                                 LAYOUT_Label, "Layers",
                                 LAYOUT_AddChild, HGroupObject,
                                         LAYOUT_EvenSize, TRUE,
-                                        LAYOUT_AddChild, m_layergad[0] = LayerButton(GADID_LAYERADD, "layeradd", "Adds a layer above the current one"),
-                                        LAYOUT_AddChild, m_layergad[6] = LayerButton(GADID_LAYERSHARED, "layershared", "Adds a shared layer of the project at the bottom"),
+                                        LAYOUT_AddChild, m_layergad[0] = LayerButton(GADID_LAYERADD, "layeradd", "Adds a layer, a text layer or a shared layer"),
                                         LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
                                         LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
-                                        LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Renames the current layer"),
+                                        LAYOUT_AddChild, m_layergad[3] = LayerButton(GADID_LAYERNAME, "layerrename", "Edits the current layer: its name, its text or its shared file"),
                                         /* Effects and Transform work on the layers: with the layer buttons. */
                                         LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Opens the effects for the current layer...", FALSE, FALSE),
                                         LAYOUT_AddChild, ImageButton(GADID_TRANSFORM, "transform", "Size, rotation and flips of the layers...", FALSE, FALSE),

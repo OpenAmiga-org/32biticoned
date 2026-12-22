@@ -317,6 +317,7 @@ public:
            pixels are moved by the caller). */
         void MoveTexts(int32 dx, int32 dy);
         void RenderTexts();
+        void NameText(int i);
         BOOL HasShared();
         /* The first shared layer whose file is missing, or -1. */
         int FirstMissing();
