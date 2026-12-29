@@ -190,7 +190,9 @@ BOOL CGUI :: SharedNote()
     if (!SharedCurrentLayer())
         return FALSE;
     Ask(MainWindow(), "\"%s\" is a shared layer: it cannot be changed here.\n"
-        "Open it from the shared drawer in the explorer to change it.", "OK",
+        "Open it with Edit in the Layers panel to change it, or\n"
+        "right-click the layer list and choose Make local.\n"
+        "Effects of its own in this icon: the Effects window.", "OK",
         m_proj->GetLayer(m_proj->GetCurLayer())->shared);
     return TRUE;
 }
@@ -275,6 +277,39 @@ void CGUI :: MakePixels()
         }
     m_state = oldstate;
     LayersChanged();
+}
+
+void CGUI :: MakeLocal()
+{
+    char dir[1024], name[SHAREDNAMELEN];
+    int cur;
+
+    if (!SharedCurrentLayer())
+    {
+        IIntuition->DisplayBeep(NULL);
+        return;
+    }
+    cur = m_proj->GetCurLayer();
+    snprintf(name, sizeof(name), "%s", m_proj->GetLayer(cur)->shared);
+    if (!m_proj->GetLayer(cur)->missing && Ask(MainWindow(),
+            "Make the shared layer \"%s\" a layer of this icon's own?\n"
+            "Later changes to the shared file no longer show here.\n"
+            "This cannot be undone (but the shared layer can be\n"
+            "added again).", "Make local|Cancel", (APTR)name) == 0)
+        return;
+    CancelStroke();
+    if (m_proj->GetLayer(cur)->missing || !m_proj->MakeLocal(cur, SharedDir(dir, sizeof(dir)) ? dir : NULL))
+        Ask(MainWindow(), "\"%s\" cannot be made local: its shared file\n"
+            "is missing or cannot be read.", "OK", (APTR)name);
+    else
+    {
+        /* Its undo starts here. */
+        CopyBuffer(0);
+        CopyBuffer(1);
+        MarkChanged();
+    }
+    LayersChanged();
+    ShowDoc();
 }
 
 /* The shared layer name was saved, renamed or deleted: the open icons
@@ -873,9 +908,31 @@ void CGUI :: ApplyEffects()
     ShowDoc();
 }
 
+/* The undo of shared layer i starts afresh, in both images (its pixels
+   are its file's: only effects are in it). */
+void CGUI :: RestartUndo(int i)
+{
+    struct IconLayer *l = m_proj->GetLayer(i);
+    struct Node *node;
+    int s;
+
+    for (s = 0; s < 2; s++)
+    {
+        if (i == m_proj->GetCurLayer())
+        {
+            CopyBuffer(s);
+            continue;
+        }
+        while ((node = IExec->RemHead(&l->undo[s])) != NULL)
+            FreeOperation(node);
+        l->currentop[s] = NULL;
+    }
+}
+
 /* The previews' menu: Copy to the other image. Every layer's image
    from (normal or selected) goes to its other image, with its effects;
-   the undo of the image copied to starts afresh, as after Load. */
+   the undo of the image copied to starts afresh, as after Load (of a
+   shared layer, that of both images). */
 void CGUI :: CopyToOtherImage(int from)
 {
     int to = from ^ 1, i;
@@ -896,9 +953,15 @@ void CGUI :: CopyToOtherImage(int from)
         struct IconLayer *l = m_proj->GetLayer(i);
         struct Node *node;
 
-        /* A shared layer has both images from its file. */
+        /* A shared layer has both images from its file, but its own
+           effects are this icon's. */
         if (m_proj->IsShared(i))
+        {
+            fx = l->ownval[from];
+            m_proj->SetLayerFx(i, to, &fx);
+            RestartUndo(i);
             continue;
+        }
         IGraphics->BltBitMap(m_proj->LayerBitMap(i, from), 0, 0, m_proj->LayerBitMap(i, to),
             0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
         fx = *m_proj->GetLayerFx(i, from);
@@ -951,9 +1014,16 @@ void CGUI :: SwapImages()
         struct Node *node;
         struct BitMap *a = m_proj->LayerBitMap(i, 0), *b = m_proj->LayerBitMap(i, 1);
 
-        /* A shared layer has both images from its file. */
+        /* A shared layer has both images from its file, but its own
+           effects are this icon's. */
         if (m_proj->IsShared(i))
+        {
+            fx = l->ownval[0];
+            m_proj->SetLayerFx(i, 0, &l->ownval[1]);
+            m_proj->SetLayerFx(i, 1, &fx);
+            RestartUndo(i);
             continue;
+        }
         IGraphics->BltBitMap(a, 0, 0, tmp, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
         IGraphics->BltBitMap(b, 0, 0, a, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
         IGraphics->BltBitMap(tmp, 0, 0, b, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
@@ -1091,7 +1161,8 @@ void CGUI :: UpdateLayerList()
                 LBNCA_SoftStyle, shared ? FSF_ITALIC : FS_NORMAL,
                 red ? LBNCA_FGPen : TAG_IGNORE, m_redpen,
             LBNA_Column, 2,
-                LBNCA_Text, m_proj->IsTextLayer(i) ? (m_proj->LayerHasFx(i) ? "text fx" : "text") :
+                red ? LBNCA_FGPen : TAG_IGNORE, m_redpen,
+                LBNCA_Text, m_proj->HasOwnFx(i) ? "own fx" : m_proj->IsTextLayer(i) ? (m_proj->LayerHasFx(i) ? "text fx" : "text") :
                     m_proj->LayerHasFx(i) ? "fx" : "",
             TAG_DONE)) != NULL)
             IExec->AddTail(&m_layerlabels, node);

@@ -17,6 +17,7 @@
 #include <intuition/icclass.h>
 #include <libraries/gadtools.h>
 #include <libraries/Picasso96.h>
+#include <stdio.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
@@ -34,8 +35,12 @@ enum
     FXID_BRIGHTON, FXID_GLOWON, FXID_SHADOWON,
     FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_LAYER, FXID_APPLY,
-    FXID_OUTLINEON, FXID_OUTLINE, FXID_OUTLINECOLOUR, FXID_OUTLINEDEF, FXID_COUNT
+    FXID_OUTLINEON, FXID_OUTLINE, FXID_OUTLINECOLOUR, FXID_OUTLINEDEF, FXID_OWN, FXID_COUNT
 };
+
+/* In this window only, with a layer's switches: a shared layer has
+   effects of its own in this icon. */
+#define LFX_OWN 0x80000000U
 
 #define FX_HISTORY 64
 /* The checkerboard square: twice the previews' (Settings). */
@@ -51,7 +56,11 @@ struct FxLayer
     struct LayerFx orig;    /* its stored effects (with the colour the
                                window starts from when it has none) */
     BOOL hidden;            /* left out of the picture, never changed */
-    BOOL locked;            /* a shared layer: shown, never changed */
+    BOOL locked;            /* a missing shared layer: never changed */
+    BOOL shared;            /* a shared layer: its file's effects, or
+                               (LFX_OWN) this icon's own */
+    struct LayerFx file;    /* shared: its file's effects */
+    char label[SHAREDNAMELEN + 12];     /* in the chooser */
     BOOL ok;                /* dst holds the effects (not out of memory) */
 };
 
@@ -435,7 +444,8 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     f->p.outline = (int32)v;
     f->p.outlinecolor = ocolor;
     f->on = (FxChecked(gad[FXID_BRIGHTON]) ? LFX_BRIGHT : 0) | (FxChecked(gad[FXID_GLOWON]) ? LFX_GLOW : 0) |
-        (FxChecked(gad[FXID_SHADOWON]) ? LFX_SHADOW : 0) | (FxChecked(gad[FXID_OUTLINEON]) ? LFX_OUTLINE : 0);
+        (FxChecked(gad[FXID_SHADOWON]) ? LFX_SHADOW : 0) | (FxChecked(gad[FXID_OUTLINEON]) ? LFX_OUTLINE : 0) |
+        (l->shared && FxChecked(gad[FXID_OWN]) ? LFX_OWN : 0);
 }
 
 /* A colour button shows its colour (a pen of its own): which 0 is the
@@ -472,6 +482,23 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OUTLINEON], win, NULL, GA_Selected, (f->on & LFX_OUTLINE) != 0, TAG_DONE);
     FxPen(fx, gad, win, 0, f->p.shadowcolor);
     FxPen(fx, gad, win, 1, f->p.outlinecolor);
+    /* A shared layer with its file's effects: they are only shown. */
+    if (gad[FXID_OWN] != NULL)
+    {
+        static const int ids[] =
+        {
+            FXID_BRIGHTON, FXID_BRIGHT, FXID_BRIGHTDEF, FXID_OUTLINEON, FXID_OUTLINE, FXID_OUTLINECOLOUR,
+            FXID_OUTLINEDEF, FXID_GLOWON, FXID_GLOW, FXID_GLOWDEF, FXID_SHADOWON, FXID_SHADOWX, FXID_SHADOWY,
+            FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF, FXID_RESET
+        };
+        BOOL shared = fx->layer[fx->sel].shared, own = (f->on & LFX_OWN) != 0;
+
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OWN], win, NULL,
+            GA_Selected, own, GA_Disabled, !shared, TAG_DONE);
+        for (unsigned int i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)
+            IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[ids[i]], win, NULL,
+                GA_Disabled, shared && !own, TAG_DONE);
+    }
 }
 
 /* Works out a layer's look with these effects: TRUE when they are in
@@ -527,25 +554,30 @@ static void FxShow(struct FxState *fx, Object **gad, struct Window *win)
     IIntuition->RefreshGList((struct Gadget *)gad[FXPV_NATURAL], win, NULL, 1);
 }
 
+/* Remembers effects as a layer's new undo step. */
+static void FxPushFx(struct FxLayer *l, const struct LayerFx *f)
+{
+    if (FxSame(f, &l->hist[l->pos]))
+        return;
+    if (l->pos == FX_HISTORY - 1)
+    {
+        memmove(&l->hist[0], &l->hist[1], (FX_HISTORY - 1) * sizeof(*f));
+        l->pos--;
+    }
+    l->hist[++l->pos] = *f;
+    l->top = l->pos;
+}
+
 /* Remembers the gadgets' values as a new undo step; slider: one was
    moved (it switches its effect on). */
 static void FxPush(struct FxState *fx, Object **gad, struct Window *win, BOOL slider = FALSE)
 {
-    struct FxLayer *l = &fx->layer[fx->sel];
     struct LayerFx p;
 
     FxGet(fx, gad, &p);
     if (slider)
         FxSwitchOn(fx, gad, win, &p);
-    if (FxSame(&p, &l->hist[l->pos]))
-        return;
-    if (l->pos == FX_HISTORY - 1)
-    {
-        memmove(&l->hist[0], &l->hist[1], (FX_HISTORY - 1) * sizeof(p));
-        l->pos--;
-    }
-    l->hist[++l->pos] = p;
-    l->top = l->pos;
+    FxPushFx(&fx->layer[fx->sel], &p);
 }
 
 static void FxUndoButtons(struct FxState *fx, Object **gad, struct Window *win)
@@ -555,9 +587,10 @@ static void FxUndoButtons(struct FxState *fx, Object **gad, struct Window *win)
 
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_UNDO], win, NULL, GA_Disabled, l->pos == 0, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_REDO], win, NULL, GA_Disabled, l->pos == l->top, TAG_DONE);
-    /* Apply: only with an effect switched on. */
+    /* Apply: only with an effect switched on, and not into a shared
+       layer (its pixels are its file's). */
     FxGet(fx, gad, &f);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_APPLY], win, NULL, GA_Disabled, !LayerFxActive(&f), TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_APPLY], win, NULL, GA_Disabled, l->shared || !LayerFxActive(&f), TAG_DONE);
 }
 
 void CGUI :: Effects()
@@ -572,7 +605,7 @@ void CGUI :: Effects()
     struct LayerFx p;
     uint32 sigmask, result, use = FALSE, apply = FALSE;
     uint16 code;
-    BOOL done = FALSE;
+    BOOL done = FALSE, anyshared = FALSE;
     int i;
     /* The chooser's labels: the layer names, the top layer first. */
     STRPTR layernames[MAXLAYERS + 1];
@@ -580,17 +613,17 @@ void CGUI :: Effects()
 
     if (m_proj == NULL || m_proj->GetNumLayers() == 0)
         return;
-    /* Effects only go on visible layers of the icon's own: a shared
-       layer has its effects in its file. */
-    for (i = 0; i < m_proj->GetNumLayers() && (m_proj->GetLayer(i)->hidden || m_proj->IsShared(i)); i++)
+    /* Effects only go on visible layers (a missing shared layer shows
+       nothing). */
+    for (i = 0; i < m_proj->GetNumLayers() && (m_proj->GetLayer(i)->hidden || m_proj->GetLayer(i)->missing); i++)
         ;
     if (i == m_proj->GetNumLayers())
     {
         struct EasyStruct es =
         {
             sizeof(struct EasyStruct), 0, "32BitIconEd",
-            "No layer can get effects here: a hidden layer\nmust be shown in the Layers panel first, and a\n"
-            "shared layer gets them in its own file.", "OK"
+            "No layer can get effects here: a hidden layer\nmust be shown in the Layers panel first, and the\n"
+            "file of a missing shared layer must be there.", "OK"
         };
 
         IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&mainwin);
@@ -633,13 +666,27 @@ void CGUI :: Effects()
         ri.Memory = l->src;
         IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
         l->hidden = m_proj->GetLayer(i)->hidden;
-        l->locked = m_proj->IsShared(i);
+        l->shared = m_proj->IsShared(i);
+        l->locked = l->shared && m_proj->GetLayer(i)->missing;
+        snprintf(l->label, sizeof(l->label), l->shared ? "%s - shared" : "%s",
+            l->shared ? m_proj->GetLayer(i)->shared : m_proj->GetLayer(i)->name);
+        if (l->shared && !l->hidden && !l->locked)
+            anyshared = TRUE;
         /* Its stored effects; one with none starts with the current
            colour for the shadow. */
         l->orig = *m_proj->GetLayerFx(i, m_state);
         l->orig.p.size = 100;
         if (!LayerFxStored(&l->orig))
             l->orig.p.shadowcolor = fx->shadowcolor;
+        if (l->shared)
+        {
+            l->file = m_proj->GetLayer(i)->filefx[m_state];
+            l->file.p.size = 100;
+            if (!LayerFxStored(&l->file))
+                l->file.p.shadowcolor = fx->shadowcolor;
+            if (m_proj->HasOwnFx(i))
+                l->orig.on |= LFX_OWN;
+        }
         l->hist[0] = l->orig;
         if (!l->hidden && LayerFxActive(&l->orig))
             FxRun(fx, l, &l->orig);
@@ -651,7 +698,7 @@ void CGUI :: Effects()
         {
             if (i == fx->sel)
                 chosen = fx->nvis;
-            layernames[fx->nvis] = (STRPTR)m_proj->GetLayer(i)->name;
+            layernames[fx->nvis] = (STRPTR)fx->layer[i].label;
             fx->vis[fx->nvis++] = i;
         }
     layernames[fx->nvis] = NULL;
@@ -690,6 +737,10 @@ void CGUI :: Effects()
                 CHOOSER_Selected, chosen,
             EndObject,
             CHILD_Label, LabelObject, LABEL_Text, "Layer", LabelEnd,
+            CHILD_WeightedHeight, 0,
+            /* Only in an icon with a shared layer to use it on. */
+            anyshared ? LAYOUT_AddChild : TAG_IGNORE,
+                anyshared ? FxCheckBox(gad, FXID_OWN, "Own effects in this icon (shared layer)") : NULL,
             CHILD_WeightedHeight, 0,
             /* Each effect in a frame of its own: its switch, its values
                and its Default button. */
@@ -813,6 +864,21 @@ void CGUI :: Effects()
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
                         break;
+                    case FXID_OWN:
+                        {
+                            /* On: the file's effects, to change here.
+                               Off: the file's effects again. */
+                            struct FxLayer *l = &fx->layer[fx->sel];
+                            BOOL own = FxChecked(gad[FXID_OWN]);
+
+                            p = l->file;
+                            if (own)
+                                p.on |= LFX_OWN;
+                            FxPushFx(l, &p);
+                            FxSet(fx, gad, win, &p);
+                            fx->pv.dirty = TRUE;
+                        }
+                        break;
                     case FXID_BRIGHTDEF:
                         FxGet(fx, gad, &p);
                         p.p.brightness = 0;
@@ -847,16 +913,7 @@ void CGUI :: Effects()
                                 p.p.outlinecolor = c;
                             else
                                 p.p.shadowcolor = c;
-                            if (!FxSame(&p, &l->hist[l->pos]))
-                            {
-                                if (l->pos == FX_HISTORY - 1)
-                                {
-                                    memmove(&l->hist[0], &l->hist[1], (FX_HISTORY - 1) * sizeof(p));
-                                    l->pos--;
-                                }
-                                l->hist[++l->pos] = p;
-                                l->top = l->pos;
-                            }
+                            FxPushFx(l, &p);
                             FxPen(fx, gad, win, ol, c);
                             fx->pv.dirty = TRUE;
                         }
@@ -873,16 +930,7 @@ void CGUI :: Effects()
                             /* The colour is not a gadget: FxPush reads it
                                from the history, so store it there first. */
                             FxSet(fx, gad, win, &p);
-                            if (!FxSame(&p, &l->hist[l->pos]))
-                            {
-                                if (l->pos == FX_HISTORY - 1)
-                                {
-                                    memmove(&l->hist[0], &l->hist[1], (FX_HISTORY - 1) * sizeof(p));
-                                    l->pos--;
-                                }
-                                l->hist[++l->pos] = p;
-                                l->top = l->pos;
-                            }
+                            FxPushFx(l, &p);
                         }
                         fx->pv.dirty = TRUE;
                         break;
@@ -945,7 +993,7 @@ void CGUI :: Effects()
                     case FXID_RESET:
                         /* No effects; the colour stays. */
                         FxGet(fx, gad, &p);
-                        p.on = 0;
+                        p.on &= LFX_OWN;
                         p.p.brightness = p.p.glow = p.p.shadowx = p.p.shadowy = p.p.shadowsoft = 0;
                         p.p.outline = 0;
                         FxSet(fx, gad, win, &p);
@@ -999,14 +1047,22 @@ void CGUI :: Effects()
         {
             struct FxLayer *l = &fx->layer[i];
             struct LayerFx f = l->hist[l->pos];
+            BOOL own = (f.on & LFX_OWN) != 0;
 
             if (l->hidden || l->locked || FxSame(&f, &l->orig))
                 continue;
+            f.on &= ~LFX_OWN;
             /* Nothing at all: stored as none, so that the project file
                needs no effects for it. */
             if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
                 f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0))
                 memset(&f, 0, sizeof(f));
+            if (l->shared)
+            {
+                SelectLayer(i);
+                ok = StoreOwnEffects(own, &f);
+                continue;
+            }
             if (FxSame(&f, m_proj->GetLayerFx(i, m_state)))
                 continue;
             SelectLayer(i);

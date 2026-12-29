@@ -103,7 +103,7 @@ enum {BTURN_LEFT, BTURN_RIGHT, BTURN_FLIPX, BTURN_FLIPY};
 /* The tabs' menu. */
 enum {TABM_CLOSE = 1, TABM_CLOSEOTHERS, TABM_CLOSEALL, TABM_SHOW};
 /* The layer list's menu. */
-enum {LAYM_MAKEPIXELS = 1};
+enum {LAYM_MAKEPIXELS = 1, LAYM_MAKELOCAL};
 #define ITEM_NEW 0
 #define ITEM_NEWFROMPIC 1
 #define ITEM_OPEN 3
@@ -139,6 +139,10 @@ struct Operation
     int alphamode;
     uint32 *pixels;     /* OP_IMAGE: startx/starty, endx (w) x endy (h) ARGB */
     struct LayerFx fxold, fxnew;    /* OP_EFFECTS: the layer's effects before and after */
+    /* OP_EFFECTS on a shared layer that switched its own effects here on
+       or off (ownset): that, and the other image's own effects. */
+    BOOL ownset, ownold, ownnew;
+    struct LayerFx otherold, othernew;
     struct TextParams *textold, *textnew;   /* OP_TEXT: its text before and after
                                                (malloc'd; NULL: pixels) */
 };
@@ -366,6 +370,8 @@ public:
         /* Make pixels: the current text layer becomes an ordinary one in
            both images (an undo step in each). */
         void    MakePixels();
+        /* Make local: the current shared layer becomes the icon's own. */
+        void    MakeLocal();
         /* The Text tool clicked at x, y (pixels): the text layer whose
            text is there, or a new one there, in the Text window. */
         void    TextTool(int32 x, int32 y, int mode);
@@ -682,6 +688,9 @@ public:
         /* The current layer's effects for the current image, as one undo
            step; FALSE when out of memory (they are then left alone). */
         BOOL    StoreEffects(const struct LayerFx *fxold, const struct LayerFx *fxnew);
+        /* The same for the current layer when it is shared: fxnew as this
+           icon's own effects for it, or (own FALSE) its file's again. */
+        BOOL    StoreOwnEffects(BOOL own, const struct LayerFx *fxnew);
         void    UndoBaseEffects();
         /* The current layer's text in an image (NULL: pixels), drawn, as
            one undo step there: 0, 1 the font could not be opened, 2 out
@@ -721,6 +730,7 @@ private:
         void    Undo();
         void    Redo();
         void    CopyBuffer(int state);
+        void    RestartUndo(int i);
         void    ClearIcon(int state);
 public:
         CGUI()

@@ -1401,7 +1401,7 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
         if (j < 0)
             Note(&bn, rels[i], "no layer of that name");
         else if (p->IsShared(j))
-            Note(&bn, rels[i], "that layer is a shared layer\n  (its effects are its own file's)");
+            Note(&bn, rels[i], "that layer is a shared layer\n  (Batch leaves its effects alone)");
         else
         {
             BOOL changed = FALSE;

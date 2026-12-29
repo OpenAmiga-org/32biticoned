@@ -99,6 +99,11 @@ struct IconLayer
            arrow buttons move it), and the file's size when read. */
         int32 sharedx, sharedy;
         uint32 sharedw, sharedh;
+        /* Its effects: the file's (filefx), or this icon's own for it
+           (ownval, with ownfx); fx is the one of them that is drawn. The
+           own ones are remembered while they are off, for Undo. */
+        BOOL ownfx;
+        struct LayerFx filefx[2], ownval[2];
         /* A text layer: its text per image (NULL: pixels). Its pixels are
            the text drawn (RenderText), kept in its images as any layer's
            are, so they are there also without the font. */
@@ -276,7 +281,11 @@ public:
            again; FxDirty does so for layer i (-1: all) after its pixels
            changed. */
         const struct LayerFx *GetLayerFx(int i, int state) { return &m_layer[i]->fx[state]; }
+        /* A shared layer's: its own ones here (drawn when it has them). */
         void SetLayerFx(int i, int state, const struct LayerFx *f);
+        /* A shared layer has effects of its own in this icon. */
+        BOOL HasOwnFx(int i) { return IsShared(i) && m_layer[i]->ownfx; }
+        void SetOwnFx(int i, BOOL own);
         /* Layer i has effects on either image. */
         BOOL LayerHasFx(int i);
         /* Layer i's image as it looks with its effects (stride 256);
@@ -330,6 +339,11 @@ public:
         void KeepSharedPlaces(int32 ow, int32 oh, int32 dx, int32 dy);
         /* A new layer that is the shared layer name (not in the list yet). */
         struct IconLayer *NewSharedLayer(const char *name);
+        /* Shared layer i becomes a layer of the icon's own: its file's
+           pixels (or text) as they are now, with the effects it has here.
+           FALSE: its file could not be read (it is then missing). Its
+           undo is the caller's to start again. */
+        BOOL MakeLocal(int i, const char *shareddir);
         /* The newest date of the shared layers' files; FALSE: none. */
         BOOL SharedDate(struct DateStamp *ds);
         /* The number of layers in an .iced file, -1 when it is not one;
@@ -354,7 +368,8 @@ public:
         int ReadIced(char *name);
         int ReadOldProject(char *name);
         BOOL ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd);
-        BOOL ReadShared(int i, const char *shareddir);
+        BOOL ReadShared(int i, const char *shareddir, BOOL keeptext = FALSE);
+        void SharedFx(int i);
     public:
         char *GetProjName() { return m_projname; }
         void SetProjName(const char *name)

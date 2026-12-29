@@ -791,7 +791,8 @@ Each step is useful on its own.
       (user: emblems must be placed freely), where it is: an offset
       from the centre, moved with the arrow buttons, the same in both
       images (SPOS in the .iced). Pixels, both images, effects and name
-      live in the shared file.
+      live in the shared file (since 14g an icon can have effects of its
+      own on it).
       After it (user 2026-12-20): the shared drawer can have drawers, at
       any depth, shown with the gold drawer; a shared layer in one is
       named by its path there (Badges/Round). Renaming or moving such a
@@ -858,6 +859,13 @@ Each step is useful on its own.
         only after the start window (4acb10c). New icon from selection,
         Clear selection and Del in the Select tool's panel. A small window
         says what is done while a project opens.
+      - 2026-12-22: the Layers panel: Add opens a menu (Layer, Text
+        layer, Shared layer...) and the Add shared button is gone;
+        Rename became Edit (a text layer: the Text window; a shared
+        layer: its file in a tab); text layers are named after their
+        text; a layer can be merged into a text layer, which becomes
+        pixels; Shift+click with the Text tool always makes a new text
+        (9774098).
 13. (Done, 2026-12-21: GitHub pre-release v2.0-beta2) Beta 2 (user
     2026-12-20): released before any work on step 14. The
     user tested everything first; only fixes of what that found went in
@@ -944,6 +952,18 @@ Each step is useful on its own.
         layer of the icon, a copy of the shared pixels (and effects)
         as they are then; later changes to the shared file no longer
         show in that icon.
+      - Decided (user 2026-12-29), done:
+        - The Effects window offers shared layers, with a switch Own
+          effects in this icon. Off: the file's effects, shown but not
+          changeable. On: starts as a copy of them. One switch for both
+          images, each with its own values; Undo takes it back. Apply
+          stays off for a shared layer.
+        - The layer list says "own fx". In the .iced file: EFFX in the
+          shared layer's FORM LAYR (beta 2 ignores it).
+        - Make local is in the layer list's right-click menu; it asks
+          first and has no Undo (remove the layer and add the shared
+          one again). The effects stay live, a shared text stays text.
+        - Batch > Effects still leaves shared layers alone.
     - Next (user 2026-12-21): 14b Outline (done 2026-12-21), then 14f
       the text tool (done 2026-12-22).
       Decided:

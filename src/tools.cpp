@@ -295,6 +295,36 @@ BOOL CGUI :: StoreEffects(const struct LayerFx *fxold, const struct LayerFx *fxn
     return TRUE;
 }
 
+BOOL CGUI :: StoreOwnEffects(BOOL own, const struct LayerFx *fxnew)
+{
+    int cur = m_proj->GetCurLayer(), other = m_state ^ 1;
+    struct IconLayer *l = m_proj->GetLayer(cur);
+    struct LayerFx val = own ? *fxnew : l->ownval[m_state];
+    struct Operation *op;
+    BOOL was = l->ownfx;
+
+    if (!StoreEffects(&l->ownval[m_state], &val))
+        return FALSE;
+    if (own == was)
+        return TRUE;
+    /* Switched on or off, for both images: the other image starts with
+       its file's effects. */
+    op = m_currentop[m_state];
+    if (op->mode == OP_CHECKPOINT)
+        op = (struct Operation *)op->node.ln_Succ;
+    op->ownset = TRUE;
+    op->ownold = was;
+    op->ownnew = own;
+    op->otherold = l->ownval[other];
+    op->othernew = own ? l->filefx[other] : l->ownval[other];
+    m_proj->SetLayerFx(cur, other, &op->othernew);
+    m_proj->SetOwnFx(cur, own);
+    /* The switch is this image's step: the other image's steps, made
+       before it, no longer fit. */
+    CopyBuffer(other);
+    return TRUE;
+}
+
 /* Replaces the current image (effects), as one undo step. */
 /* FALSE when it could not keep the undo step (out of memory): the image
    is then left alone. */

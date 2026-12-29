@@ -2530,6 +2530,8 @@ int CGUI :: Handle()
                         {
                             if (id == LAYM_MAKEPIXELS)
                                 MakePixels();
+                            else if (id == LAYM_MAKELOCAL)
+                                MakeLocal();
                         }
                         else
                             ExplorerCommand(id, context);

@@ -145,7 +145,8 @@ and Undo/Redo work on the current layer only (each layer has its own
 undo), while the view and the previews show all layers together, the
 bottom one first. The checkbox in front of a layer shows or hides it; a
 hidden layer is left out of the view, the previews and the saved icon. A
-layer with effects has "fx" after its name, a text layer "text". Add
+layer with effects has "fx" after its name (a shared layer with effects
+of its own in this icon "own fx"), a text layer "text". Add
 opens a menu: Layer (a new, empty layer above the current one), Text
 layer or Shared layer...; Remove deletes the current layer (it asks
 first, and it cannot be undone); Merge puts the current layer onto the
@@ -301,6 +302,10 @@ FreeType Project (https://freetype.org). All rights reserved.
   an ordinary layer, opens the Text window for a text layer and opens
   a shared layer's file in a tab. Merge into a text layer makes it
   pixels first (it asks).
+- Shared layers can have effects of their own in an icon (Own effects
+  in this icon, in the Effects window), instead of their file's; the
+  drawing still follows the file. Make local (right-click the layer
+  list) turns a shared layer into an ordinary one of the icon.
 - Shadow effect in the current colour, with horizontal and vertical
   offset and softness, and a Colour button that opens a colour window;
   image buttons for Undo and Redo in the Effects window.

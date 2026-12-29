@@ -89,6 +89,7 @@ void CGUI :: Redo()
     int i, j;
 
     BOOL fxmark = FALSE, textmark = FALSE, hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
+    BOOL hadown = m_proj->HasOwnFx(m_proj->GetCurLayer());
 
     CancelStroke();
     IGraphics->InitRastPort(&rp);
@@ -219,6 +220,15 @@ void CGUI :: Redo()
             break;
         case OP_EFFECTS:
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
+            if (op->ownset)
+            {
+                /* The other image as it is now, for Undo; its own steps
+                   no longer fit. */
+                op->otherold = m_proj->GetLayer(m_proj->GetCurLayer())->ownval[m_state ^ 1];
+                CopyBuffer(m_state ^ 1);
+                m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1, &op->othernew);
+                m_proj->SetOwnFx(m_proj->GetCurLayer(), op->ownnew);
+            }
             fxmark = TRUE;
             break;
         case OP_TEXT:
@@ -233,7 +243,8 @@ void CGUI :: Redo()
     m_currentop[m_state] = op;
     CopyAlphaToARGB();
     m_begin = FALSE;
-    if ((fxmark && m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx) || textmark)
+    if ((fxmark && (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx ||
+        m_proj->HasOwnFx(m_proj->GetCurLayer()) != hadown)) || textmark)
         LayersChanged();
 }
 
@@ -245,19 +256,26 @@ void CGUI :: Undo()
     int i, j;
 
     BOOL hadfx, hadtext;    /* the layer list's "fx" and "text" may change */
+    BOOL hadown;
 
     CancelStroke();
     if (m_currentop[m_state] == NULL || m_undobm[m_state] == NULL)
         return;
     hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
+    hadown = m_proj->HasOwnFx(m_proj->GetCurLayer());
     hadtext = m_proj->IsText(m_proj->GetCurLayer(), m_state);
     MarkChanged();
     IGraphics->InitRastPort(&rp);
     IGraphics->InitRastPort(&alpharp);
     rp.BitMap = m_proj->GetBitMap(m_state);
     alpharp.BitMap = m_proj->GetAlphaBitMap(m_state);
-    IGraphics->BltBitMap(m_undobm[m_state], 0, 0, m_proj->GetBitMap(m_state), 0, 0, 256, 256, 0xC0, 0xFF, NULL);
-    CopyARGBToAlpha();
+    /* A shared layer's pixels are its file's (perhaps read again or moved
+       since): only its effects here are undone. */
+    if (!m_proj->IsShared(m_proj->GetCurLayer()))
+    {
+        IGraphics->BltBitMap(m_undobm[m_state], 0, 0, m_proj->GetBitMap(m_state), 0, 0, 256, 256, 0xC0, 0xFF, NULL);
+        CopyARGBToAlpha();
+    }
     UndoBaseEffects();
     UndoBaseText();
     checkpoint = (struct Operation *)m_currentop[m_state]->node.ln_Succ;
@@ -265,6 +283,16 @@ void CGUI :: Undo()
     {
         if (checkpoint->mode == OP_CHECKPOINT)
             break;
+        /* The step undone switched a shared layer's own effects. */
+        if (checkpoint->ownset)
+        {
+            /* The other image may have changed since: Redo brings that
+               back, its own steps no longer fit. */
+            checkpoint->othernew = m_proj->GetLayer(m_proj->GetCurLayer())->ownval[m_state ^ 1];
+            CopyBuffer(m_state ^ 1);
+            m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1, &checkpoint->otherold);
+            m_proj->SetOwnFx(m_proj->GetCurLayer(), checkpoint->ownold);
+        }
         checkpoint = (struct Operation *)checkpoint->node.ln_Succ;
     }
     m_currentop[m_state] = checkpoint;
@@ -273,6 +301,7 @@ void CGUI :: Undo()
         m_currentop[m_state] = NULL;
         /* A text layer's name follows its text: shown again. */
         if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext ||
+            m_proj->HasOwnFx(m_proj->GetCurLayer()) != hadown ||
             m_proj->IsTextLayer(m_proj->GetCurLayer()))
             LayersChanged();
         return;
@@ -394,6 +423,7 @@ void CGUI :: Undo()
     CopyAlphaToARGB();
     m_begin = FALSE;
     if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext ||
+            m_proj->HasOwnFx(m_proj->GetCurLayer()) != hadown ||
         m_proj->IsTextLayer(m_proj->GetCurLayer()))
         LayersChanged();
 }

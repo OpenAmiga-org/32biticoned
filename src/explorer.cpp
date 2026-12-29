@@ -1826,6 +1826,9 @@ static Object *LayerMenu()
     if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
             MA_Label, "Make pixels (of a text layer)", MA_ID, LAYM_MAKEPIXELS, TAG_DONE)) != NULL)
         IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
+    if ((item = (Object *)IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ITEM,
+            MA_Label, "Make local (of a shared layer)", MA_ID, LAYM_MAKELOCAL, TAG_DONE)) != NULL)
+        IIntuition->SetAttrs(title, MA_AddChild, item, TAG_DONE);
     return strip;
 }
 
