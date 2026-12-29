@@ -35,6 +35,7 @@ void FxReset(struct FxParams *p)
     p->shadowcolor = 0x000000;  /* callers set the colour they use */
     p->outline = 0;
     p->outlinecolor = 0x000000;
+    p->fade = 0;
 }
 
 static inline int clamp255(int v)
@@ -710,6 +711,15 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
         ok = glow(dst, w, h, stride, p->glow);
     if (ok && (p->shadowx != 0 || p->shadowy != 0 || p->shadowsoft > 0))
         ok = shadow(dst, w, h, stride, p->shadowx, p->shadowy, p->shadowsoft, p->shadowcolor);
+    /* Last, so that the outline, glow and shadow fade with the picture. */
+    if (p->fade > 0)
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+            {
+                uint32_t c = dst[y * stride + x];
+
+                dst[y * stride + x] = (c & 0xFFFFFF) | ((c >> 24) * (uint32_t)(100 - p->fade) + 50) / 100 << 24;
+            }
     return ok;
 }
 
@@ -718,6 +728,7 @@ int LayerFxActive(const struct LayerFx *f)
     return ((f->on & LFX_BRIGHT) && f->p.brightness != 0) ||
         ((f->on & LFX_GLOW) && f->p.glow > 0) ||
         ((f->on & LFX_OUTLINE) && f->p.outline > 0) ||
+        ((f->on & LFX_OPACITY) && f->p.fade > 0) ||
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
 
@@ -725,7 +736,7 @@ int LayerFxStored(const struct LayerFx *f)
 {
     return f->on != 0 || f->p.brightness != 0 || f->p.glow != 0 || f->p.shadowx != 0 ||
         f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0 ||
-        f->p.outline != 0 || f->p.outlinecolor != 0;
+        f->p.outline != 0 || f->p.outlinecolor != 0 || f->p.fade != 0;
 }
 
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
@@ -745,6 +756,8 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
     if (f->on & LFX_OUTLINE)
         p->outline = f->p.outline;
     p->outlinecolor = f->p.outlinecolor;
+    if (f->on & LFX_OPACITY)
+        p->fade = f->p.fade;
 }
 
 /* The values of the effects in bits: from src, or cleared (NULL). */
@@ -771,6 +784,8 @@ static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits
         f->p.outline = p->outline;
         f->p.outlinecolor = p->outlinecolor;
     }
+    if (bits & LFX_OPACITY)
+        f->p.fade = p->fade;
 }
 
 void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct LayerFx *own)
@@ -853,6 +868,7 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[6] = f->p.shadowcolor;
     v[7] = (uint32_t)f->p.outline;
     v[8] = f->p.outlinecolor;
+    v[9] = (uint32_t)f->p.fade;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -876,7 +892,7 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
         v[i] = i < n ? (uint32_t)in[4 * i] << 24 | (uint32_t)in[4 * i + 1] << 16 |
             (uint32_t)in[4 * i + 2] << 8 | in[4 * i + 3] : 0;
     FxReset(&f->p);
-    f->on = v[0] & (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE);
+    f->on = v[0] & (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE | LFX_OPACITY);
     f->p.brightness = inrange((int32_t)v[1], FX_BRIGHT_MIN, FX_BRIGHT_MAX);
     f->p.glow = inrange((int32_t)v[2], 0, FX_GLOW_MAX);
     f->p.shadowx = inrange((int32_t)v[3], -FX_SHADOW_MAX, FX_SHADOW_MAX);
@@ -885,4 +901,5 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
     f->p.shadowcolor = v[6] & 0xFFFFFF;
     f->p.outline = inrange((int32_t)v[7], 0, FX_OUTLINE_MAX);
     f->p.outlinecolor = v[8] & 0xFFFFFF;
+    f->p.fade = inrange((int32_t)v[9], 0, 100);
 }

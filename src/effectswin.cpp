@@ -35,7 +35,8 @@ enum
     FXID_BRIGHTON, FXID_GLOWON, FXID_SHADOWON,
     FXID_SHADOWX, FXID_SHADOWY, FXID_SHADOWSOFT, FXID_SHADOWCOLOUR, FXID_SHADOWDEF,
     FXID_UNDO, FXID_REDO, FXID_RESET, FXID_USE, FXID_CANCEL, FXID_LAYER, FXID_APPLY,
-    FXID_OUTLINEON, FXID_OUTLINE, FXID_OUTLINECOLOUR, FXID_OUTLINEDEF, FXID_COUNT
+    FXID_OUTLINEON, FXID_OUTLINE, FXID_OUTLINECOLOUR, FXID_OUTLINEDEF,
+    FXID_OPACITYON, FXID_OPACITY, FXID_OPACITYDEF, FXID_COUNT
 };
 
 #define FX_HISTORY 64
@@ -85,7 +86,7 @@ static BOOL FxSame(const struct LayerFx *a, const struct LayerFx *b)
     return a->on == b->on && a->p.brightness == b->p.brightness && a->p.glow == b->p.glow &&
         a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
         a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor &&
-        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor;
+        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade;
 }
 
 static inline uint32_t FxPixel(const struct FxLayer *l, int k)
@@ -441,8 +442,11 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_OUTLINE], &v);
     f->p.outline = (int32)v;
     f->p.outlinecolor = ocolor;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_OPACITY], &v);
+    f->p.fade = 100 - (int32)v;
     f->on = (FxChecked(gad[FXID_BRIGHTON]) ? LFX_BRIGHT : 0) | (FxChecked(gad[FXID_GLOWON]) ? LFX_GLOW : 0) |
-        (FxChecked(gad[FXID_SHADOWON]) ? LFX_SHADOW : 0) | (FxChecked(gad[FXID_OUTLINEON]) ? LFX_OUTLINE : 0);
+        (FxChecked(gad[FXID_SHADOWON]) ? LFX_SHADOW : 0) | (FxChecked(gad[FXID_OUTLINEON]) ? LFX_OUTLINE : 0) |
+        (FxChecked(gad[FXID_OPACITYON]) ? LFX_OPACITY : 0);
 }
 
 /* A colour button shows its colour (a pen of its own): which 0 is the
@@ -477,13 +481,15 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_SHADOWON], win, NULL, GA_Selected, (f->on & LFX_SHADOW) != 0, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OUTLINE], win, NULL, SLIDER_Level, f->p.outline, TAG_DONE);
     IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OUTLINEON], win, NULL, GA_Selected, (f->on & LFX_OUTLINE) != 0, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OPACITY], win, NULL, SLIDER_Level, 100 - f->p.fade, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OPACITYON], win, NULL, GA_Selected, (f->on & LFX_OPACITY) != 0, TAG_DONE);
     FxPen(fx, gad, win, 0, f->p.shadowcolor);
     FxPen(fx, gad, win, 1, f->p.outlinecolor);
     /* A shared layer: on is an effect of its own here, instead of its
        file's. */
     if (fx->ownlabel >= 0 && fx->ownlabel != (fx->layer[fx->sel].shared != FALSE))
     {
-        static const int ids[] = {FXID_BRIGHTON, FXID_OUTLINEON, FXID_GLOWON, FXID_SHADOWON};
+        static const int ids[] = {FXID_BRIGHTON, FXID_OUTLINEON, FXID_GLOWON, FXID_SHADOWON, FXID_OPACITYON};
 
         fx->ownlabel = fx->layer[fx->sel].shared != FALSE;
         for (unsigned int i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)
@@ -533,6 +539,11 @@ static void FxSwitchOn(struct FxState *fx, Object **gad, struct Window *win, str
     {
         f->on |= LFX_OUTLINE;
         IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OUTLINEON], win, NULL, GA_Selected, TRUE, TAG_DONE);
+    }
+    if (!(f->on & LFX_OPACITY) && f->p.fade != h->p.fade)
+    {
+        f->on |= LFX_OPACITY;
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[FXID_OPACITYON], win, NULL, GA_Selected, TRUE, TAG_DONE);
     }
 }
 
@@ -714,6 +725,10 @@ void CGUI :: Effects()
     FxStack(fx);
     FxCompose(fx);
     fx->pv.zoom = FX_VIEW / (fx->pv.w > fx->pv.h ? fx->pv.w : fx->pv.h);
+    /* A smaller view when the gadgets under it (about 170 pixels
+       and 20 lines of text high) would not fit on the screen. */
+    while (fx->pv.zoom > 1 && fx->pv.h * fx->pv.zoom + 170 + 20 * m_s->RastPort.TxHeight > m_s->Height)
+        fx->pv.zoom--;
     if (fx->pv.zoom < 1)
         fx->pv.zoom = 1;
     renderhook.h_Data = fx;
@@ -809,6 +824,16 @@ void CGUI :: Effects()
             EndObject,
             CHILD_WeightedHeight, 0,
             LAYOUT_AddChild, HGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Opacity (%)",
+                LAYOUT_AddChild, FxCheckBox(gad, FXID_OPACITYON, onlabel),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, FxSlider(gad, FXID_OPACITY, 0, 100, 100),
+                LAYOUT_AddChild, FxButton(gad, FXID_OPACITYDEF, "D_efault"),
+                CHILD_WeightedWidth, 0,
+            EndObject,
+            CHILD_WeightedHeight, 0,
+            LAYOUT_AddChild, HGroupObject,
                 LAYOUT_AddChild, FxImageButton(gad, FXID_UNDO, ToolbarImage(0), "_Undo", "u"),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, FxImageButton(gad, FXID_REDO, ToolbarImage(1), "Red_o", "o"),
@@ -860,6 +885,7 @@ void CGUI :: Effects()
                     case FXID_SHADOWY:
                     case FXID_SHADOWSOFT:
                     case FXID_OUTLINE:
+                    case FXID_OPACITY:
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win, TRUE);
                         break;
@@ -867,6 +893,7 @@ void CGUI :: Effects()
                     case FXID_GLOWON:
                     case FXID_SHADOWON:
                     case FXID_OUTLINEON:
+                    case FXID_OPACITYON:
                         /* Off on a shared layer: its file's again. */
                         FxGet(fx, gad, &p);
                         FxFileValues(fx, gad, win, &p);
@@ -878,6 +905,15 @@ void CGUI :: Effects()
                         p.p.brightness = 0;
                         if (fx->layer[fx->sel].shared)
                             p.on |= LFX_BRIGHT;
+                        FxSet(fx, gad, win, &p);
+                        fx->pv.dirty = TRUE;
+                        FxPush(fx, gad, win);
+                        break;
+                    case FXID_OPACITYDEF:
+                        FxGet(fx, gad, &p);
+                        p.p.fade = 0;
+                        if (fx->layer[fx->sel].shared)
+                            p.on |= LFX_OPACITY;
                         FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad, win);
@@ -996,7 +1032,7 @@ void CGUI :: Effects()
                         FxGet(fx, gad, &p);
                         p.on = 0;
                         p.p.brightness = p.p.glow = p.p.shadowx = p.p.shadowy = p.p.shadowsoft = 0;
-                        p.p.outline = 0;
+                        p.p.outline = p.p.fade = 0;
                         FxSet(fx, gad, win, &p);
                         FxFileValues(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
@@ -1059,7 +1095,7 @@ void CGUI :: Effects()
             /* Nothing at all: stored as none, so that the project file
                needs no effects for it. */
             if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
-                f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0))
+                f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0 && f.p.fade == 0))
                 memset(&f, 0, sizeof(f));
             if (FxSame(&f, was))
                 continue;

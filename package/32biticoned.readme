@@ -41,8 +41,8 @@ The source code, test versions and bug reports are at
   data (type, default tool, tool types, position).
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
-- Live effects per layer (brightness, outline, glow, shadow) and a
-  Transform window (size, rotation, flips, moves).
+- Live effects per layer (brightness, outline, glow, shadow, opacity)
+  and a Transform window (size, rotation, flips, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -202,10 +202,13 @@ Hidden layers are left out: they are not shown, offered or changed.
   chosen there becomes the current colour of the main window too. Its
   Default button sets the three sliders back to 0 and switches the
   shadow off.
+- Opacity: how solid the layer is, from 100% to 0%, for badges and
+  overlays. The layer fades as one, with its outline, glow and shadow.
 
 The effects are applied in that order (brightness, outline, glow,
-shadow), so the brightness does not change the outline or the glow, the
-glow goes around the outline, and both cast a shadow too. The Undo and
+shadow, opacity), so the brightness does not change the outline or the
+glow, the glow goes around the outline, both cast a shadow too, and the
+opacity fades all of them. The Undo and
 Redo buttons (the same images as in the toolbox) step
 through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
@@ -287,6 +290,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Outline effect: a line around the picture, 1 to 4 pixels wide, in a
   colour of its own, live like the other effects (also in Batch >
   Effects).
+- Opacity effect: a layer fades as one, from 100% to 0% (also in Batch
+  > Effects).
 - Text tool: a click puts a text layer on the icon and opens the Text
   window (text in several lines, outline font, size in pixels, Bold,
   Italic, lines left, centred or right, colour, any angle); the view

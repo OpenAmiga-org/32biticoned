@@ -31,7 +31,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
-   @{" Effects            " LINK Effects}  Brightness, outline, glow, shadow
+   @{" Effects            " LINK Effects}  Brightness, outline, glow, shadow,
+                           opacity
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -701,7 +702,8 @@ A shared layer has the @{"effects" LINK Effects} of its file. To change
 one in a single icon, choose the shared layer in the Effects window:
 its switches say @{b}Own@{ub} there. An effect that is ticked is the
 icon's own; one that is not ticked is the file's, and follows it. To
-take an effect of the file away in this icon, tick it and set it to 0.
+take an effect of the file away in this icon, tick it and set it to 0
+(Opacity: to 100%).
 Each image has its own ticks. The list then shows "own fx". The
 drawing always follows the shared file. Undo takes the change back. The
 .iced file keeps the effects (2.0 beta 2 and older leave them out). For
@@ -1027,7 +1029,8 @@ what it did and names the icons it left out or could not change.
                     many of the icons have each (icons without it are
                     named at the end), on the normal image, the
                     selected one or both. Each effect (Brightness,
-                    Outline, Glow, Shadow) is left as it is, set to
+                    Outline, Glow, Shadow, Opacity) is left as it
+                    is, set to
                     the values given, or turned off; changing a value
                     sets it. Only icons with a .iced file have layers
                     with effects: use Make layered first.
@@ -1103,7 +1106,8 @@ pixels and the effects.
    A @{"shared layer" LINK Shared} has @{b}Own@{ub} instead of On at each
    effect. Not ticked, the effect is the shared file's, and the sliders
    show its values. Ticked, this icon has its own, starting from the
-   file's; at 0 it has none. Apply is off for a shared layer.
+   file's; at 0 it has none (Opacity: at 100%). Apply is off for a
+   shared layer.
 
 Each effect has a frame of its own, with its switch (the On
 checkbox), its sliders and its Default button. Switching an effect off
@@ -1142,6 +1146,11 @@ Moving a slider of an effect that is off switches it on.
                 layer with no effects yet starts with the current
                 colour for its shadow.
 
+   @{b}Opacity@{ub}      How solid the layer is, for badges and overlays:
+                100% is as it is, 50% half see-through, 0% nothing
+                is seen. The whole layer fades as one, with its
+                outline, glow and shadow.
+
 Each effect has a @{b}Default@{ub} button:
 
    - Brightness: back to 0.
@@ -1152,9 +1161,12 @@ Each effect has a @{b}Default@{ub} button:
    - Shadow: the three sliders back to 0 and the shadow off (the
      colour stays; a shared layer gets its file's shadow again).
 
+   - Opacity: back to 100%.
+
 The effects are applied in that order: brightness, outline, glow,
-shadow. So the brightness does not change the outline or the glow,
-the glow goes around the outline, and both cast a shadow too.
+shadow, opacity. So the brightness does not change the outline or the
+glow, the glow goes around the outline, both cast a shadow too, and the
+opacity fades all of them.
 
 The buttons at the bottom:
 
@@ -1633,6 +1645,8 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Make pixels       " LINK Text}
    @{"Menus             " LINK Menus}
    @{"Normal image      " LINK Images}
+   @{"Opacity           " LINK Effects}
+   @{"Outline           " LINK Effects}
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
    @{"Pictures          " LINK Projects}

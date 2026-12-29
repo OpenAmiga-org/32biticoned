@@ -906,7 +906,14 @@ Each step is useful on its own.
       - Inner shadow and inner glow.
       - Gloss: a soft white shine over the upper half.
     - 14c. Layers:
-      - ★ Opacity per layer (0-100%), for badges and overlays. For a
+      - ★ (Done 2026-12-29, as decided by the user) Opacity per layer: a
+        live effect in the Effects window, in a frame of its own, per
+        image, applied last, so the outline, glow and shadow fade with
+        the drawing. "Own" for a shared layer as the other effects (its
+        own at 100% takes the file's away); also in Batch > Effects.
+        EFFX has it as "fade", 100 - opacity, so that 0 is none there
+        too. The proposal was:
+        Opacity per layer (0-100%), for badges and overlays. For a
         shared layer, either the shared file's own opacity, or the
         icon's own (that would change 12i, where an icon keeps only a
         shared layer's place in the stack and whether it is shown).
@@ -983,7 +990,8 @@ Each step is useful on its own.
         button and a Default button; outside the shape only (the
         drawing stays untouched where it is opaque; like the glow, the
         line shows through where the picture is partly clear).
-        Order: brightness, outline, glow, shadow, so the glow and the
+        Order: brightness, outline, glow, shadow (and last, since 14c,
+        opacity), so the glow and the
         shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,

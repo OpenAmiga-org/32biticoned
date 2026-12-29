@@ -15,7 +15,7 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
     return a->on == b->on && a->p.brightness == b->p.brightness && a->p.glow == b->p.glow &&
         a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
         a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor &&
-        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor;
+        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade;
 }
 
 int main()
@@ -80,10 +80,12 @@ int main()
     b.p.shadowcolor = 0xFF00FF00;
     b.p.outline = 77;
     b.p.outlinecolor = 0xFF112233;
+    b.p.fade = 101;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
-    CHECK(b.on == (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE), "unknown switches dropped");
+    CHECK(b.on == (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE | LFX_OPACITY), "unknown switches dropped");
     CHECK(b.p.outline == FX_OUTLINE_MAX && b.p.outlinecolor == 0x112233, "outline clamped");
+    CHECK(b.p.fade == 100, "opacity clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -183,6 +185,7 @@ int main()
             p.shadowcolor = 0x204060;
             p.outline = t % (FX_OUTLINE_MAX + 1);
             p.outlinecolor = 0xC08020;
+            p.fade = (t % 3) * 30;
             FxApply(src, full, 80, 80, 80, &p);
             memset(part, 0x5A, sizeof(part));
             seed = seed * 1103515245 + 12345;
@@ -203,6 +206,44 @@ int main()
         CHECK(bad == 0, "rectangles match the whole picture, and nothing else is written");
         if (bad)
             printf("  %d pixels differ\n", bad);
+    }
+
+    /* Opacity: last, over everything the layer has; the colours stay. */
+    {
+        uint32_t src[16 * 16], full[16 * 16], half[16 * 16];
+        int i, bad = 0;
+
+        for (i = 0; i < 16 * 16; i++)
+            src[i] = i % 16 >= 6 && i % 16 < 10 && i / 16 >= 6 && i / 16 < 10 ? 0xFF406080 : 0;
+        memset(&a, 0, sizeof(a));
+        FxReset(&a.p);
+        a.on = LFX_OUTLINE | LFX_SHADOW;
+        a.p.outline = 2;
+        a.p.outlinecolor = 0xFF0000;
+        a.p.shadowx = 3;
+        a.p.fade = 50;                          /* not on */
+        LayerFxParams(&a, &p);
+        CHECK(p.fade == 0, "opacity off: not used");
+        FxApply(src, full, 16, 16, 16, &p);
+        a.on |= LFX_OPACITY;
+        LayerFxParams(&a, &p);
+        FxApply(src, half, 16, 16, 16, &p);
+        for (i = 0; i < 16 * 16; i++)
+            if ((half[i] & 0xFFFFFF) != (full[i] & 0xFFFFFF) || half[i] >> 24 != ((full[i] >> 24) * 50 + 50) / 100)
+                bad++;
+        CHECK(bad == 0, "opacity 50%: half of the picture, outline and shadow");
+        CHECK(half[7 * 16 + 7] >> 24 == 128, "opaque to 128");
+        a.on = LFX_OPACITY;
+        CHECK(LayerFxActive(&a), "opacity alone is an effect");
+        CHECK(LayerFxReach(&a) == 0, "opacity reaches no other pixel");
+        a.p.fade = 100;
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "opacity 0 round trip");
+        LayerFxUnpack(&b, buf, 9);
+        CHECK(b.p.fade == 0 && !LayerFxActive(&b), "without its word: as it is");
+        a.p.fade = 0;
+        CHECK(!LayerFxActive(&a), "opacity 100%: nothing");
     }
 
     /* A shared layer: the file's effects, some of them the icon's own. */
