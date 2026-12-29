@@ -1011,7 +1011,8 @@ void CProject :: SetLayerFx(int i, int state, const struct LayerFx *f)
     m_layer[i]->fxdirty[state] = TRUE;
 }
 
-/* Shared layer i draws its file's effects, or this icon's own. */
+/* Shared layer i draws its file's effects, with this icon's own ones in
+   their place. */
 void CProject :: SharedFx(int i)
 {
     struct IconLayer *l = m_layer[i];
@@ -1021,17 +1022,9 @@ void CProject :: SharedFx(int i)
         if (l->missing)
             memset(&l->fx[s], 0, sizeof(l->fx[s]));
         else
-            l->fx[s] = l->ownfx ? l->ownval[s] : l->filefx[s];
+            LayerFxMerge(&l->fx[s], &l->filefx[s], &l->ownval[s]);
         l->fxdirty[s] = TRUE;
     }
-}
-
-void CProject :: SetOwnFx(int i, BOOL own)
-{
-    if (!IsShared(i))
-        return;
-    m_layer[i]->ownfx = own;
-    SharedFx(i);
 }
 
 BOOL CProject :: LayerHasFx(int i)
@@ -1237,9 +1230,9 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
                 from the centre of the icon; left out when both are 0
          EFFX   live effects (LayerFxPack): n words of the normal
                 image, then n of the selected one (size 8 n); left out
-                when the layer has none. In a shared layer: this
-                icon's own effects for it, instead of its file's (also
-                when they are none); left out: its file's
+                when the layer has none. In a shared layer: the
+                effects switched on are this icon's own, each instead
+                of its file's (at 0: none); left out when none is
          TXTN   a text layer's text in the normal image (TextPack);
                 its NIMG is that text drawn
          TXTS   the same for the selected image
@@ -1647,7 +1640,7 @@ int CProject :: SaveProject(char *name)
 
                 IffChunk(&o, ID_SPOS, pos, sizeof(pos));
             }
-            if (l->ownfx)
+            if (HasOwnFx(i))
             {
                 uint8 fxw[2][LFX_WORDS * 4];
 
@@ -1885,9 +1878,11 @@ BOOL CProject :: ReadIcedLayer(struct IffIn *in, const struct IcedHeader *hd)
         l->sharedx = ld.spos[0] < -LSIZE ? -LSIZE : ld.spos[0] > LSIZE ? LSIZE : ld.spos[0];
         l->sharedy = ld.spos[1] < -LSIZE ? -LSIZE : ld.spos[1] > LSIZE ? LSIZE : ld.spos[1];
         l->missing = TRUE;
-        l->ownfx = ld.nfx > 0;
-        for (s = 0; s < 2 && l->ownfx; s++)
+        for (s = 0; s < 2 && ld.nfx > 0; s++)
+        {
             LayerFxUnpack(&l->ownval[s], ld.fxw[s], (int)ld.nfx);
+            LayerFxClean(&l->ownval[s]);
+        }
         if (cur)
             for (s = 0; s < 2; s++)
             {
@@ -2192,6 +2187,45 @@ int CProject :: SharedRefs(const char *path, const char *oldname, const char *ne
     return count;
 }
 
+/* Calls f for each layer of the .iced file path, the bottom one first,
+   with its name (a shared layer's: its file's); FALSE when the file
+   cannot be read. */
+BOOL CProject :: ListLayers(const char *path, void (*f)(void *data, const char *name, BOOL shared), void *data)
+{
+    struct IffIn in;
+    struct LayrData ld;
+    BPTR fh;
+    uint32 id, size, type;
+    BOOL ok;
+
+    if ((fh = IDOS->Open(path, MODE_OLDFILE)) == ZERO)
+        return FALSE;
+    /* First only read (pass 0), so that a damaged file gives none. */
+    ok = TRUE;
+    for (int pass = 0; pass < 2 && ok; pass++)
+    {
+        if (!IDOS->ChangeFilePosition(fh, 0, OFFSET_BEGINNING) || !IffOpen(&in, fh, ID_ICED))
+        {
+            ok = FALSE;
+            break;
+        }
+        while (IffNext(&in, &id, &size))
+        {
+            if (id != ID_FORM || !IffEnter(&in, size, &type))
+                continue;
+            if (type != ID_LAYR)
+                IffLeave(&in);
+            else if (!ReadLayr(&in, &ld))
+                break;
+            else if (pass == 1)
+                f(data, (ld.flags & LAYER_SHARED) ? ld.shared : ld.name, (ld.flags & LAYER_SHARED) != 0);
+        }
+        ok = !in.bad;
+    }
+    IDOS->Close(fh);
+    return ok;
+}
+
 /* Reads layer i's shared file into its images and effects, centred when
    the sizes differ; FALSE (and nothing drawn) when it is not there or
    not an .iced file with one layer of its own. keeptext: the texts of a
@@ -2322,7 +2356,6 @@ BOOL CProject :: MakeLocal(int i, const char *shareddir)
     memset(l->shared, 0, sizeof(l->shared));
     l->sharedx = l->sharedy = 0;
     l->sharedw = l->sharedh = 0;
-    l->ownfx = FALSE;
     memset(l->filefx, 0, sizeof(l->filefx));
     memset(l->ownval, 0, sizeof(l->ownval));
     /* A text is drawn again: whole, also where the icon ends (without its

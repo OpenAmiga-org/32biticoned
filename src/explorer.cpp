@@ -2253,9 +2253,10 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
 {
     struct Window *win;
     Object *layout = NULL;
-    uint32 sigmask = 0, othersig = 0, result, qual;
+    uint32 sigmask = 0, othersig = 0, undersig = 0, result, qual;
     uint16 code;
     BOOL done = FALSE, ok = FALSE;
+    Object *under = m_under;
     BOOL istree = list != NULL && treeclass != NULL && OCLASS((Object *)list) == treeclass;
     struct TreeEvent ev;
 
@@ -2272,11 +2273,20 @@ BOOL CGUI :: RunDialog(Object *dlg, struct Gadget *activate, struct Gadget *list
     }
     IIntuition->GetAttr(WINDOW_SigMask, dlg, &sigmask);
     IIntuition->GetAttr(WINDOW_SigMask, m_win, &othersig);
+    if (under != NULL)
+        IIntuition->GetAttr(WINDOW_SigMask, under, &undersig);
     while (!done)
     {
-        IExec->Wait(sigmask | othersig);
-        /* Keep the main window's messages flowing (refreshes). */
+        IExec->Wait(sigmask | othersig | undersig);
+        /* Keep the main window's messages flowing (refreshes), and those
+           of the dialog under this one; clicked, it gives way to this. */
         DrainBlocked(dlg);
+        while (under != NULL && (result = IIntuition->IDoMethod(under, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
+            if ((result & WMHI_CLASSMASK) == WMHI_ACTIVE)
+            {
+                IIntuition->WindowToFront(win);
+                IIntuition->ActivateWindow(win);
+            }
         while (!done && (result = IIntuition->IDoMethod(dlg, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
         {
             switch (result & WMHI_CLASSMASK)

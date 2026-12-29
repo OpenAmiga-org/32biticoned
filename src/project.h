@@ -99,10 +99,9 @@ struct IconLayer
            arrow buttons move it), and the file's size when read. */
         int32 sharedx, sharedy;
         uint32 sharedw, sharedh;
-        /* Its effects: the file's (filefx), or this icon's own for it
-           (ownval, with ownfx); fx is the one of them that is drawn. The
-           own ones are remembered while they are off, for Undo. */
-        BOOL ownfx;
+        /* Its effects: the file's (filefx), and this icon's own ones
+           (ownval: the effects on in it, each instead of the file's, at
+           0 for none); fx is the two together, as drawn. */
         struct LayerFx filefx[2], ownval[2];
         /* A text layer: its text per image (NULL: pixels). Its pixels are
            the text drawn (RenderText), kept in its images as any layer's
@@ -281,11 +280,10 @@ public:
            again; FxDirty does so for layer i (-1: all) after its pixels
            changed. */
         const struct LayerFx *GetLayerFx(int i, int state) { return &m_layer[i]->fx[state]; }
-        /* A shared layer's: its own ones here (drawn when it has them). */
+        /* A shared layer's: its own ones here (ownval). */
         void SetLayerFx(int i, int state, const struct LayerFx *f);
         /* A shared layer has effects of its own in this icon. */
-        BOOL HasOwnFx(int i) { return IsShared(i) && m_layer[i]->ownfx; }
-        void SetOwnFx(int i, BOOL own);
+        BOOL HasOwnFx(int i) { return IsShared(i) && (m_layer[i]->ownval[0].on | m_layer[i]->ownval[1].on) != 0; }
         /* Layer i has effects on either image. */
         BOOL LayerHasFx(int i);
         /* Layer i's image as it looks with its effects (stride 256);
@@ -349,6 +347,10 @@ public:
         /* The number of layers in an .iced file, -1 when it is not one;
            shared: it has shared layers. */
         static int IcedLayers(const char *path, BOOL *shared = NULL);
+        /* Calls f for each layer of an .iced file, the bottom one first
+           (a shared one with its file's name); FALSE, and none, when the
+           file cannot be read. */
+        static BOOL ListLayers(const char *path, void (*f)(void *data, const char *name, BOOL shared), void *data);
         /* In an .iced file, the shared layers named oldname: renamed to
            newname (NULL: only counted). Returns how many, -1 on error.
            An oldname ending in / is a drawer in the shared drawer: the

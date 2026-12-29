@@ -302,9 +302,10 @@ FreeType Project (https://freetype.org). All rights reserved.
   an ordinary layer, opens the Text window for a text layer and opens
   a shared layer's file in a tab. Merge into a text layer makes it
   pixels first (it asks).
-- Shared layers can have effects of their own in an icon (Own effects
-  in this icon, in the Effects window), instead of their file's; the
-  drawing still follows the file. Make local (right-click the layer
+- Shared layers can have effects of their own in an icon: tick Own at
+  an effect in the Effects window, and it replaces the shared file's
+  there; the drawing still follows the file. Batch > Effects does it for
+  many icons, with the layer chosen from a list of their layers. Make local (right-click the layer
   list) turns a shared layer into an ordinary one of the icon.
 - Shadow effect in the current colour, with horizontal and vertical
   offset and softness, and a Colour button that opens a colour window;

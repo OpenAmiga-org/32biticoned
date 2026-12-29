@@ -507,7 +507,8 @@ that effect on.
 | `RESET` | Removes all effects first, as Reset |
 
 A switched off effect keeps its values, as in the window. Shared
-layers fail with `SHARED`: as in Batch, their effects are left alone.
+layers fail with `SHARED`: the own effects an icon can have on them are not
+offered here.
 
 ```
 GETEFFECTS LAYER/K,IMAGE/K,TAB/N/K,STEM/K

@@ -205,6 +205,41 @@ int main()
             printf("  %d pixels differ\n", bad);
     }
 
+    /* A shared layer: the file's effects, some of them the icon's own. */
+    {
+        struct LayerFx file, own, m, f;
+
+        memset(&file, 0, sizeof(file));
+        memset(&own, 0, sizeof(own));
+        file.on = LFX_OUTLINE | LFX_SHADOW;
+        file.p.outline = 2;
+        file.p.outlinecolor = 0x0000FF;
+        file.p.shadowx = 3;
+        file.p.shadowcolor = 0x102030;
+        file.p.glow = 5;                        /* off: kept, not drawn */
+        LayerFxMerge(&m, &file, &own);
+        CHECK(same(&m, &file), "no own effects: the file's");
+        own.on = LFX_GLOW;
+        own.p.glow = 3;
+        own.p.outline = 4;                      /* not on: not used */
+        LayerFxMerge(&m, &file, &own);
+        CHECK(m.on == (LFX_OUTLINE | LFX_SHADOW | LFX_GLOW) && m.p.glow == 3 && m.p.outline == 2 &&
+            m.p.outlinecolor == 0x0000FF && m.p.shadowx == 3, "own glow, the rest the file's");
+        own.on = LFX_OUTLINE | LFX_SHADOW;
+        LayerFxClean(&own);
+        CHECK(own.p.glow == 0 && own.p.outline == 4, "clean: only what is on stays");
+        own.p.outline = 0;
+        LayerFxMerge(&m, &file, &own);
+        CHECK(!LayerFxActive(&m), "own at 0 takes the file's away");
+        memset(&f, 0, sizeof(f));
+        f.on = LFX_SHADOW;
+        f.p.shadowx = 1;
+        f.p.brightness = 9;
+        LayerFxFill(&f, &file);
+        CHECK(f.on == LFX_SHADOW && f.p.shadowx == 1 && f.p.outline == 2 && f.p.outlinecolor == 0x0000FF &&
+            f.p.glow == 0 && f.p.brightness == 0, "fill: the file's, none for what is off there");
+    }
+
     printf("%s (%d failures)\n", failures ? "FAILED" : "ok", failures);
     return failures != 0;
 }

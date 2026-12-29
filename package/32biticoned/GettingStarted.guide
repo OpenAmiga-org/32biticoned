@@ -288,11 +288,12 @@ behind the previews (Checkered, Grey, Black or White), and "Copy to
 Selected image" (over the normal image) or "Copy to Normal image"
 (over the selected one). The copy asks first, since it overwrites the
 other image: all layers are copied, each with its effects for that
-image (of a shared layer only its own effects in this icon). It can't be undone: Undo of the image copied to starts afresh
-from the copy. "Swap images" in the same menu swaps the normal and the
-selected image, every layer with its effects (of a shared layer only
-its own effects in this icon: the images are its file's); doing it again swaps them back, and Undo of
-both starts afresh.
+image (of a shared layer only its own effects in this icon). It can't
+be undone: Undo of the image copied to starts afresh from the copy.
+"Swap images" in the same menu swaps the normal and the selected
+image, every layer with its effects (of a shared layer only its own
+effects in this icon: the images are its file's); doing it again swaps
+them back, and Undo of both starts afresh.
 
 In a project, an icon or a picture dragged from the explorer onto a
 preview replaces that image of the current icon, in the current
@@ -696,15 +697,16 @@ takes it out of the icon only.
 
 @{b}Effects of its own in an icon@{ub}
 
-A shared layer has the @{"effects" LINK Effects} of its file. To give it
-others in one icon, choose it in the Effects window and tick
-@{b}Own effects in this icon@{ub}. They start as the file's effects;
-change them, or use Reset for none at all. The switch is for both
-images, and each image has its own values. The list then shows
-"own fx". The drawing still follows the shared file, but later changes
-to the file's effects don't show in this icon, until you untick the
-switch. Undo takes the change back. The .iced file keeps the effects
-(2.0 beta 2 and older leave them out).
+A shared layer has the @{"effects" LINK Effects} of its file. To change
+one in a single icon, choose the shared layer in the Effects window:
+its switches say @{b}Own@{ub} there. An effect that is ticked is the
+icon's own; one that is not ticked is the file's, and follows it. To
+take an effect of the file away in this icon, tick it and set it to 0.
+Each image has its own ticks. The list then shows "own fx". The
+drawing always follows the shared file. Undo takes the change back. The
+.iced file keeps the effects (2.0 beta 2 and older leave them out). For
+many icons at once: Batch > Effects (see
+@{"Projects" LINK Projects}).
 
 @{b}Make local@{ub}
 
@@ -1020,15 +1022,20 @@ what it did and names the icons it left out or could not change.
                     there; an icon with only a .info gets that .info
                     written anew.
    Effects...       Live effects on one layer of each icon: the top
-                    layer, the bottom layer or the layer of a name you
-                    give (icons without it are named at the end), on
-                    the normal image, the selected one or both. Each
-                    effect (Brightness, Outline, Glow, Shadow) is left
-                    as it is, set to the values given, or turned off;
-                    changing a value sets it. Only icons with a .iced
-                    file have layers with effects: use Make layered
-                    first. A shared layer is left alone, whether its
-                    effects are its file's or the icon's own.
+                    layer, the bottom layer, or Choose a layer...,
+                    which lists the layers these icons have, with how
+                    many of the icons have each (icons without it are
+                    named at the end), on the normal image, the
+                    selected one or both. Each effect (Brightness,
+                    Outline, Glow, Shadow) is left as it is, set to
+                    the values given, or turned off; changing a value
+                    sets it. Only icons with a .iced file have layers
+                    with effects: use Make layered first.
+                    A @{"shared layer" LINK Shared} is changed only when
+                    you choose it from the list, not as the top or
+                    bottom layer: Set and Turn off give the icons an
+                    effect of their own (or none) instead of the shared
+                    file's, and Use the shared file's takes that back.
    Transform...     Size (50% to 150%), rotation (-179 to 180
                     degrees, clockwise), flips and a move in pixels
                     for every icon, about the middle of each, on the
@@ -1093,16 +1100,15 @@ pixels and the effects.
                 its effects, choose the next. Only the visible
                 layers are offered: hidden layers are not shown
                 and not changed.
-   @{b}Own effects in this icon@{ub}
-                For a @{"shared layer" LINK Shared} (the switch is
-                there when the icon shows one): unticked, the layer
-                has its file's effects, which can't be changed here;
-                ticked, this icon has its own for it. Apply is off
-                for a shared layer.
+   A @{"shared layer" LINK Shared} has @{b}Own@{ub} instead of On at each
+   effect. Not ticked, the effect is the shared file's, and the sliders
+   show its values. Ticked, this icon has its own, starting from the
+   file's; at 0 it has none. Apply is off for a shared layer.
 
 Each effect has a frame of its own, with its switch (the On
 checkbox), its sliders and its Default button. Switching an effect off
-keeps its settings for when it is switched on again.
+keeps its settings for when it is switched on again (not on a shared
+layer: there Own off gives the file's settings).
 Moving a slider of an effect that is off switches it on.
 
    @{b}Brightness@{ub}   Left darker, right brighter.
@@ -1144,7 +1150,7 @@ Each effect has a @{b}Default@{ub} button:
      84 darker and a 5 pixel glow), measured on the icons that come
      with AmigaOS 4; it switches brightness and glow on.
    - Shadow: the three sliders back to 0 and the shadow off (the
-     colour stays).
+     colour stays; a shared layer gets its file's shadow again).
 
 The effects are applied in that order: brightness, outline, glow,
 shadow. So the brightness does not change the outline or the glow,
@@ -1154,7 +1160,8 @@ The buttons at the bottom:
 
    @{b}Undo, Redo@{ub}   Step through your changes to the chosen layer
                 in this window (keys u and o).
-   @{b}Reset@{ub}        Removes all effects from the chosen layer.
+   @{b}Reset@{ub}        Removes all effects from the chosen layer (of a
+                shared layer its own ones: it has its file's again).
    @{b}Use@{ub}          Gives every layer whose effects you changed
                 its new effects; the main Undo takes each layer's
                 change back in one step (choose the layer in the
@@ -1355,16 +1362,13 @@ each @{"layer" LINK Layers} has its own undo, so Undo always works on
 what you see in the view.
 
 Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
-with the painting on that layer and image. The switch "Own effects in
-this icon" of a shared layer is undone in the image where you changed
-it, for both images; the undo of the other image starts afresh.
+with the painting on that layer and image.
 
 Not undone: Add, Remove, Edit (the name), Move and Make local of
 layers, showing or hiding them, Icon Size, the size Crop to selection gives, and where a shared
 layer is placed. The arrow buttons (on a layer of the icon's own)
 start the undo of the image you edit afresh, and Copy to Normal or
-Selected image that of the image it copies to (of a shared layer, that
-of both images).
+Selected image that of the image it copies to.
 
 @ENDNODE
 

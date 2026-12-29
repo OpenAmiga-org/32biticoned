@@ -747,6 +747,59 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
     p->outlinecolor = f->p.outlinecolor;
 }
 
+/* The values of the effects in bits: from src, or cleared (NULL). */
+static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits)
+{
+    struct FxParams none;
+
+    memset(&none, 0, sizeof(none));
+    const struct FxParams *p = src != NULL ? &src->p : &none;
+
+    if (bits & LFX_BRIGHT)
+        f->p.brightness = p->brightness;
+    if (bits & LFX_GLOW)
+        f->p.glow = p->glow;
+    if (bits & LFX_SHADOW)
+    {
+        f->p.shadowx = p->shadowx;
+        f->p.shadowy = p->shadowy;
+        f->p.shadowsoft = p->shadowsoft;
+        f->p.shadowcolor = p->shadowcolor;
+    }
+    if (bits & LFX_OUTLINE)
+    {
+        f->p.outline = p->outline;
+        f->p.outlinecolor = p->outlinecolor;
+    }
+}
+
+void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct LayerFx *own)
+{
+    struct LayerFx f = *file;
+
+    fxvalues(&f, own, own->on);
+    f.on |= own->on;
+    *out = f;
+}
+
+void LayerFxFill(struct LayerFx *f, const struct LayerFx *file)
+{
+    uint32_t color = file->p.shadowcolor, ocolor = file->p.outlinecolor;
+
+    fxvalues(f, file, ~f->on & file->on);
+    fxvalues(f, NULL, ~f->on & ~file->on);
+    /* The colours of effects the file has off: only a start. */
+    if (!(f->on & LFX_SHADOW))
+        f->p.shadowcolor = color;
+    if (!(f->on & LFX_OUTLINE))
+        f->p.outlinecolor = ocolor;
+}
+
+void LayerFxClean(struct LayerFx *f)
+{
+    fxvalues(f, NULL, ~f->on);
+}
+
 int LayerFxReach(const struct LayerFx *f)
 {
     struct FxParams p;

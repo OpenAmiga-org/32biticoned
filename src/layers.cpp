@@ -908,31 +908,9 @@ void CGUI :: ApplyEffects()
     ShowDoc();
 }
 
-/* The undo of shared layer i starts afresh, in both images (its pixels
-   are its file's: only effects are in it). */
-void CGUI :: RestartUndo(int i)
-{
-    struct IconLayer *l = m_proj->GetLayer(i);
-    struct Node *node;
-    int s;
-
-    for (s = 0; s < 2; s++)
-    {
-        if (i == m_proj->GetCurLayer())
-        {
-            CopyBuffer(s);
-            continue;
-        }
-        while ((node = IExec->RemHead(&l->undo[s])) != NULL)
-            FreeOperation(node);
-        l->currentop[s] = NULL;
-    }
-}
-
 /* The previews' menu: Copy to the other image. Every layer's image
    from (normal or selected) goes to its other image, with its effects;
-   the undo of the image copied to starts afresh, as after Load (of a
-   shared layer, that of both images). */
+   the undo of the image copied to starts afresh, as after Load. */
 void CGUI :: CopyToOtherImage(int from)
 {
     int to = from ^ 1, i;
@@ -959,16 +937,17 @@ void CGUI :: CopyToOtherImage(int from)
         {
             fx = l->ownval[from];
             m_proj->SetLayerFx(i, to, &fx);
-            RestartUndo(i);
-            continue;
         }
-        IGraphics->BltBitMap(m_proj->LayerBitMap(i, from), 0, 0, m_proj->LayerBitMap(i, to),
-            0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
-        fx = *m_proj->GetLayerFx(i, from);
-        m_proj->SetLayerFx(i, to, &fx);
-        /* Its text too (out of memory: pixels there). */
-        if (!m_proj->SetLayerText(i, to, l->text[from]))
-            m_proj->SetLayerText(i, to, NULL);
+        else
+        {
+            IGraphics->BltBitMap(m_proj->LayerBitMap(i, from), 0, 0, m_proj->LayerBitMap(i, to),
+                0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+            fx = *m_proj->GetLayerFx(i, from);
+            m_proj->SetLayerFx(i, to, &fx);
+            /* Its text too (out of memory: pixels there). */
+            if (!m_proj->SetLayerText(i, to, l->text[from]))
+                m_proj->SetLayerText(i, to, NULL);
+        }
         if (i == m_proj->GetCurLayer())
             continue;
         if (l->undobm[to] != NULL)
@@ -1021,18 +1000,17 @@ void CGUI :: SwapImages()
             fx = l->ownval[0];
             m_proj->SetLayerFx(i, 0, &l->ownval[1]);
             m_proj->SetLayerFx(i, 1, &fx);
-            RestartUndo(i);
-            continue;
         }
-        IGraphics->BltBitMap(a, 0, 0, tmp, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
-        IGraphics->BltBitMap(b, 0, 0, a, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
-        IGraphics->BltBitMap(tmp, 0, 0, b, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
-        fx = *m_proj->GetLayerFx(i, 0);
-        m_proj->SetLayerFx(i, 0, m_proj->GetLayerFx(i, 1));
-        m_proj->SetLayerFx(i, 1, &fx);
+        else
         {
             struct TextParams *t = l->text[0];
 
+            IGraphics->BltBitMap(a, 0, 0, tmp, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+            IGraphics->BltBitMap(b, 0, 0, a, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+            IGraphics->BltBitMap(tmp, 0, 0, b, 0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+            fx = *m_proj->GetLayerFx(i, 0);
+            m_proj->SetLayerFx(i, 0, m_proj->GetLayerFx(i, 1));
+            m_proj->SetLayerFx(i, 1, &fx);
             l->text[0] = l->text[1];
             l->text[1] = t;
             m_proj->NameText(i);

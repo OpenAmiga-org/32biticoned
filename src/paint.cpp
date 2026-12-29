@@ -220,15 +220,6 @@ void CGUI :: Redo()
             break;
         case OP_EFFECTS:
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
-            if (op->ownset)
-            {
-                /* The other image as it is now, for Undo; its own steps
-                   no longer fit. */
-                op->otherold = m_proj->GetLayer(m_proj->GetCurLayer())->ownval[m_state ^ 1];
-                CopyBuffer(m_state ^ 1);
-                m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1, &op->othernew);
-                m_proj->SetOwnFx(m_proj->GetCurLayer(), op->ownnew);
-            }
             fxmark = TRUE;
             break;
         case OP_TEXT:
@@ -283,16 +274,6 @@ void CGUI :: Undo()
     {
         if (checkpoint->mode == OP_CHECKPOINT)
             break;
-        /* The step undone switched a shared layer's own effects. */
-        if (checkpoint->ownset)
-        {
-            /* The other image may have changed since: Redo brings that
-               back, its own steps no longer fit. */
-            checkpoint->othernew = m_proj->GetLayer(m_proj->GetCurLayer())->ownval[m_state ^ 1];
-            CopyBuffer(m_state ^ 1);
-            m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state ^ 1, &checkpoint->otherold);
-            m_proj->SetOwnFx(m_proj->GetCurLayer(), checkpoint->ownold);
-        }
         checkpoint = (struct Operation *)checkpoint->node.ln_Succ;
     }
     m_currentop[m_state] = checkpoint;

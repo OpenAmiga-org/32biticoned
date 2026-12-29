@@ -105,6 +105,17 @@ int LayerFxStored(const struct LayerFx *f);
    100. */
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p);
 
+/* A shared layer in one icon: file has its file's effects, own the ones
+   the icon has of its own (on: those set here, also set to nothing).
+   Merge gives what is drawn: each effect from own when it is on there,
+   else from file. Fill makes f what the user sees: each effect not on
+   in f gets the file's values (none when it is off there), so that
+   switching it on changes nothing yet. Clean clears the values of the
+   effects not on in f, as they are kept. */
+void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct LayerFx *own);
+void LayerFxFill(struct LayerFx *f, const struct LayerFx *file);
+void LayerFxClean(struct LayerFx *f);
+
 /* How far its effects reach from a pixel, in pixels: what a change to
    the layer's pixels can change around it. */
 int LayerFxReach(const struct LayerFx *f);

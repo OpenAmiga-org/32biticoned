@@ -138,11 +138,8 @@ struct Operation
     uint32 color;
     int alphamode;
     uint32 *pixels;     /* OP_IMAGE: startx/starty, endx (w) x endy (h) ARGB */
-    struct LayerFx fxold, fxnew;    /* OP_EFFECTS: the layer's effects before and after */
-    /* OP_EFFECTS on a shared layer that switched its own effects here on
-       or off (ownset): that, and the other image's own effects. */
-    BOOL ownset, ownold, ownnew;
-    struct LayerFx otherold, othernew;
+    struct LayerFx fxold, fxnew;    /* OP_EFFECTS: the layer's effects before and after
+                                       (a shared layer's: its own ones here) */
     struct TextParams *textold, *textnew;   /* OP_TEXT: its text before and after
                                                (malloc'd; NULL: pixels) */
 };
@@ -165,6 +162,8 @@ struct BatchIcon;
 struct BatchNotes;
 struct BatchSet;
 struct BatchFx;
+struct FoundLayers;
+struct FxDlg;
 struct BatchXf;
 struct FxXform;
 enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_EFFECTS, BATCH_PICTURES, BATCH_TRANSFORM};
@@ -427,7 +426,9 @@ public:
         BOOL    AskBatchData(struct BatchSet *bd);
         void    BatchIconData(char (*rels)[EXP_RELLEN], int n);
         void    BatchSize(char (*rels)[EXP_RELLEN], int n);
-        BOOL    AskBatchEffects(struct BatchFx *bf);
+        BOOL    AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n);
+        void    FindLayers(char (*rels)[EXP_RELLEN], int n, struct FoundLayers *fl);
+        BOOL    PickLayer(struct FxDlg *d, struct Window *win);
         void    BatchEffects(char (*rels)[EXP_RELLEN], int n);
         BOOL    AskBatchTransform(struct BatchXf *bx);
         void    BatchTransform(char (*rels)[EXP_RELLEN], int n);
@@ -496,6 +497,8 @@ private:
         struct SignalSemaphore m_expsem;
         struct Requester m_blockreq;
         struct Window *m_blockwin;      /* the window it is on, or NULL */
+        Object *m_under;                /* the dialog a list was opened from:
+                                           RunDialog keeps its messages flowing */
         uint32  m_expgen, m_ctxgen;     /* the tree's build; the context menu's */
         Object *m_ctxmenu[CTXM_NUM];
         Object *m_prevmenu[2];  /* over each preview: the background, Copy to the other image */
@@ -688,9 +691,6 @@ public:
         /* The current layer's effects for the current image, as one undo
            step; FALSE when out of memory (they are then left alone). */
         BOOL    StoreEffects(const struct LayerFx *fxold, const struct LayerFx *fxnew);
-        /* The same for the current layer when it is shared: fxnew as this
-           icon's own effects for it, or (own FALSE) its file's again. */
-        BOOL    StoreOwnEffects(BOOL own, const struct LayerFx *fxnew);
         void    UndoBaseEffects();
         /* The current layer's text in an image (NULL: pixels), drawn, as
            one undo step there: 0, 1 the font could not be opened, 2 out
@@ -730,7 +730,6 @@ private:
         void    Undo();
         void    Redo();
         void    CopyBuffer(int state);
-        void    RestartUndo(int i);
         void    ClearIcon(int state);
 public:
         CGUI()
@@ -821,6 +820,7 @@ public:
                 m_blockdepth = 0;
                 IExec->InitSemaphore(&m_expsem);
                 m_blockwin = NULL;
+                m_under = NULL;
                 m_expfresh = FALSE;
                 m_expgen = m_ctxgen = 0;
                 memset(m_ctxmenu, 0, sizeof(m_ctxmenu));

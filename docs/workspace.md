@@ -631,7 +631,8 @@ Each step is useful on its own.
       8. Effects on many icons: the Effects window with a tick box per
          effect (only ticked ones set); the normal image, the selected
          one or both; the top layer, the bottom layer or the layer of a
-         given name (icons without it skipped and listed). Not on a new
+         given name (since 14g chosen from a list; icons without it
+         skipped and listed). Not on a new
          layer (an empty layer shows no effects).
       Deferred: 7 (one transparency for several palette pictures, by
       colour number or RGB): only if users ask for it.
@@ -953,17 +954,27 @@ Each step is useful on its own.
         as they are then; later changes to the shared file no longer
         show in that icon.
       - Decided (user 2026-12-29), done:
-        - The Effects window offers shared layers, with a switch Own
-          effects in this icon. Off: the file's effects, shown but not
-          changeable. On: starts as a copy of them. One switch for both
-          images, each with its own values; Undo takes it back. Apply
-          stays off for a shared layer.
+        - The Effects window offers shared layers. Each effect has its
+          own tick there, "Own" instead of "On": ticked, the icon has
+          its own for that effect (at 0: none); not ticked, it is the
+          file's and follows it. Per image, as all effects. A first
+          version with one switch for all effects was replaced the same
+          day (never released). Reset takes all ticks off. Apply stays
+          off for a shared layer.
         - The layer list says "own fx". In the .iced file: EFFX in the
-          shared layer's FORM LAYR (beta 2 ignores it).
+          shared layer's FORM LAYR, where on means own (beta 2 ignores
+          it).
         - Make local is in the layer list's right-click menu; it asks
           first and has no Undo (remove the layer and add the shared
           one again). The effects stay live, a shared text stays text.
-        - Batch > Effects still leaves shared layers alone.
+        - Batch > Effects changes a shared layer only when it is chosen
+          from the list, never as the top or bottom layer. Set and Turn
+          off give own effects (Turn off: own at 0); a fourth choice,
+          Use the shared file's, takes the own effect away.
+        - No layer name is typed in Batch > Effects any more: Choose a
+          layer... lists the layers of the chosen icons, with in how
+          many of them each is; shared and ordinary ones of the same
+          name are separate.
     - Next (user 2026-12-21): 14b Outline (done 2026-12-21), then 14f
       the text tool (done 2026-12-22).
       Decided:

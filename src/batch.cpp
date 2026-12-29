@@ -1032,8 +1032,10 @@ void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
 
 /* ---- 8. Effects on many icons --------------------------------------------- */
 
-enum {FXM_LEAVE, FXM_SET, FXM_OFF};
-enum {FXL_TOP, FXL_BOTTOM, FXL_NAMED};
+/* FXM_FILE: a shared layer shows its file's effect again. */
+enum {FXM_LEAVE, FXM_SET, FXM_OFF, FXM_FILE};
+/* FXL_PICKED: the one chosen from the list of the icons' layers. */
+enum {FXL_TOP, FXL_BOTTOM, FXL_PICKED};
 enum {FXI_NORMAL, FXI_SELECTED, FXI_BOTH};
 #define BFX_NUM 4       /* brightness, glow, shadow, outline */
 
@@ -1046,8 +1048,72 @@ struct BatchFx
     uint32 ocolour;     /* the outline's */
     int image;          /* FXI_... */
     int layer;          /* FXL_... */
-    char name[LAYERNAMELEN];
+    /* FXL_PICKED: a shared layer's file, or an ordinary one's name. */
+    char name[SHAREDNAMELEN];
+    BOOL shared;
+    int icons;          /* how many of the icons have it */
 };
+
+/* The layers of the chosen icons: each once, with how many icons have
+   it. */
+struct FoundLayer
+{
+    char name[SHAREDNAMELEN];
+    BOOL shared;
+    int icons, last;    /* last: the icon it was last counted in */
+};
+
+struct FoundLayers
+{
+    struct FoundLayer *l;
+    int n, max;
+    int icons, icon;    /* the icons read; the one being read */
+    BOOL failed;        /* out of memory */
+};
+
+static void FoundLayerIn(void *data, const char *name, BOOL shared)
+{
+    struct FoundLayers *fl = (struct FoundLayers *)data;
+    struct FoundLayer *l;
+    int i;
+
+    for (i = 0; i < fl->n; i++)
+        if (fl->l[i].shared == shared && strcasecmp(fl->l[i].name, name) == 0)
+        {
+            if (fl->l[i].last != fl->icon)
+                fl->l[i].icons++;
+            fl->l[i].last = fl->icon;
+            return;
+        }
+    if (fl->n == fl->max)
+    {
+        if ((l = (struct FoundLayer *)realloc(fl->l, (fl->max + 32) * sizeof(*l))) == NULL)
+        {
+            fl->failed = TRUE;
+            return;
+        }
+        fl->l = l;
+        fl->max += 32;
+    }
+    l = &fl->l[fl->n++];
+    snprintf(l->name, sizeof(l->name), "%s", name);
+    l->shared = shared;
+    l->icons = 1;
+    l->last = fl->icon;
+}
+
+/* Those in most icons first, then by name. */
+static int CompareFound(const void *pa, const void *pb)
+{
+    const struct FoundLayer *a = (const struct FoundLayer *)pa, *b = (const struct FoundLayer *)pb;
+    int c;
+
+    if (a->icons != b->icons)
+        return b->icons - a->icons;
+    if ((c = strcasecmp(a->name, b->name)) != 0)
+        return c;
+    return (b->shared != FALSE) - (a->shared != FALSE);
+}
 
 /* The window's state for BatchFxGadget. */
 struct FxDlg
@@ -1058,7 +1124,170 @@ struct FxDlg
     uint32 colour, ocolour;     /* the shadow's and the outline's */
     char coltext[16], ocoltext[16];
     BOOL touched[BFX_NUM];  /* its chooser was set by the user */
+    char (*rels)[EXP_RELLEN];   /* the icons */
+    int n;
+    int layer;              /* FXL_...; FXL_PICKED: */
+    char name[SHAREDNAMELEN];
+    BOOL shared;
+    int icons;
+    char laytext[48];       /* the button's */
 };
+
+/* The layer button's text: the layer chosen from the list. */
+static void LayerText(struct FxDlg *d)
+{
+    if (d->layer == FXL_PICKED)
+        snprintf(d->laytext, sizeof(d->laytext), strlen(d->name) > 30 ? "%.28s...%s" : "%s%s", d->name,
+            d->shared ? " - shared" : "");
+    else
+        d->laytext[0] = '\0';
+}
+
+/* The chooser and the button show the layer. */
+static void ShowLayer(struct FxDlg *d, struct Window *win)
+{
+    LayerText(d);
+    IIntuition->RefreshSetGadgetAttrs(d->g[BID_FXLAYER], win, NULL, CHOOSER_Selected, d->layer, TAG_DONE);
+    IIntuition->RefreshSetGadgetAttrs(d->g[BID_FXNAME], win, NULL, GA_Text, d->laytext,
+        GA_Disabled, d->layer != FXL_PICKED, TAG_DONE);
+}
+
+/* The layers of the icons a batch works on (with a .iced file and no
+   changes not saved), read from their files. */
+void CGUI :: FindLayers(char (*rels)[EXP_RELLEN], int n, struct FoundLayers *fl)
+{
+    struct BatchIcon bi;
+
+    memset(fl, 0, sizeof(*fl));
+    for (int i = 0; i < n; i++)
+    {
+        if (!BatchIconState(rels[i], &bi) || !bi.hasiced || bi.unsaved)
+            continue;
+        fl->icon = i + 1;
+        if (CProject::ListLayers(bi.iced, FoundLayerIn, fl))
+            fl->icons++;
+    }
+    if (fl->n > 1)
+        qsort(fl->l, fl->n, sizeof(fl->l[0]), CompareFound);
+}
+
+/* The list of the icons' layers, over the batch window: TRUE when one
+   was chosen (into d). */
+BOOL CGUI :: PickLayer(struct FxDlg *d, struct Window *win)
+{
+    struct FoundLayers fl;
+    struct ColumnInfo *ci;
+    struct List list;
+    struct Requester req;
+    struct Gadget *lb = NULL;
+    struct Node *node;
+    Object *dlg;
+    int32 sel = 0;
+    BOOL ok = FALSE, blocked;
+    int i;
+
+    IIntuition->SetAttrs(d->dlg, WA_BusyPointer, TRUE, TAG_DONE);
+    IIntuition->InitRequester(&req);
+    blocked = IIntuition->Request(&req, win);
+    FindLayers(d->rels, d->n, &fl);
+    IExec->NewList(&list);
+    ci = IListBrowser->AllocLBColumnInfo(2,
+        LBCIA_Column, 0, LBCIA_Title, "Layer", LBCIA_Weight, 75,
+        LBCIA_Column, 1, LBCIA_Title, "In icons", LBCIA_Weight, 25,
+        TAG_DONE);
+    for (i = 0; i < fl.n; i++)
+    {
+        char label[SHAREDNAMELEN + 16], count[32];
+
+        snprintf(label, sizeof(label), fl.l[i].shared ? "%s - shared" : "%s", fl.l[i].name);
+        snprintf(count, sizeof(count), "%ld of %ld", (long)fl.l[i].icons, (long)fl.icons);
+        if ((node = IListBrowser->AllocListBrowserNode(2,
+            LBNA_UserData, &fl.l[i],
+            LBNA_Column, 0,
+                LBNCA_CopyText, TRUE, LBNCA_Text, label,
+                LBNCA_SoftStyle, fl.l[i].shared ? FSF_ITALIC : FS_NORMAL,
+            LBNA_Column, 1,
+                LBNCA_CopyText, TRUE, LBNCA_Text, count,
+            TAG_DONE)) == NULL)
+        {
+            fl.failed = TRUE;
+            break;
+        }
+        IExec->AddTail(&list, node);
+        if (d->layer == FXL_PICKED && d->shared == fl.l[i].shared && strcasecmp(d->name, fl.l[i].name) == 0)
+            sel = i;
+    }
+    if (ci == NULL || fl.failed || fl.n == 0)
+        Ask(win, ci == NULL || fl.failed ? "Not enough memory for the list of layers." :
+            "The .iced files of these icons could not be read.", "OK", NULL);
+    else
+    {
+        dlg = WindowObject,
+            WA_Title, "Layers of these icons",
+            WA_ScreenTitle, "32BitIconEd",
+            ScreenTag(), m_s,
+            WA_CloseGadget, TRUE,
+            WA_DepthGadget, TRUE,
+            WA_DragBar, TRUE,
+            WA_SizeGadget, TRUE,
+            WA_Activate, TRUE,
+            WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
+            WINDOW_RefWindow, win,
+            WINDOW_Position, WPOS_CENTERWINDOW,
+            WINDOW_Layout, VGroupObject,
+                LAYOUT_AddChild, lb = (struct Gadget *)ListBrowserObject,
+                    GA_ID, BID_LIST, GA_RelVerify, TRUE,
+                    LISTBROWSER_ColumnInfo, ci,
+                    LISTBROWSER_ColumnTitles, TRUE,
+                    LISTBROWSER_Labels, &list,
+                    LISTBROWSER_ShowSelected, TRUE,
+                    LISTBROWSER_Selected, sel,
+                    LISTBROWSER_MakeVisible, sel,
+                EndObject,
+                CHILD_MinWidth, 380,
+                CHILD_MinHeight, 220,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, ButtonObject, GA_ID, BID_OK, GA_RelVerify, TRUE, GA_Text, "_OK", EndObject,
+                    CHILD_WeightedWidth, 0,
+                    LAYOUT_AddChild, SpaceObject, EndObject,
+                    LAYOUT_AddChild, ButtonObject, GA_ID, BID_CANCEL, GA_RelVerify, TRUE, GA_Text, "_Cancel", EndObject,
+                    CHILD_WeightedWidth, 0,
+                EndGroup,
+                CHILD_WeightedHeight, 0,
+            EndGroup,
+        EndObject;
+        m_under = d->dlg;
+        if (dlg != NULL && RunDialog(dlg, NULL, lb))
+        {
+            struct FoundLayer *l = NULL;
+
+            node = NULL;
+            IIntuition->GetAttr(LISTBROWSER_SelectedNode, (Object *)lb, (uint32 *)&node);
+            if (node != NULL)
+                IListBrowser->GetListBrowserNodeAttrs(node, LBNA_UserData, &l, TAG_DONE);
+            if (l != NULL)
+            {
+                d->layer = FXL_PICKED;
+                snprintf(d->name, sizeof(d->name), "%s", l->name);
+                d->shared = l->shared;
+                d->icons = l->icons;
+                ok = TRUE;
+            }
+        }
+        m_under = NULL;
+        if (dlg != NULL)
+            IIntuition->DisposeObject(dlg);
+    }
+    IListBrowser->FreeListBrowserList(&list);
+    if (ci != NULL)
+        IListBrowser->FreeLBColumnInfo(ci);
+    free(fl.l);
+    if (blocked)
+        IIntuition->EndRequest(&req, win);
+    IIntuition->SetAttrs(d->dlg, WA_BusyPointer, FALSE, TAG_DONE);
+    IIntuition->ActivateWindow(win);
+    return ok;
+}
 
 static void ColourText(struct FxDlg *d)
 {
@@ -1090,8 +1319,22 @@ int CGUI :: BatchFxGadget(struct Window *win, uint32 id, uint16, void *data)
     case BID_FXBRIGHT: FxModeSet(d, win, 0); break;
     case BID_FXGLOW: FxModeSet(d, win, 1); break;
     case BID_FXSX: case BID_FXSY: case BID_FXSOFT: FxModeSet(d, win, 2); break;
+    case BID_FXLAYER:
+        {
+            uint32 v = 0;
+
+            IIntuition->GetAttr(CHOOSER_Selected, (Object *)d->g[BID_FXLAYER], &v);
+            /* The list; cancelled: as it was. */
+            if (v != FXL_PICKED)
+                d->layer = (int)v;
+            else
+                d->gui->PickLayer(d, win);
+            ShowLayer(d, win);
+        }
+        break;
     case BID_FXNAME:
-        IIntuition->RefreshSetGadgetAttrs(d->g[BID_FXLAYER], win, NULL, CHOOSER_Selected, FXL_NAMED, TAG_DONE);
+        d->gui->PickLayer(d, win);
+        ShowLayer(d, win);
         break;
     case BID_FXCOLOUR:
         /* The colour window (it becomes the current colour too). */
@@ -1129,7 +1372,7 @@ static Object *FxInt(struct Gadget **g, uint32 id, int32 min, int32 max, int32 v
 
 static Object *FxMode(struct Gadget **g, uint32 id, int v)
 {
-    static CONST_STRPTR modes[] = {"Leave as it is", "Set", "Turn off", NULL};
+    static CONST_STRPTR modes[] = {"Leave as it is", "Set", "Turn off", "Use the shared file's", NULL};
 
     return (Object *)(g[id] = (struct Gadget *)ChooserObject,
         GA_ID, id, GA_RelVerify, TRUE,
@@ -1138,10 +1381,10 @@ static Object *FxMode(struct Gadget **g, uint32 id, int v)
     EndObject);
 }
 
-BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
+BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n)
 {
     static CONST_STRPTR images[] = {"Normal image", "Selected image", "Both images", NULL};
-    static CONST_STRPTR layers[] = {"The top layer", "The bottom layer", "The layer named", NULL};
+    static CONST_STRPTR layers[] = {"The top layer", "The bottom layer", "Choose a layer...", NULL};
     struct Gadget *g[BID_NUM];
     struct FxDlg d;
     Object *dlg;
@@ -1154,6 +1397,30 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
     d.colour = bf->colour;
     d.ocolour = bf->ocolour;
     ColourText(&d);
+    d.rels = rels;
+    d.n = n;
+    d.layer = bf->layer;
+    snprintf(d.name, sizeof(d.name), "%s", bf->name);
+    d.shared = bf->shared;
+    /* The layer chosen last time: only when these icons have it. */
+    if (d.layer == FXL_PICKED)
+    {
+        struct FoundLayers fl;
+        int i;
+
+        Busy(m_win, TRUE);
+        FindLayers(rels, n, &fl);
+        Busy(m_win, FALSE);
+        for (i = 0; i < fl.n; i++)
+            if (fl.l[i].shared == d.shared && strcasecmp(fl.l[i].name, d.name) == 0)
+                break;
+        if (i == fl.n)
+            d.layer = FXL_TOP;
+        else
+            d.icons = fl.l[i].icons;
+        free(fl.l);
+    }
+    LayerText(&d);
     dlg = WindowObject,
         WA_Title, "Effects on many icons",
         WA_ScreenTitle, "32BitIconEd",
@@ -1162,7 +1429,8 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
         WA_DepthGadget, TRUE,
         WA_DragBar, TRUE,
         WA_Activate, TRUE,
-        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_GADGETUP |
+            IDCMP_ACTIVEWINDOW,     /* RunDialog, for the list over it */
         WINDOW_RefWindow, MainWindow(),
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
@@ -1225,13 +1493,16 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
                 LAYOUT_AddChild, g[BID_FXLAYER] = (struct Gadget *)ChooserObject,
                     GA_ID, BID_FXLAYER, GA_RelVerify, TRUE,
                     CHOOSER_LabelArray, layers,
-                    CHOOSER_Selected, bf->layer,
+                    CHOOSER_Selected, d.layer,
                 EndObject,
-                LAYOUT_AddChild, g[BID_FXNAME] = (struct Gadget *)StringObject,
-                    GA_ID, BID_FXNAME, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
-                    STRINGA_MaxChars, LAYERNAMELEN - 1,
-                    STRINGA_TextVal, bf->name,
+                LAYOUT_AddChild, g[BID_FXNAME] = (struct Gadget *)ButtonObject,
+                    GA_ID, BID_FXNAME, GA_RelVerify, TRUE,
+                    GA_Text, d.laytext,
+                    GA_Underscore, 0,       /* a "_" in the name is just that */
+                    GA_Disabled, d.layer != FXL_PICKED,
+                    GA_HintInfo, "The chosen layer: click for the list of these icons' layers",
                 EndObject,
+                CHILD_MinWidth, 240,
             EndGroup,
             CHILD_Label, LabelObject, LABEL_Text, "_Layer", LabelEnd,
             LAYOUT_AddChild, HGroupObject,
@@ -1252,7 +1523,6 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
         static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM};
         int32 v[6];
         BOOL changed[BFX_NUM];
-        STRPTR s;
 
         v[0] = (int32)GetG(g[BID_FXBRIGHT], INTEGER_Number);
         v[1] = (int32)GetG(g[BID_FXGLOW], INTEGER_Number);
@@ -1281,24 +1551,32 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf)
         bf->outline = v[5];
         bf->ocolour = d.ocolour;
         bf->image = (int)GetG(g[BID_FXIMAGE], CHOOSER_Selected);
-        bf->layer = (int)GetG(g[BID_FXLAYER], CHOOSER_Selected);
-        s = (STRPTR)GetG(g[BID_FXNAME], STRINGA_TextVal);
-        if (strcmp(bf->name, s != NULL ? s : "") != 0)
-            bf->layer = FXL_NAMED;
-        snprintf(bf->name, sizeof(bf->name), "%s", s != NULL ? s : "");
+        bf->layer = d.layer;
+        snprintf(bf->name, sizeof(bf->name), "%s", d.name);
+        bf->shared = d.shared;
+        bf->icons = d.icons;
     }
     IIntuition->DisposeObject(dlg);
     return ok;
 }
 
-/* The effects on one layer's image: TRUE when they changed. */
-static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf)
+/* The effects on one layer's image: TRUE when they changed. shared: f
+   is a shared layer's own effects in the icon, where off is on at 0,
+   instead of its file's. */
+static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
 {
     struct LayerFx old = *f;
     static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW, LFX_OUTLINE};
 
     for (int k = 0; k < BFX_NUM; k++)
-        if (bf->mode[k] == FXM_OFF)
+        if (shared && (bf->mode[k] == FXM_OFF || bf->mode[k] == FXM_FILE))
+        {
+            f->on &= ~bits[k];
+            LayerFxClean(f);
+            if (bf->mode[k] == FXM_OFF)
+                f->on |= bits[k];
+        }
+        else if (bf->mode[k] == FXM_OFF)
             f->on &= ~bits[k];
         else if (bf->mode[k] == FXM_SET)
         {
@@ -1324,15 +1602,17 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf)
 }
 
 /* Live effects on one layer of many icons (they need a .iced file):
-   only the effects set or turned off change, on the image(s) chosen. */
+   only the effects set or turned off change, on the image(s) chosen. A
+   shared layer (its own effects in each icon) only when it was chosen
+   from the list, never as the top or bottom layer. */
 void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
 {
     static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10, 0x000000, 1, 0x000000,
-        FXI_BOTH, FXL_TOP, ""};
+        FXI_BOTH, FXL_TOP, "", FALSE, 0};
     struct BatchNotes bn = {"", 0, 0};
     struct BatchIcon bi;
-    char text[LAYERNAMELEN + 200], shared[1024];
-    BOOL haveshared = SharedDir(shared, sizeof(shared));
+    char text[SHAREDNAMELEN + 200], shared[1024];
+    BOOL haveshared = SharedDir(shared, sizeof(shared)), any = FALSE, anyset = FALSE;
     int i, todo = 0, done = 0, same = 0;
     CProject *p;
     BOOL ok;
@@ -1346,20 +1626,27 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
             "use Make layered first.", "OK", NULL);
         return;
     }
-    if (!AskBatchEffects(&bf))
+    if (!AskBatchEffects(&bf, rels, n))
         return;
-    if (bf.mode[0] == FXM_LEAVE && bf.mode[1] == FXM_LEAVE && bf.mode[2] == FXM_LEAVE && bf.mode[3] == FXM_LEAVE)
+    for (i = 0; i < BFX_NUM; i++)
+    {
+        any = any || bf.mode[i] != FXM_LEAVE;
+        anyset = anyset || bf.mode[i] == FXM_SET || bf.mode[i] == FXM_OFF;
+    }
+    if (!any)
     {
         Ask(MainWindow(), "Every effect is left as it is, so nothing changes.", "OK", NULL);
         return;
     }
-    if (bf.layer == FXL_NAMED && bf.name[0] == '\0')
+    if (!anyset && !(bf.layer == FXL_PICKED && bf.shared))
     {
-        Ask(MainWindow(), "No layer name was given, so nothing changes.", "OK", NULL);
+        Ask(MainWindow(), "\"Use the shared file's\" is for a shared layer\n"
+            "chosen from the list, so nothing changes.", "OK", NULL);
         return;
     }
-    if (bf.layer == FXL_NAMED)
-        snprintf(text, sizeof(text), "Change the effects of the layer \"%s\"\nin %ld icon(s)?", bf.name, (long)todo);
+    if (bf.layer == FXL_PICKED)
+        snprintf(text, sizeof(text), "Change the effects of the %s \"%s\"\nin %ld icon(s)?",
+            bf.shared ? "shared layer" : "layer", bf.name, (long)bf.icons);
     else
         snprintf(text, sizeof(text), "Change the effects of the %s layer\nin %ld icon(s)?",
             bf.layer == FXL_TOP ? "top" : "bottom", (long)todo);
@@ -1396,24 +1683,32 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
             j = 0;
         else
             for (j = p->GetNumLayers() - 1; j >= 0; j--)
-                if (strcasecmp(p->GetLayer(j)->name, bf.name) == 0)
+                if ((p->IsShared(j) != FALSE) == (bf.shared != FALSE) &&
+                    strcasecmp(bf.shared ? p->GetLayer(j)->shared : p->GetLayer(j)->name, bf.name) == 0)
                     break;
         if (j < 0)
-            Note(&bn, rels[i], "no layer of that name");
-        else if (p->IsShared(j))
-            Note(&bn, rels[i], "that layer is a shared layer\n  (Batch leaves its effects alone)");
+            Note(&bn, rels[i], "does not have that layer");
+        else if (p->IsShared(j) && bf.layer != FXL_PICKED)
+            Note(&bn, rels[i], bf.layer == FXL_TOP ? "its top layer is a shared layer\n  (choose it from the list to change it)" :
+                "its bottom layer is a shared layer\n  (choose it from the list to change it)");
         else
         {
             BOOL changed = FALSE;
 
-            for (int st = 0; st < 2; st++)
-                if (bf.image == FXI_BOTH || bf.image == st)
+            /* An icon can have a shared layer more than once: all of
+               them. */
+            for (int k = j; k >= (p->IsShared(j) ? 0 : j); k--)
+                for (int st = 0; st < 2; st++)
                 {
-                    struct LayerFx f = *p->GetLayerFx(j, st);
+                    BOOL sh = p->IsShared(k);
+                    struct LayerFx f = sh ? p->GetLayer(k)->ownval[st] : *p->GetLayerFx(k, st);
 
-                    if (ApplyFx(&f, &bf))
+                    if ((bf.image != FXI_BOTH && bf.image != st) ||
+                        (k != j && (!sh || strcasecmp(p->GetLayer(k)->shared, bf.name) != 0)))
+                        continue;
+                    if (ApplyFx(&f, &bf, sh))
                     {
-                        p->SetLayerFx(j, st, &f);
+                        p->SetLayerFx(k, st, &f);
                         changed = TRUE;
                     }
                 }
