@@ -32,8 +32,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
-   @{" Effects            " LINK Effects}  Brightness, outline, glow, shadow,
-                           opacity
+   @{" Effects            " LINK Effects}  Tint, brightness, outline, glow,
+                           shadow, opacity
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -729,9 +729,10 @@ takes it out of the icon only.
 @{b}Effects of its own in an icon@{ub}
 
 A shared layer has the @{"effects" LINK Effects} of its file. To change
-one in a single icon, choose the shared layer in the Effects window:
-its switches say @{b}Own@{ub} there. An effect that is ticked is the
-icon's own; one that is not ticked is the file's, and follows it. To
+one in a single icon, choose the shared layer in the Effects window. An
+effect that is ticked there is the icon's own; one that is not ticked
+is the file's, and follows it ("From shared layer" beside it says that
+the file has it). To
 take an effect of the file away in this icon, tick it and set it to 0
 (Opacity: to 100%).
 Each image has its own ticks. The list then shows "own fx". The
@@ -1058,10 +1059,9 @@ what it did and names the icons it left out or could not change.
                     which lists the layers these icons have, with how
                     many of the icons have each (icons without it are
                     named at the end), on the normal image, the
-                    selected one or both. Each effect (Brightness,
-                    Outline, Glow, Shadow, Opacity) is left as it
-                    is, set to
-                    the values given, or turned off; changing a value
+                    selected one or both. Each effect (Tint,
+                    Brightness, Outline, Glow, Shadow, Opacity) is
+                    left as it is, set to the values given, or turned off; changing a value
                     sets it. Only icons with a .iced file have layers
                     with effects: use Make layered first.
                     A @{"shared layer" LINK Shared} is changed only when
@@ -1113,8 +1113,9 @@ and name.info when it came from one); the tab then is the copy.
 @{b}The Effects window@{ub}
 
 The Effects button opens the Effects window for the image you edit. It
-shows the result zoomed and at its real size while you move the
-sliders, with all the visible layers.
+lists the effects on the left; on the right it shows the result zoomed,
+with its real size under it, while you move the sliders, with all the
+visible layers.
 
 The effects are live: each layer keeps them, and iconed draws them
 over the layer's own pixels, which they never change. You can change
@@ -1133,18 +1134,27 @@ pixels and the effects.
                 its effects, choose the next. Only the visible
                 layers are offered: hidden layers are not shown
                 and not changed.
-   A @{"shared layer" LINK Shared} has @{b}Own@{ub} instead of On at each
-   effect. Not ticked, the effect is the shared file's, and the sliders
-   show its values. Ticked, this icon has its own, starting from the
-   file's; at 0 it has none (Opacity: at 100%). Apply is off for a
+   On a @{"shared layer" LINK Shared} an effect that is not ticked is the
+   shared file's: @{b}From shared layer@{ub} beside it says that the file
+   has it. Ticked, this icon has its own, starting from the file's
+   values; at 0 it has none (Opacity: at 100%). Apply is off for a
    shared layer.
 
-Each effect has a frame of its own, with its switch (the On
-checkbox), its sliders and its Default button. Switching an effect off
+Tick an effect to switch it on: its sliders, its colour and its
+Default button are shown only then. An effect ticked for the first time
+changes nothing until you move its slider. Switching an effect off
 keeps its settings for when it is switched on again (not on a shared
-layer: there Own off gives the file's settings).
-Moving a slider of an effect that is off switches it on.
+layer: there it goes back to the file's settings).
 
+   @{b}Tint@{ub}         Colours the whole picture in shades of one
+                colour, keeping its light and dark: white stays white,
+                black stays black, and everything between takes the
+                colour. @{b}Strength@{ub} mixes it with the
+                picture's own colours, from 0 (none) to 100%. A
+                grey colour makes the picture greyscale. The
+                outline, glow and shadow keep their colours. The
+                @{b}Colour@{ub} button works as the shadow's (below); a
+                layer with no tint yet starts with the current colour.
    @{b}Brightness@{ub}   Left darker, right brighter.
    @{b}Outline@{ub}      A line around the picture, outside it, in a
                 colour of its own: @{b}Width@{ub} 1 to 4 pixels (0
@@ -1172,7 +1182,7 @@ Moving a slider of an effect that is off switches it on.
                 colour you choose there is the chosen layer's shadow
                 colour and also the current colour of the main
                 window. Close the window to go back to the effects.
-                Each layer has its own shadow (and outline) colour; a
+                Each layer has its own shadow, outline and tint colour; a
                 layer with no effects yet starts with the current
                 colour for its shadow.
 
@@ -1183,6 +1193,7 @@ Moving a slider of an effect that is off switches it on.
 
 Each effect has a @{b}Default@{ub} button:
 
+   - Tint: the strength back to 0 (the colour stays).
    - Brightness: back to 0.
    - Outline: a thin black line (1 pixel), switched on.
    - Glow: the look of the AmigaOS 4 selected images (every colour
@@ -1190,12 +1201,11 @@ Each effect has a @{b}Default@{ub} button:
      with AmigaOS 4; it switches brightness and glow on.
    - Shadow: the three sliders back to 0 and the shadow off (the
      colour stays; a shared layer gets its file's shadow again).
-
    - Opacity: back to 100%.
 
-The effects are applied in that order: brightness, outline, glow,
-shadow, opacity. So the brightness does not change the outline or the
-glow, the glow goes around the outline, both cast a shadow too, and the
+The effects are applied in that order: tint, brightness, outline, glow,
+shadow, opacity. So the tint and the brightness do not change the
+outline or the glow, the glow goes around the outline, both cast a shadow too, and the
 opacity fades all of them.
 
 The buttons at the bottom:
@@ -1216,10 +1226,10 @@ The buttons at the bottom:
    @{b}Cancel@{ub}       Closes the window and leaves the effects as
                 they were.
 
-@{b}A selected image in two clicks:@{ub} choose the selected image,
+@{b}A selected image in a few clicks:@{ub} choose the selected image,
 use Copy to Selected image (right mouse button over the normal
-preview) if it is empty, open Effects
-and click the Glow Default button, then Use. When the glow is cut off
+preview) if it is empty, open Effects, tick
+Glow and click its Default button, then Use. When the glow is cut off
 at the edges of the icon, make room for it first: open
 @{"Transform" LINK Transform} and click the Size Default button.
 
@@ -1694,6 +1704,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Start window      " LINK Projects}
    @{"Tabs              " LINK Tabs}
    @{"Text              " LINK Text}
+   @{"Tint              " LINK Effects}
    @{"Tool types        " LINK IconData}
    @{"Toolbar images    " LINK TBImages}
    @{"Transform         " LINK Transform}

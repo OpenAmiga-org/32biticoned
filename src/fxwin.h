@@ -40,8 +40,9 @@ Object *FxImageButton(Object **gad, int id, Object *image, const char *text, con
    preview `space`, in half pixels (0 to 2w, 0 to 2h), on the nearest
    pixel middle or pixel corner: FALSE when it is outside the picture. */
 BOOL FxPreviewPoint(Object *space, const struct FxPreview *pv, int mx, int my, int *x2, int *y2);
-/* The zoomed and natural-size previews side by side. Clicks on them go
+/* The zoomed and natural-size previews side by side, or (below) the
+   natural-size one under the other. Clicks on them go
    to the window (IDCMP_MOUSEBUTTONS), not to the gadgets. */
-Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv);
+Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv, BOOL below = FALSE);
 
 #endif

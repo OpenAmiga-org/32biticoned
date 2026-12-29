@@ -40,6 +40,7 @@ enum
     BID_FXBRIGHTM, BID_FXBRIGHT, BID_FXGLOWM, BID_FXGLOW, BID_FXSHADOWM, BID_FXSX, BID_FXSY,
     BID_FXSOFT, BID_FXCOLOUR, BID_FXIMAGE, BID_FXLAYER, BID_FXNAME,
     BID_FXOUTLINEM, BID_FXOUTLINE, BID_FXOCOLOUR, BID_FXOPACITYM, BID_FXOPACITY,
+    BID_FXTINTM, BID_FXTINT, BID_FXTCOLOUR,
     BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFIMAGE,
     BID_NUM
 };
@@ -1037,7 +1038,7 @@ enum {FXM_LEAVE, FXM_SET, FXM_OFF, FXM_FILE};
 /* FXL_PICKED: the one chosen from the list of the icons' layers. */
 enum {FXL_TOP, FXL_BOTTOM, FXL_PICKED};
 enum {FXI_NORMAL, FXI_SELECTED, FXI_BOTH};
-#define BFX_NUM 5       /* brightness, glow, shadow, outline, opacity */
+#define BFX_NUM 6       /* brightness, glow, shadow, outline, opacity, tint */
 
 struct BatchFx
 {
@@ -1047,6 +1048,8 @@ struct BatchFx
     int32 outline;
     uint32 ocolour;     /* the outline's */
     int32 opacity;      /* percent */
+    int32 tint;         /* percent */
+    uint32 tcolour;     /* the tint's */
     int image;          /* FXI_... */
     int layer;          /* FXL_... */
     /* FXL_PICKED: a shared layer's file, or an ordinary one's name. */
@@ -1122,8 +1125,8 @@ struct FxDlg
     CGUI *gui;
     Object *dlg;
     struct Gadget **g;
-    uint32 colour, ocolour;     /* the shadow's and the outline's */
-    char coltext[16], ocoltext[16];
+    uint32 colour, ocolour, tcolour;    /* the shadow's, the outline's and the tint's */
+    char coltext[16], ocoltext[16], tcoltext[16];
     BOOL touched[BFX_NUM];  /* its chooser was set by the user */
     char (*rels)[EXP_RELLEN];   /* the icons */
     int n;
@@ -1294,13 +1297,14 @@ static void ColourText(struct FxDlg *d)
 {
     snprintf(d->coltext, sizeof(d->coltext), "#%06lX", (unsigned long)(d->colour & 0xFFFFFF));
     snprintf(d->ocoltext, sizeof(d->ocoltext), "#%06lX", (unsigned long)(d->ocolour & 0xFFFFFF));
+    snprintf(d->tcoltext, sizeof(d->tcoltext), "#%06lX", (unsigned long)(d->tcolour & 0xFFFFFF));
 }
 
 /* An effect's values changed: its chooser to Set, unless the user chose
    for it. */
 static void FxModeSet(struct FxDlg *d, struct Window *win, int k)
 {
-    static const uint32 ids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM};
+    static const uint32 ids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM};
 
     if (!d->touched[k])
         IIntuition->RefreshSetGadgetAttrs(d->g[ids[k]], win, NULL, CHOOSER_Selected, FXM_SET, TAG_DONE);
@@ -1317,6 +1321,8 @@ int CGUI :: BatchFxGadget(struct Window *win, uint32 id, uint16, void *data)
     case BID_FXSHADOWM: d->touched[2] = TRUE; break;
     case BID_FXOUTLINEM: d->touched[3] = TRUE; break;
     case BID_FXOPACITYM: d->touched[4] = TRUE; break;
+    case BID_FXTINTM: d->touched[5] = TRUE; break;
+    case BID_FXTINT: FxModeSet(d, win, 5); break;
     case BID_FXOUTLINE: FxModeSet(d, win, 3); break;
     case BID_FXOPACITY: FxModeSet(d, win, 4); break;
     case BID_FXBRIGHT: FxModeSet(d, win, 0); break;
@@ -1360,6 +1366,16 @@ int CGUI :: BatchFxGadget(struct Window *win, uint32 id, uint16, void *data)
             FxModeSet(d, win, 3);
         }
         break;
+    case BID_FXTCOLOUR:
+        if (d->gui->ColourWindow(d->dlg))
+        {
+            d->tcolour = (uint32)(d->gui->m_red & 0xFF) << 16 | (uint32)(d->gui->m_green & 0xFF) << 8 |
+                (uint32)(d->gui->m_blue & 0xFF);
+            ColourText(d);
+            IIntuition->RefreshSetGadgetAttrs(d->g[BID_FXTCOLOUR], win, NULL, GA_Text, d->tcoltext, TAG_DONE);
+            FxModeSet(d, win, 5);
+        }
+        break;
     }
     return 0;
 }
@@ -1399,6 +1415,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
     d.g = g;
     d.colour = bf->colour;
     d.ocolour = bf->ocolour;
+    d.tcolour = bf->tcolour;
     ColourText(&d);
     d.rels = rels;
     d.n = n;
@@ -1437,6 +1454,19 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         WINDOW_RefWindow, MainWindow(),
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Tint",
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxMode(g, BID_FXTINTM, bf->mode[5]),
+                    LAYOUT_AddChild, FxInt(g, BID_FXTINT, 0, 100, bf->tint),
+                    CHILD_Label, LabelObject, LABEL_Text, "S_trength %", LabelEnd,
+                    LAYOUT_AddChild, g[BID_FXTCOLOUR] = (struct Gadget *)ButtonObject,
+                        GA_ID, BID_FXTCOLOUR, GA_RelVerify, TRUE, GA_Text, d.tcoltext,
+                        GA_HintInfo, "The tint's colour, chosen in the colour window", EndObject,
+                    CHILD_Label, LabelObject, LABEL_Text, "Colour", LabelEnd,
+                EndGroup,
+            EndGroup,
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
                 LAYOUT_Label, "Brightness",
@@ -1532,8 +1562,8 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
     d.dlg = dlg;
     if ((ok = RunDialog(dlg, NULL, NULL, BatchFxGadget, &d)))
     {
-        static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM};
-        int32 v[7];
+        static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM};
+        int32 v[8];
         BOOL changed[BFX_NUM];
 
         v[0] = (int32)GetG(g[BID_FXBRIGHT], INTEGER_Number);
@@ -1543,6 +1573,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         v[4] = (int32)GetG(g[BID_FXSOFT], INTEGER_Number);
         v[5] = (int32)GetG(g[BID_FXOUTLINE], INTEGER_Number);
         v[6] = (int32)GetG(g[BID_FXOPACITY], INTEGER_Number);
+        v[7] = (int32)GetG(g[BID_FXTINT], INTEGER_Number);
         /* A value typed into (Tab or a click elsewhere sends no message
            of its own) counts as Set, unless the user chose for it. */
         changed[0] = v[0] != bf->bright;
@@ -1550,6 +1581,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         changed[2] = v[2] != bf->sx || v[3] != bf->sy || v[4] != bf->soft || d.colour != bf->colour;
         changed[3] = v[5] != bf->outline || d.ocolour != bf->ocolour;
         changed[4] = v[6] != bf->opacity;
+        changed[5] = v[7] != bf->tint || d.tcolour != bf->tcolour;
         for (int k = 0; k < BFX_NUM; k++)
         {
             bf->mode[k] = (int)GetG(g[mids[k]], CHOOSER_Selected);
@@ -1565,6 +1597,8 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         bf->outline = v[5];
         bf->ocolour = d.ocolour;
         bf->opacity = v[6];
+        bf->tint = v[7];
+        bf->tcolour = d.tcolour;
         bf->image = (int)GetG(g[BID_FXIMAGE], CHOOSER_Selected);
         bf->layer = d.layer;
         snprintf(bf->name, sizeof(bf->name), "%s", d.name);
@@ -1581,7 +1615,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
 static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
 {
     struct LayerFx old = *f;
-    static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW, LFX_OUTLINE, LFX_OPACITY};
+    static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW, LFX_OUTLINE, LFX_OPACITY, LFX_TINT};
 
     for (int k = 0; k < BFX_NUM; k++)
         if (shared && (bf->mode[k] == FXM_OFF || bf->mode[k] == FXM_FILE))
@@ -1607,6 +1641,11 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
             }
             else if (k == 4)
                 f->p.fade = 100 - bf->opacity;
+            else if (k == 5)
+            {
+                f->p.tint = bf->tint;
+                f->p.tintcolor = bf->tcolour;
+            }
             else
             {
                 f->p.shadowx = bf->sx;
@@ -1624,7 +1663,8 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
    from the list, never as the top or bottom layer. */
 void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
 {
-    static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10, 0x000000, 1, 0x000000, 100,
+    static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10,
+        0x000000, 1, 0x000000, 100, 100, 0x808080,
         FXI_BOTH, FXL_TOP, "", FALSE, 0};
     struct BatchNotes bn = {"", 0, 0};
     struct BatchIcon bi;

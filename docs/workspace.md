@@ -905,6 +905,21 @@ Each step is useful on its own.
         colour.
       - ★ Colour overlay (tint): the whole layer in one colour, keeping
         its light and dark, for colour variants of one drawing.
+        Decided (user 2026-12-30), done: white stays white and black
+        stays black, everything between takes the colour (100% is the
+        whole layer in shades of it, less mixes with the original, grey
+        is greyscale). Only the drawing is tinted: applied first, so the
+        outline, glow and shadow keep their colours. Strength 0-100%, a
+        Colour button, Default is strength 0; per image, on shared
+        layers too, and in Batch > Effects.
+      - Effects window (user 2026-12-30), done: the effects on the left
+        and the previews on the right, no frames, one line per effect
+        with thin lines between. An effect's values show only while it
+        is ticked; the window keeps its size. An effect ticked for the
+        first time starts neutral, one set before gets its old values
+        back. On a shared layer an effect that is not ticked says "From
+        shared layer" in italics when the file has it; this replaces
+        "Own" beside the checkbox.
       - Bevel and emboss: a light edge on one side, a dark on the other.
       - Hue, saturation and contrast, beside Brightness; a greyscale
         switch for disabled or ghosted looks.
@@ -912,7 +927,8 @@ Each step is useful on its own.
       - Gloss: a soft white shine over the upper half.
     - 14c. Layers:
       - ★ (Done 2026-12-29, as decided by the user) Opacity per layer: a
-        live effect in the Effects window, in a frame of its own, per
+        live effect in the Effects window, in a frame of its own
+        (since 2026-12-30: a line, see 14b), per
         image, applied last, so the outline, glow and shadow fade with
         the drawing. "Own" for a shared layer as the other effects (its
         own at 100% takes the file's away); also in Batch > Effects.
@@ -933,7 +949,7 @@ Each step is useful on its own.
         for pixel art.
     - 14e. Icon helpers:
       - The selected image from the normal one with one button: today
-        it is Copy to Selected image, then Glow Default and Use in the
+        it is Copy to Selected image, then Glow, its Default and Use in the
         Effects window (the OS4 selected look).
       - Preview on the Workbench backdrop, at real size, with the
         label under the icon.
@@ -967,7 +983,7 @@ Each step is useful on its own.
         show in that icon.
       - Decided (user 2026-12-29), done:
         - The Effects window offers shared layers. Each effect has its
-          own tick there, "Own" instead of "On": ticked, the icon has
+          own tick there ("Own" until 2026-12-30): ticked, the icon has
           its own for that effect (at 0: none); not ticked, it is the
           file's and follows it. Per image, as all effects. A first
           version with one switch for all effects was replaced the same
@@ -995,8 +1011,8 @@ Each step is useful on its own.
         button and a Default button; outside the shape only (the
         drawing stays untouched where it is opaque; like the glow, the
         line shows through where the picture is partly clear).
-        Order: brightness, outline, glow, shadow (and last, since 14c,
-        opacity), so the glow and the
+        Order: brightness, outline, glow, shadow (first, since the
+        tint, that; and last, since 14c, opacity), so the glow and the
         shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,

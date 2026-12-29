@@ -41,8 +41,8 @@ The source code, test versions and bug reports are at
   data (type, default tool, tool types, position).
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
-- Live effects per layer (brightness, outline, glow, shadow, opacity)
-  and a Transform window (size, rotation, flips, moves).
+- Live effects per layer (tint, brightness, outline, glow, shadow,
+  opacity) and a Transform window (size, rotation, flips, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -174,8 +174,8 @@ then writes the .info beside it, Save with layers writes to the same
 1 (.iconproject) open too, and are saved again as .iced.
 
 The Effects button, with the layer buttons, opens the Effects window
-for the image you edit. It shows the image zoomed and at its real
-size, with the effects applied while you drag. The effects are live:
+for the image you edit: the effects on the left, the image zoomed and
+at its real size on the right, with the effects applied while you drag. The effects are live:
 each layer keeps them for each image (normal and selected), and iconed
 draws them over the layer's own pixels, which they never change, so
 they can be changed at any time, and painting on a layer shows its
@@ -183,11 +183,16 @@ effects at once. Save icon, Export and Build write the icon with the
 effects in its pixels; the .iced file keeps the clean pixels and the
 effects (older iconed versions can't open an .iced file with
 effects). Each effect has a switch that keeps its settings while it is
-off. The Layer chooser picks the layer the sliders work on: the window
-starts with each layer's effects, and each layer has its own Undo
-while the window is open and its own shadow and outline colours.
-Hidden layers are left out: they are not shown, offered or changed.
+off; its sliders are shown only while it is on. The Layer chooser
+picks the layer the sliders work on: the window starts with each
+layer's effects, and each layer has its own Undo while the window is
+open and its own shadow, outline and tint colours. Hidden layers are
+left out: they are not shown, offered or changed.
 
+- Tint: the whole picture in shades of one colour, keeping its light
+  and dark: white stays white, black stays black. Strength (0 to 100%)
+  mixes it with the picture's own colours; a grey colour makes it
+  greyscale. The outline, glow and shadow keep their colours.
 - Brightness: left darker, right brighter.
 - Outline: a line 1 to 4 pixels wide around the picture, outside it,
   with smooth edges, in a colour of its own (Colour button, as for the
@@ -210,12 +215,11 @@ Hidden layers are left out: they are not shown, offered or changed.
 - Opacity: how solid the layer is, from 100% to 0%, for badges and
   overlays. The layer fades as one, with its outline, glow and shadow.
 
-The effects are applied in that order (brightness, outline, glow,
-shadow, opacity), so the brightness does not change the outline or the
-glow, the glow goes around the outline, both cast a shadow too, and the
-opacity fades all of them. The Undo and
-Redo buttons (the same images as in the toolbox) step
-through your changes to the chosen layer, Reset removes its effects,
+The effects are applied in that order (tint, brightness, outline,
+glow, shadow, opacity), so the tint and the brightness do not change
+the outline or the glow, the glow goes around the outline, both cast a
+shadow too, and the opacity fades all of them. The Undo and Redo
+buttons (the same images as in the toolbox) step through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
 Undo for each layer, in turn with its painting) and Cancel leaves the
 effects as they were. Apply writes the chosen layer's effects into its
@@ -295,6 +299,10 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Outline effect: a line around the picture, 1 to 4 pixels wide, in a
   colour of its own, live like the other effects (also in Batch >
   Effects).
+- Tint effect: a layer in shades of one colour, keeping its light and
+  dark, with a strength (also in Batch > Effects).
+- The Effects window has the effects on the left and the previews on
+  the right; an effect's sliders are shown only while it is ticked.
 - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch
   > Effects).
 - Fill tool: a click gives an area of one colour the current colour,
@@ -314,8 +322,8 @@ FreeType Project (https://freetype.org). All rights reserved.
   an ordinary layer, opens the Text window for a text layer and opens
   a shared layer's file in a tab. Merge into a text layer makes it
   pixels first (it asks).
-- Shared layers can have effects of their own in an icon: tick Own at
-  an effect in the Effects window, and it replaces the shared file's
+- Shared layers can have effects of their own in an icon: tick an
+  effect in the Effects window, and it replaces the shared file's
   there; the drawing still follows the file. Batch > Effects does it for
   many icons, with the layer chosen from a list of their layers. Make local (right-click the layer
   list) turns a shared layer into an ordinary one of the icon.

@@ -15,7 +15,8 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
     return a->on == b->on && a->p.brightness == b->p.brightness && a->p.glow == b->p.glow &&
         a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
         a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor &&
-        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade;
+        a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade &&
+        a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor;
 }
 
 int main()
@@ -81,11 +82,14 @@ int main()
     b.p.outline = 77;
     b.p.outlinecolor = 0xFF112233;
     b.p.fade = 101;
+    b.p.tint = -5;
+    b.p.tintcolor = 0xFF445566;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
-    CHECK(b.on == (LFX_BRIGHT | LFX_GLOW | LFX_SHADOW | LFX_OUTLINE | LFX_OPACITY), "unknown switches dropped");
+    CHECK(b.on == LFX_ALL, "unknown switches dropped");
     CHECK(b.p.outline == FX_OUTLINE_MAX && b.p.outlinecolor == 0x112233, "outline clamped");
     CHECK(b.p.fade == 100, "opacity clamped");
+    CHECK(b.p.tint == 0 && b.p.tintcolor == 0x445566, "tint clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -186,6 +190,8 @@ int main()
             p.outline = t % (FX_OUTLINE_MAX + 1);
             p.outlinecolor = 0xC08020;
             p.fade = (t % 3) * 30;
+            p.tint = (t % 4) * 30;
+            p.tintcolor = 0x30C060;
             FxApply(src, full, 80, 80, 80, &p);
             memset(part, 0x5A, sizeof(part));
             seed = seed * 1103515245 + 12345;
@@ -244,6 +250,49 @@ int main()
         CHECK(b.p.fade == 0 && !LayerFxActive(&b), "without its word: as it is");
         a.p.fade = 0;
         CHECK(!LayerFxActive(&a), "opacity 100%: nothing");
+    }
+
+    /* Tint: shades of the colour, as light as the pixel was; the
+       outline and what comes after it keep their colours. */
+    {
+        static const uint32_t px[6] = {0xFF000000, 0xFFFFFFFF, 0xFF808080, 0x80404040, 0x00123456, 0xFFFF0000};
+        uint32_t src[16 * 16], dst[16 * 16];
+        int i;
+
+        memset(src, 0, sizeof(src));
+        for (i = 0; i < 6; i++)
+            src[5 * 16 + 5 + i] = px[i];
+        memset(&a, 0, sizeof(a));
+        FxReset(&a.p);
+        a.p.tint = 100;
+        a.p.tintcolor = 0x2060C0;
+        LayerFxParams(&a, &p);
+        CHECK(p.tint == 0 && !LayerFxActive(&a) && LayerFxStored(&a), "tint off: kept, not used");
+        a.on = LFX_TINT;
+        CHECK(LayerFxActive(&a) && LayerFxReach(&a) == 0, "tint is an effect of the pixel alone");
+        LayerFxParams(&a, &p);
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(dst[5 * 16 + 5] == 0xFF000000 && dst[5 * 16 + 6] == 0xFFFFFFFF, "black and white stay");
+        CHECK(dst[5 * 16 + 7] == 0xFF2161C0, "middle grey: the colour");
+        CHECK(dst[5 * 16 + 8] == 0x80103060, "darker, the alpha stays");
+        CHECK(dst[5 * 16 + 9] == 0x00123456 && dst[0] == 0, "transparent pixels are left alone");
+        CHECK(dst[5 * 16 + 10] == 0xFF133972, "red: the shade as light as it");
+        p.tint = 50;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(dst[5 * 16 + 7] == 0xFF5171A0, "half of it");
+        p.tint = 100;
+        p.tintcolor = 0x808080;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(dst[5 * 16 + 10] == 0xFF4C4C4C, "grey: greyscale");
+        p.outline = 1;
+        p.outlinecolor = 0x0000FF;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(dst[4 * 16 + 6] == 0xFF0000FF, "the outline is not tinted");
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "tint round trip");
+        LayerFxUnpack(&b, buf, 10);
+        CHECK(b.p.tint == 0 && !LayerFxActive(&b), "without its words: none");
     }
 
     /* A shared layer: the file's effects, some of them the icon's own. */
