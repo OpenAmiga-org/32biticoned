@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o
 
 # FreeType (in the SDK's local libraries) draws the text layers; its
 # headers are in freetype2/ beside the SDK's other local headers (where
@@ -45,7 +45,10 @@ effectswin.o : effectswin.cpp effects.h fxwin.h gui.h project.h text.h
 transformwin.o : transformwin.cpp effects.h fxwin.h gui.h project.h text.h workspace.h
 	$(CXX) transformwin.cpp -c $(CXXFLAGS)
 
-tools.o : tools.cpp gui.h project.h text.h effects.h
+flood.o : flood.cpp flood.h
+	$(CXX) flood.cpp -c $(CXXFLAGS)
+
+tools.o : tools.cpp gui.h project.h text.h effects.h flood.h
 	$(CXX) tools.cpp -c $(CXXFLAGS)
 
 layers.o : layers.cpp gui.h project.h text.h effects.h
@@ -72,6 +75,10 @@ projectexplorer.o : projectexplorer.c projectexplorer.h
 #   g++ texttest.cpp text.cpp $(pkg-config --cflags --libs freetype2) -o texttest && ./texttest
 fxtest : fxtest.cpp effects.cpp effects.h
 	$(CXX) fxtest.cpp effects.cpp -lm -o fxtest
+
+# Tests of the Fill tool; runs on any machine.
+floodtest : floodtest.cpp flood.cpp flood.h
+	$(CXX) floodtest.cpp flood.cpp -o floodtest
 
 fxtime : fxtime.o effects.o
 	$(CXX) fxtime.o effects.o -lm -o fxtime

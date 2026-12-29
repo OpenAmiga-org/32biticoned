@@ -20,8 +20,9 @@ everything with its layers in an .iced file to go on with later.
    @{" Projects           " LINK Projects}  Drawers of icons, the start window
    @{" Icons and tabs     " LINK Tabs}  New, open, save, close
    @{" The two images     " LINK Images}  Normal and selected image, previews
-   @{" The paint tools    " LINK Tools}  Freehand, shapes, eraser, pipette...
+   @{" The paint tools    " LINK Tools}  Freehand, shapes, fill, eraser...
    @{" Pen size           " LINK Pen}  Pen size and anti-alias
+   @{" Fill               " LINK Fill}  Filling an area of one colour
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
    @{" The view           " LINK View}  Zoom, grid, scrolling, moving
    @{" Icon size          " LINK IconSize}  The icon's width and height
@@ -93,8 +94,8 @@ iconed opens one window on Workbench, or on a screen of its own (see
 
    @{b}Right@{ub}    The choice of image to edit and the two previews
             (see @{"The two images" LINK Images}), then the tool's
-            options (the @{"pen size" LINK Pen}, or the Select
-            tool's @{"buttons" LINK Copy}) and the
+            options (the @{"pen size" LINK Pen}, the Select tool's
+            @{"buttons" LINK Copy} or the Fill tool's @{"tolerance" LINK Fill}) and the
             @{"Layers" LINK Layers} panel.
 
    @{b}Bottom@{ub}   The @{"colours" LINK Colours}: palette, colour
@@ -332,6 +333,8 @@ the left mouse button. They paint with the current colour (see
    @{b}Filled polygon@{ub}     Click the start point, then each corner;
                       click the start point again to fill it (up to
                       20 points).
+   @{b}Fill@{ub}               Click an area of one colour to give it the
+                      current colour. See @{"Fill" LINK Fill}.
    @{b}Brush@{ub}              Paints with the copied picture. See
                       @{"Select and copy" LINK Copy}.
    @{b}Pick colour@{ub}        Click a pixel to make its colour the
@@ -346,7 +349,8 @@ the left mouse button. They paint with the current colour (see
 
 Most tools also work outside the icon in the view: only what falls
 inside the icon is painted, so a shape or a brush can lie half over
-the edge. The filled polygon and the pipette work inside the icon only.
+the edge. The filled polygon, Fill and the pipette work inside the icon
+only.
 
 @ENDNODE
 
@@ -363,6 +367,32 @@ size is greyed out.
 While you move over the view, the pen is shown under the pointer in
 the pen colour, so you can see where it will paint. The Eraser's pen
 inverts what is under it.
+
+@ENDNODE
+
+@NODE Fill "Fill"
+
+@{b}Fill@{ub}
+
+Click with the Fill tool: the area of one colour under the pointer
+gets the current colour, with its alpha. One Undo takes it back.
+
+The area ends where the colour changes in the current layer; what other
+layers show there does not count. Pixels that touch at a corner only
+are not connected, so a thin diagonal line holds the fill. Transparent
+pixels are all the same colour here: a click beside a shape fills the
+whole background around it.
+
+With a selection the fill stays inside it, and a click outside it does
+nothing (Clear selection, with the @{"Select tool" LINK Copy}, removes it).
+
+@{b}Tolerance@{ub}, below the previews, is how different a colour may be from
+the one you click and still be filled: at 0 only the same colour, at
+100 any. Raise it when the smooth edge of a shape keeps its old colour,
+or to fill a shaded area.
+
+A current colour with alpha 0 makes the area transparent. While you
+edit the @{"alpha channel" LINK Alpha} only the alpha is compared and changed.
 
 @ENDNODE
 
@@ -1631,6 +1661,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Effects           " LINK Effects}
    @{"Eraser            " LINK Tools}
    @{"Explorer          " LINK Projects}
+   @{"Fill              " LINK Fill}
    @{"Fonts             " LINK Text}
    @{"Glow              " LINK Effects}
    @{"Grid              " LINK View}

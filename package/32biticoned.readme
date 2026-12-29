@@ -46,8 +46,8 @@ The source code, test versions and bug reports are at
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
-  filled rectangle, ellipse, filled ellipse, filled polygon, select,
-  brush and a pipette, with pen sizes and anti-alias.
+  filled rectangle, ellipse, filled ellipse, filled polygon, fill,
+  select, brush and a pipette, with pen sizes and anti-alias.
 - Copy, paste and a brush that turns, flips, sizes and paints in five
   modes; crop to the selection or make a new icon from it.
 - Pictures (any datatype picture) open in tabs to copy from, and make
@@ -112,6 +112,11 @@ filled polygon, click the start point, then click each corner; click the
 start point again to fill it (up to 20 points). Hold Ctrl and turn the
 mouse wheel over the image to zoom in or out.
 
+With the Fill tool, click an area of one colour in the current layer to
+give it the current colour. Its Tolerance slider (0 to 100, below the
+previews) also takes colours that are like the one you click. With a
+selection the fill stays inside it.
+
 With Freehand, Freehand dots, Line, Rectangle, Ellipse and the Eraser a
 pen size (1 to 16) and an Anti-alias checkbox appear below the previews;
 anti-alias draws with smooth edges. The pen is shown under the pointer
@@ -134,7 +139,7 @@ where it is clear).
 
 The view is larger than the icon: with the scrollers you can move the
 icon anywhere in it, for example to the middle, with a frame around
-it. All tools but the filled polygon and the pipette can be used
+it. All tools but the filled polygon, Fill and the pipette can be used
 outside the icon too; only what falls inside the icon is painted, so a
 brush or a shape can be put half over the edge.
 
@@ -292,6 +297,8 @@ FreeType Project (https://freetype.org). All rights reserved.
   Effects).
 - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch
   > Effects).
+- Fill tool: a click gives an area of one colour the current colour,
+  with a tolerance (0 to 100), inside the selection when there is one.
 - Text tool: a click puts a text layer on the icon and opens the Text
   window (text in several lines, outline font, size in pixels, Bold,
   Italic, lines left, centred or right, colour, any angle); the view

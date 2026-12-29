@@ -1576,7 +1576,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE,
         GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE,
-        GADID_ERASER, GADID_BRUSH
+        GADID_ERASER, GADID_BRUSH, GADID_FLOOD
     };
     struct Window *win;
     /* 5: an icon whose current layer is shared (read-only here): only
@@ -1710,6 +1710,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
     case GADID_ICONSIZE: case GADID_CROPSEL: case GADID_TEXT:
+    case GADID_FLOOD:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -2400,6 +2401,7 @@ int CGUI :: Handle()
             case GADID_ERASER:
             case GADID_BRUSH:
             case GADID_TEXT:
+            case GADID_FLOOD:
                 CancelStroke();
                 BrushPreview(FALSE, 0, 0);
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -2414,6 +2416,7 @@ int CGUI :: Handle()
                 m_polycount = 0;
                 IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
                 m_mode = result & WMHI_GADGETMASK;
+                m_flooddown = FALSE;
                 IIntuition->SetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
                 UpdatePenPanel();
                 break;
@@ -2461,6 +2464,13 @@ int CGUI :: Handle()
                     uint32 v;
                     IIntuition->GetAttr(SLIDER_Level, (Object *)m_pensizegad, &v);
                     m_pensize = (int)v;
+                }
+                break;
+            case GADID_TOLERANCE:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_tolerancegad, &v);
+                    m_tolerance = (int)v;
                 }
                 break;
             case GADID_ANTIALIAS:
@@ -2879,6 +2889,8 @@ Object *CGUI :: CreateToolbox()
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FILLED_POLYGON, "hexagonfilled", "Filled polygon", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_FLOOD, "fill", "Fill (an area of one colour)", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_BRUSH, "brush", "Brush (paints with the copy)", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PIPETTE, "pipette", "Pick colour", TRUE, FALSE),
@@ -3011,6 +3023,25 @@ Object *CGUI :: CreateView()
                                                 LAYOUT_AddChild, SelectButton(GADID_ICONFROMSEL, "iconfromsel", "New icon from selection"),
                                                 LAYOUT_AddChild, SelectButton(GADID_SELCLEAR, "selclear", "Clear selection"),
                                         EndGroup,
+                                        CHILD_WeightedHeight, 0,
+                                EndObject,
+                                /* The Fill tool's. */
+                                PAGE_Add, VGroupObject,
+                                        LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_VertAlignment, LALIGN_TOP,
+                                        LAYOUT_AddChild, m_tolerancegad = (struct Gadget *)SliderObject,
+                                                GA_ID, GADID_TOLERANCE,
+                                                GA_RelVerify, TRUE,
+                                                GA_HintInfo, "How different a colour may be to be filled too: 0 only the same colour, 100 any",
+                                                SLIDER_Min, 0,
+                                                SLIDER_Max, 100,
+                                                SLIDER_Level, m_tolerance,
+                                                SLIDER_Orientation, SORIENT_HORIZ,
+                                                SLIDER_LevelFormat, "%ld",
+                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
+                                                SLIDER_LevelMaxLen, 3,
+                                        EndObject,
+                                        CHILD_Label, LabelObject, LABEL_Text, "Tolerance", LabelEnd,
                                         CHILD_WeightedHeight, 0,
                                 EndObject,
                                 PAGE_Current, 0,

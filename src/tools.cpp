@@ -18,6 +18,7 @@
 #include <graphics/rpattr.h>
 #include <proto/Picasso96API.h>
 #include "gui.h"
+#include "flood.h"
 #include "project.h"
 #include "effects.h"
 #include "workspace.h"
@@ -763,11 +764,23 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
 
     if (!selected)
     {
+        m_flooddown = FALSE;
         if (m_stroking)
             StrokeEnd();
         /* Released: what was left without effects gets them. */
         FxFlush();
         return;
+    }
+    if (m_mode == GADID_FLOOD)
+    {
+        /* One fill for each press: moving, or an Undo from the keyboard,
+           with the button held fills nothing more. Not from the strip
+           at the view's edge where the icon is not drawn. */
+        if (m_flooddown)
+            return;
+        m_flooddown = TRUE;
+        if (mx >= box->Width / m_scale * m_scale || my >= box->Height / m_scale * m_scale)
+            return;
     }
     if (!m_stroking)
     {
@@ -783,6 +796,21 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
             Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, x, y, &b);
             m_stampx = x;
             m_stampy = y;
+        }
+        else if (m_mode == GADID_FLOOD)
+        {
+            /* Inside the selection when there is one. */
+            int32 x0, y0, x1, y1;
+            int area[4];
+
+            if (!GetSelection(&x0, &y0, &x1, &y1))
+            {
+                x0 = y0 = 0;
+                x1 = iw - 1;
+                y1 = ih - 1;
+            }
+            if (FloodMask((const uint32_t *)m_sbase, m_smask, SIZE, x0, y0, x1, y1, x, y, m_tolerance, m_alphamode, area) > 0)
+                BoxAdd(&b, area[0], area[1], area[2], area[3]);
         }
     }
     switch (m_mode)
@@ -1312,6 +1340,9 @@ void CGUI :: UpdatePenPanel()
         break;
     case GADID_SELECT:
         page = 2;
+        break;
+    case GADID_FLOOD:
+        page = 3;
         break;
     default:
         page = 0;

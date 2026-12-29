@@ -878,7 +878,12 @@ Each step is useful on its own.
     starts. ★ marks the first choice of Claude's proposal (fill,
     gradient, outline, tint, layer opacity). Each is a step of its own.
     - 14a. Paint tools:
-      - ★ Flood fill: fills the area of one colour under the click,
+      - ★ (Done 2026-12-30, as decided by the user) Fill tool: the
+        current layer's own pixels decide where the fill stops, corners
+        do not connect, Tolerance 0 to 100 (starts at 0) below the
+        previews, inside the selection when there is one. "The same
+        colour everywhere in the layer" was left out by the user as not
+        needed. The proposal was: Flood fill: fills the area of one colour under the click,
         with a tolerance (0-100) and "the same colour everywhere in the
         layer"; respects the selection when there is one.
       - ★ Gradient fill: linear and radial, from the current colour to
