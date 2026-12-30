@@ -44,7 +44,7 @@ enum
     BID_FXBEVELM, BID_FXBEVEL, BID_FXBSTRENGTH, BID_FXBANGLE, BID_FXBIN,
     BID_FXCOLOURSM, BID_FXHUE, BID_FXSATURATION, BID_FXCONTRAST,
     BID_FXINNERM, BID_FXINNER, BID_FXIX, BID_FXIY, BID_FXISOFT, BID_FXICOLOUR,
-    BID_FXGLOSSM, BID_FXGLOSS, BID_FXGSIZE, BID_FXGCURVE,
+    BID_FXGLOSSM, BID_FXGLOSS, BID_FXGSIZE, BID_FXGCURVE, BID_FXBLEND,
     BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFIMAGE,
     BID_NUM
 };
@@ -1060,6 +1060,7 @@ struct BatchFx
     int32 inner, ix, iy, isoft;
     uint32 icolour;     /* the inner shadow's */
     int32 gloss, gsize, gcurve;
+    int32 blend;        /* 0 = left as it is, else the mode + 1 */
     int image;          /* FXI_... */
     int layer;          /* FXL_... */
     /* FXL_PICKED: a shared layer's file, or an ordinary one's name. */
@@ -1432,6 +1433,7 @@ static Object *FxMode(struct Gadget **g, uint32 id, int v)
 
 BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n)
 {
+    static CONST_STRPTR blends[] = {"Leave as it is", "Normal", "Multiply", "Screen", "Overlay", NULL};
     static CONST_STRPTR images[] = {"Normal image", "Selected image", "Both images", NULL};
     static CONST_STRPTR layers[] = {"The top layer", "The bottom layer", "Choose a layer...", NULL};
     struct Gadget *g[BID_NUM];
@@ -1618,6 +1620,12 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
                     LAYOUT_AddChild, FxMode(g, BID_FXOPACITYM, bf->mode[4]),
                     LAYOUT_AddChild, FxInt(g, BID_FXOPACITY, 0, 100, bf->opacity),
                     CHILD_Label, LabelObject, LABEL_Text, "O_pacity %", LabelEnd,
+                    LAYOUT_AddChild, g[BID_FXBLEND] = (struct Gadget *)ChooserObject,
+                        GA_ID, BID_FXBLEND, GA_RelVerify, TRUE,
+                        CHOOSER_LabelArray, blends,
+                        CHOOSER_Selected, bf->blend,
+                    EndObject,
+                    CHILD_Label, LabelObject, LABEL_Text, "Blend", LabelEnd,
                 EndGroup,
             EndGroup,
             LAYOUT_AddChild, g[BID_FXIMAGE] = (struct Gadget *)ChooserObject,
@@ -1659,7 +1667,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
     {
         static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM, BID_FXBEVELM,
         BID_FXCOLOURSM, BID_FXINNERM, BID_FXGLOSSM};
-        int32 v[22];
+        int32 v[23];
         BOOL changed[BFX_NUM];
 
         v[0] = (int32)GetG(g[BID_FXBRIGHT], INTEGER_Number);
@@ -1684,6 +1692,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         v[19] = (int32)GetG(g[BID_FXGLOSS], INTEGER_Number);
         v[20] = (int32)GetG(g[BID_FXGSIZE], INTEGER_Number);
         v[21] = (int32)GetG(g[BID_FXGCURVE], INTEGER_Number);
+        v[22] = (int32)GetG(g[BID_FXBLEND], CHOOSER_Selected);
         /* A value typed into (Tab or a click elsewhere sends no message
            of its own) counts as Set, unless the user chose for it. */
         changed[0] = v[0] != bf->bright;
@@ -1728,6 +1737,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         bf->gloss = v[19];
         bf->gsize = v[20];
         bf->gcurve = v[21];
+        bf->blend = v[22];
         bf->image = (int)GetG(g[BID_FXIMAGE], CHOOSER_Selected);
         bf->layer = d.layer;
         snprintf(bf->name, sizeof(bf->name), "%s", d.name);
@@ -1740,8 +1750,8 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
 
 /* The effects on one layer's image: TRUE when they changed. shared: f
    is a shared layer's own effects in the icon, where off is on at 0,
-   instead of its file's. */
-static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
+   instead of its file's (file). seen: the effects it is drawn with. */
+static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared, const struct LayerFx *seen, const struct LayerFx *file)
 {
     struct LayerFx old = *f;
     static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW, LFX_OUTLINE, LFX_OPACITY, LFX_TINT, LFX_BEVEL,
@@ -1770,7 +1780,11 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
                 f->p.outlinecolor = bf->ocolour;
             }
             else if (k == 4)
+            {
+                /* The blend mode under the same switch: as it is seen. */
                 f->p.fade = 100 - bf->opacity;
+                f->p.blend = LayerFxBlend(seen);
+            }
             else if (k == 5)
             {
                 f->p.tint = bf->tint;
@@ -1811,6 +1825,22 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
                 f->p.shadowcolor = bf->colour;
             }
         }
+    /* The blend mode, with the opacity as it is after that. */
+    if (bf->blend != 0 && (bf->mode[4] != FXM_LEAVE || LayerFxBlend(seen) != bf->blend - 1))
+    {
+        const struct LayerFx *s = bf->mode[4] == FXM_FILE && shared ? file : seen;
+
+        if (bf->mode[4] == FXM_OFF)
+            f->p.fade = 0;
+        else if (bf->mode[4] != FXM_SET)
+            f->p.fade = (s->on & LFX_OPACITY) ? s->p.fade : 0;
+        f->p.blend = bf->blend - 1;
+        f->on |= LFX_OPACITY;
+        /* Nothing left of it: off (a shared layer's own stays, over its
+           file's). */
+        if (!shared && f->p.fade == 0 && f->p.blend == FX_BLEND_NORMAL)
+            f->on &= ~LFX_OPACITY;
+    }
     return memcmp(&old, f, sizeof(old)) != 0;
 }
 
@@ -1823,7 +1853,7 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
     static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE,
         FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10,
         0x000000, 1, 0x000000, 100, 100, 0x808080, FX_BEVEL_SIZE, 75, 0, 0, 0, 0, 0,
-        75, FX_INNER_MOVE, FX_INNER_MOVE, FX_INNER_SOFT, 0x000000, 60, FX_GLOSS_SIZE, FX_GLOSS_CURVE,
+        75, FX_INNER_MOVE, FX_INNER_MOVE, FX_INNER_SOFT, 0x000000, 60, FX_GLOSS_SIZE, FX_GLOSS_CURVE, 0,
         FXI_BOTH, FXL_TOP, "", FALSE, 0};
     struct BatchNotes bn = {"", 0, 0};
     struct BatchIcon bi;
@@ -1849,6 +1879,8 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
         any = any || bf.mode[i] != FXM_LEAVE;
         anyset = anyset || bf.mode[i] == FXM_SET || bf.mode[i] == FXM_OFF;
     }
+    if (bf.blend != 0)
+        any = anyset = TRUE;
     if (!any)
     {
         Ask(MainWindow(), "Every effect is left as it is, so nothing changes.", "OK", NULL);
@@ -1922,7 +1954,7 @@ void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
                     if ((bf.image != FXI_BOTH && bf.image != st) ||
                         (k != j && (!sh || strcasecmp(p->GetLayer(k)->shared, bf.name) != 0)))
                         continue;
-                    if (ApplyFx(&f, &bf, sh))
+                    if (ApplyFx(&f, &bf, sh, p->GetLayerFx(k, st), &p->GetLayer(k)->filefx[st]))
                     {
                         p->SetLayerFx(k, st, &f);
                         changed = TRUE;

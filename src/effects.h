@@ -17,6 +17,11 @@
 #define FX_OUTLINE_MAX  4   /* outline width in pixels */
 #define FX_BEVEL_MAX    8   /* bevel width in pixels */
 #define FX_BEVEL_SIZE   4   /* and what it starts with */
+#define FX_BLEND_NORMAL    0   /* how a layer goes onto those below */
+#define FX_BLEND_MULTIPLY  1
+#define FX_BLEND_SCREEN    2
+#define FX_BLEND_OVERLAY   3
+#define FX_BLEND_NUM       4
 #define FX_GLOSS_SIZE   50  /* what the gloss starts with: how far down, */
 #define FX_GLOSS_CURVE  100 /* and its edge, curved down */
 #define FX_INNER_MOVE   2   /* what the inner shadow starts with: right */
@@ -35,6 +40,8 @@ struct FxParams
     uint32_t outlinecolor;  /* 0x00RRGGBB */
     int fade;               /* percent taken off the opacity of all of it,
                                0 = as it is, 100 = nothing is seen */
+    int blend;              /* FX_BLEND_...: how the layer's colours mix with
+                               the layers below; FxApply leaves it out */
     int tint;               /* how much of the tint, percent, 0 = none */
     uint32_t tintcolor;     /* 0x00RRGGBB */
     int bevel;              /* width of the bevel's edge in pixels, */
@@ -122,7 +129,7 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
 #define LFX_GLOW        2
 #define LFX_SHADOW      4
 #define LFX_OUTLINE     8
-#define LFX_OPACITY     16  /* p.fade */
+#define LFX_OPACITY     16  /* p.fade and p.blend */
 #define LFX_TINT        32
 #define LFX_BEVEL       64
 #define LFX_COLOURS     128 /* hue, saturation, contrast */
@@ -136,8 +143,38 @@ struct LayerFx
     uint32_t on;            /* LFX_... */
 };
 
-/* TRUE when it draws anything. */
+/* TRUE when it draws anything: the layer's look is not its pixels. */
 int LayerFxActive(const struct LayerFx *f);
+/* Its blend mode, FX_BLEND_NORMAL when that is off. It is not in the
+   layer's look: whoever puts the layers together uses it. */
+int LayerFxBlend(const struct LayerFx *f);
+
+/* Pixel s of a layer, about to go over pixel d of those below: s with
+   its colour mixed with d's (both ARGB, straight alpha). As much as
+   there is of d: over nothing s stays as it is. Its alpha stays. */
+static inline uint32_t FxBlendPixel(uint32_t d, uint32_t s, int mode)
+{
+    uint32_t da = d >> 24, out = s & 0xFF000000;
+    int k;
+
+    if (mode == FX_BLEND_NORMAL || da == 0 || out == 0)
+        return s;
+    for (k = 0; k < 24; k += 8)
+    {
+        uint32_t b = (d >> k) & 0xFF, c = (s >> k) & 0xFF, m;
+
+        if (mode == FX_BLEND_MULTIPLY)
+            m = (b * c + 127) / 255;
+        else if (mode == FX_BLEND_SCREEN)
+            m = 255 - ((255 - b) * (255 - c) + 127) / 255;
+        else if (b < 128)
+            m = (2 * b * c + 127) / 255;
+        else
+            m = 255 - (2 * (255 - b) * (255 - c) + 127) / 255;
+        out |= ((c * (255 - da) + m * da + 127) / 255) << k;
+    }
+    return out;
+}
 /* TRUE when it is not all zero, so a project file must keep it. */
 int LayerFxStored(const struct LayerFx *f);
 /* The values FxApply needs: the effects that are off left out, size
@@ -163,10 +200,10 @@ int LayerFxReach(const struct LayerFx *f);
    brightness, glow, shadow x, y, softness, colour, outline width,
    outline colour, fade, tint, tint colour, bevel, its strength, angle
    and direction, hue, saturation, contrast, the inner shadow's strength, x,
-   y, softness and colour, the gloss's strength, size and curve; from the outline on since 2.0 beta 3). Unpack takes `n`
+   y, softness and colour, the gloss's strength, size and curve, the blend mode; from the outline on since 2.0 beta 3). Unpack takes `n`
    words, as many as the file has: missing ones are 0 and extra ones are
    left out; values out of range are brought into it. */
-#define LFX_WORDS       27
+#define LFX_WORDS       28
 void LayerFxPack(const struct LayerFx *f, uint8_t *out);
 void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
 

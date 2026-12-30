@@ -1029,7 +1029,8 @@ void CProject :: SharedFx(int i)
 
 BOOL CProject :: LayerHasFx(int i)
 {
-    return LayerFxActive(&m_layer[i]->fx[0]) || LayerFxActive(&m_layer[i]->fx[1]);
+    return LayerFxActive(&m_layer[i]->fx[0]) || LayerFxActive(&m_layer[i]->fx[1]) ||
+        LayerFxBlend(&m_layer[i]->fx[0]) || LayerFxBlend(&m_layer[i]->fx[1]);
 }
 
 BOOL CProject :: LayerFxPixels(int i, int state, uint32 *out)
@@ -1164,6 +1165,7 @@ void CProject :: Compose(int state, int lo, int hi, int x0, int y0, int x1, int 
     for (i = lo; i < hi; i++)
     {
         const uint32 *src;
+        int blend = LayerFxBlend(&m_layer[i]->fx[state]);
 
         if (m_layer[i]->hidden)
             continue;
@@ -1175,7 +1177,11 @@ void CProject :: Compose(int state, int lo, int hi, int x0, int y0, int x1, int 
         }
         for (y = y0; y <= y1; y++)
             for (x = x0; x <= x1; x++)
-                out[y * LSIZE + x] = OverPixel(out[y * LSIZE + x], src[y * LSIZE + x]);
+            {
+                uint32 *d = &out[y * LSIZE + x], c = src[y * LSIZE + x];
+
+                *d = OverPixel(*d, blend ? FxBlendPixel(*d, c, blend) : c);
+            }
     }
 }
 

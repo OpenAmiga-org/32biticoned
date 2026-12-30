@@ -38,7 +38,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Shared layers      " LINK Shared}  One layer used by many icons
    @{" Effects            " LINK Effects}  Colours, tint, brightness, bevel,
                            inner shadow, gloss, outline, glow,
-                           shadow, opacity
+                           shadow, opacity, blend modes
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -769,7 +769,10 @@ The buttons above the list:
                first; Undo on the lower layer takes the merge back,
                but the merged layer itself is gone. The upper
                layer goes on as it looks: its effects are written
-               into the merged pixels. The lower layer keeps its
+               into the merged pixels. A blend mode then only works
+               on the layer below it, not on layers further down:
+               where the lower layer is see-through, the picture
+               can look quite different (the request says so). The lower layer keeps its
                own effects, which then work on the merged pixels.
                When either layer has effects, the request says so.
                Merged into a @{"text layer" LINK Text}, that layer
@@ -1232,7 +1235,9 @@ what it did and names the icons it left out or could not change.
                     selected one or both. Each effect (Colours,
                     Tint, Brightness, Bevel, Inner shadow, Gloss,
                     Outline, Glow, Shadow, Opacity) is left as it is, set to the values given, or turned off; changing a value
-                    sets it. Only icons with a .iced file have layers
+                    sets it. Blend has a choice of its own: setting only
+                    the opacity leaves the layers' blend modes as they
+                    are, and the other way round. Only icons with a .iced file have layers
                     with effects: use Make layered first.
                     A @{"shared layer" LINK Shared} is changed only when
                     you choose it from the list, not as the top or
@@ -1307,7 +1312,7 @@ pixels and the effects.
    On a @{"shared layer" LINK Shared} an effect that is not ticked is the
    shared file's: @{b}From shared layer@{ub} beside it says that the file
    has it. Ticked, this icon has its own, starting from the file's
-   values; at 0 it has none (Opacity: at 100%). Apply is off for a
+   values; at 0 it has none (Opacity: at 100%, Blend at Normal). Apply is off for a
    shared layer.
 
 Tick an effect to switch it on: its sliders, its colour and its
@@ -1403,6 +1408,16 @@ layer: there it goes back to the file's settings).
                 100% is as it is, 50% half see-through, 0% nothing
                 is seen. The whole layer fades as one, with its
                 outline, glow and shadow.
+                @{b}Blend@{ub} is how the layer's colours mix with the
+                layers below: @{b}Normal@{ub} covers them;
+                @{b}Multiply@{ub} makes them darker, as ink or a shadow
+                does (white is not seen); @{b}Screen@{ub} makes them
+                lighter, as light does (black is not seen);
+                @{b}Overlay@{ub} makes light parts lighter and dark parts
+                darker and keeps the colour below, which suits
+                patterns. The whole layer blends, with its outline,
+                glow and shadow. Where nothing is below, and on the
+                bottom layer, it looks as with Normal.
 
 Each effect has a @{b}Default@{ub} button:
 
@@ -1420,12 +1435,13 @@ Each effect has a @{b}Default@{ub} button:
      with AmigaOS 4; it switches brightness and glow on.
    - Shadow: the three sliders back to 0 and the shadow off (the
      colour stays; a shared layer gets its file's shadow again).
-   - Opacity: back to 100%.
+   - Opacity: back to 100%, and Blend to Normal.
 
 The effects are applied in that order: colours, tint,
 brightness, bevel, inner shadow, gloss, outline, glow, shadow, opacity. So the
 first six do not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
-opacity fades all of them.
+opacity fades all of them. Blend comes last, when the layer goes onto
+those below.
 
 The buttons at the bottom:
 
@@ -1441,7 +1457,9 @@ The buttons at the bottom:
    @{b}Apply@{ub}        Writes the chosen layer's effects, as the
                 window shows them, into its pixels on the image
                 you edit, and closes the window; it asks first.
-                Disabled while the layer has no effects on.
+                Disabled while the layer has no effects on. A blend
+                mode stays as it is: it goes by the layers below,
+                so it cannot be in the layer's own pixels.
    @{b}Cancel@{ub}       Closes the window and leaves the effects as
                 they were.
 
@@ -1887,6 +1905,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Batch actions     " LINK Projects}
    @{"Bevel             " LINK Effects}
    @{"Blur              " LINK Retouch}
+   @{"Blend modes       " LINK Effects}
    @{"Brush             " LINK Copy}
    @{"Build             " LINK Projects}
    @{"Calligraphy pen   " LINK Pen}
@@ -1922,9 +1941,11 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Marker            " LINK Pen}
    @{"Menus             " LINK Menus}
    @{"Mirror            " LINK Symmetry}
+   @{"Multiply          " LINK Effects}
    @{"Normal image      " LINK Images}
    @{"Opacity           " LINK Effects}
    @{"Outline           " LINK Effects}
+   @{"Overlay           " LINK Effects}
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
    @{"Pictures          " LINK Projects}
@@ -1935,6 +1956,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Rotate            " LINK Transform}
    @{"Saving with layers" LINK SaveLayers}
    @{"Saturation        " LINK Effects}
+   @{"Screen (blending) " LINK Effects}
    @{"Select            " LINK Copy}
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}

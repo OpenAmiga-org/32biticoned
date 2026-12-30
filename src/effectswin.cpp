@@ -45,7 +45,7 @@ enum
     FXID_BEVELON, FXID_BEVEL, FXID_BEVELSTRENGTH, FXID_BEVELANGLE, FXID_BEVELIN, FXID_BEVELDEF,
     FXID_COLOURSON, FXID_HUE, FXID_SATURATION, FXID_CONTRAST, FXID_COLOURSDEF,
     FXID_INNERON, FXID_INNER, FXID_INNERX, FXID_INNERY, FXID_INNERSOFT, FXID_INNERCOLOUR, FXID_INNERDEF,
-    FXID_GLOSSON, FXID_GLOSS, FXID_GLOSSSIZE, FXID_GLOSSCURVE, FXID_GLOSSDEF, FXID_COUNT
+    FXID_GLOSSON, FXID_GLOSS, FXID_GLOSSSIZE, FXID_GLOSSCURVE, FXID_GLOSSDEF, FXID_BLEND, FXID_COUNT
 };
 
 /* The effects as the window lists them (in the order they are applied),
@@ -65,6 +65,7 @@ static const struct {uint32_t bit; int on; const char *name;} fxkind[FXK_NUM] =
     {LFX_SHADOW, FXID_SHADOWON, "Shadow"},
     {LFX_OPACITY, FXID_OPACITYON, "Opacity (%)"}
 };
+static STRPTR fxblendnames[] = {(STRPTR)"Normal", (STRPTR)"Multiply", (STRPTR)"Screen", (STRPTR)"Overlay", NULL};
 /* The colour buttons, and their effects. */
 enum {FXC_SHADOW, FXC_OUTLINE, FXC_TINT, FXC_INNER, FXC_NUM};
 static const struct {int id, kind;} fxcolour[FXC_NUM] =
@@ -91,6 +92,7 @@ struct FxLayer
     struct LayerFx file;    /* shared: its file's effects */
     char label[SHAREDNAMELEN + 12];     /* in the chooser */
     BOOL ok;                /* dst holds the effects (not out of memory) */
+    int blend;              /* how it goes onto the layers below */
 };
 
 struct FxState
@@ -102,6 +104,8 @@ struct FxState
                                (the chooser's entries) */
     uint32_t *below, *above;    /* the visible layers under and over the
                                chosen one, with their effects */
+    BOOL oneabove;          /* one over it has a blend mode: those go on
+                               one by one, `above` is not used */
     uint32_t color;         /* the current colour when the window opened:
                                the shadow colour of layers with no
                                effects, the tint of those with none */
@@ -125,6 +129,7 @@ static BOOL FxSame(const struct LayerFx *a, const struct LayerFx *b)
         a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
         a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor &&
         a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade &&
+        a->p.blend == b->p.blend &&
         a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor &&
         a->p.bevel == b->p.bevel && a->p.bevelstrength == b->p.bevelstrength &&
         a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
@@ -139,6 +144,12 @@ static inline uint32_t FxPixel(const struct FxLayer *l, int k)
     return (l->dst != NULL && l->ok) ? l->dst[k] : l->src[k];
 }
 
+/* Layer l's pixel k on top of c. */
+static inline uint32_t FxOver(uint32_t c, const struct FxLayer *l, int k)
+{
+    return OverPixel(c, FxBlendPixel(c, FxPixel(l, k), l->blend));
+}
+
 /* Puts the visible layers under and over the chosen one together, each
    with its effects: again when another layer is chosen or the others
    change, so a slider only redoes the chosen layer. */
@@ -146,6 +157,10 @@ static void FxStack(struct FxState *fx)
 {
     int x, y, i;
 
+    fx->oneabove = FALSE;
+    for (i = fx->sel + 1; i < fx->n; i++)
+        if (!fx->layer[i].hidden && fx->layer[i].blend)
+            fx->oneabove = TRUE;
     for (y = 0; y < fx->pv.h; y++)
         for (x = 0; x < fx->pv.w; x++)
         {
@@ -156,7 +171,7 @@ static void FxStack(struct FxState *fx)
                 if (i != fx->sel && !fx->layer[i].hidden)
                 {
                     if (i < fx->sel)
-                        b = OverPixel(b, FxPixel(&fx->layer[i], k));
+                        b = FxOver(b, &fx->layer[i], k);
                     else
                         a = OverPixel(a, FxPixel(&fx->layer[i], k));
                 }
@@ -169,14 +184,22 @@ static void FxStack(struct FxState *fx)
    others. */
 static void FxCompose(struct FxState *fx)
 {
-    int x, y;
+    int x, y, i;
 
     for (y = 0; y < fx->pv.h; y++)
         for (x = 0; x < fx->pv.w; x++)
         {
             int k = y * 256 + x;
 
-            fx->pv.comp[k] = OverPixel(OverPixel(fx->below[k], FxPixel(&fx->layer[fx->sel], k)), fx->above[k]);
+            uint32_t c = FxOver(fx->below[k], &fx->layer[fx->sel], k);
+
+            if (!fx->oneabove)
+                c = OverPixel(c, fx->above[k]);
+            else
+                for (i = fx->sel + 1; i < fx->n; i++)
+                    if (!fx->layer[i].hidden)
+                        c = FxOver(c, &fx->layer[i], k);
+            fx->pv.comp[k] = c;
         }
 }
 
@@ -499,6 +522,8 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     f->p.outlinecolor = ocolor;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_OPACITY], &v);
     f->p.fade = 100 - (int32)v;
+    IIntuition->GetAttr(CHOOSER_Selected, gad[FXID_BLEND], &v);
+    f->p.blend = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_TINT], &v);
     f->p.tint = (int32)v;
     f->p.tintcolor = tcolor;
@@ -594,7 +619,7 @@ static void FxRows(struct FxState *fx, struct Window *win, const struct LayerFx 
             struct LayerFx one = l->file;
 
             one.on &= fxkind[k].bit;
-            noted = LayerFxActive(&one) != 0;
+            noted = LayerFxActive(&one) || LayerFxBlend(&one);
         }
         if (open != fx->open[k])
         {
@@ -635,6 +660,7 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
     FxAttr(fx, gad[FXID_SHADOWY], win, FXK_SHADOW, SLIDER_Level, f->p.shadowy);
     FxAttr(fx, gad[FXID_SHADOWSOFT], win, FXK_SHADOW, SLIDER_Level, f->p.shadowsoft);
     FxAttr(fx, gad[FXID_OPACITY], win, FXK_OPACITY, SLIDER_Level, 100 - f->p.fade);
+    FxAttr(fx, gad[FXID_BLEND], win, FXK_OPACITY, CHOOSER_Selected, f->p.blend);
     FxPen(fx, gad, win, FXC_SHADOW, f->p.shadowcolor);
     FxPen(fx, gad, win, FXC_OUTLINE, f->p.outlinecolor);
     FxPen(fx, gad, win, FXC_TINT, f->p.tintcolor);
@@ -655,6 +681,7 @@ static BOOL FxRun(struct FxState *fx, struct FxLayer *l, const struct LayerFx *f
     if (l->shared)
         LayerFxMerge(&m, &l->file, f);
     LayerFxParams(&m, &p);
+    l->blend = p.blend;
     if (l->dst == NULL && (l->dst = (uint32_t *)calloc(256 * 256, 4)) == NULL)
         return l->ok = FALSE;
     return l->ok = FxApply(l->src, l->dst, fx->pv.w, fx->pv.h, 256, &p) != 0;
@@ -949,6 +976,7 @@ void CGUI :: Effects()
             FxGlossStart(&l->orig);
         }
         l->hist[0] = l->orig;
+        l->blend = LayerFxBlend(m_proj->GetLayerFx(i, m_state));
         if (!l->hidden && LayerFxActive(m_proj->GetLayerFx(i, m_state)))
             FxRun(fx, l, &l->orig);
     }
@@ -1117,8 +1145,21 @@ void CGUI :: Effects()
         CHILD_CacheDomain, FALSE,
         LAYOUT_AddImage, FxBar(),
         CHILD_WeightedHeight, 0,
-        LAYOUT_AddChild, FxRowGroup(fx, gad, FXK_OPACITY, switchw,
-            FxOneSlider(gad, FxSlider(gad, FXID_OPACITY, 0, 100, 100), FXID_OPACITYDEF, "D_efault")),
+        LAYOUT_AddChild, FxRowGroup(fx, gad, FXK_OPACITY, switchw, HGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_AddChild, FxSlider(gad, FXID_OPACITY, 0, 100, 100),
+                LAYOUT_AddChild, gad[FXID_BLEND] = ChooserObject,
+                    GA_ID, FXID_BLEND,
+                    GA_RelVerify, TRUE,
+                    CHOOSER_LabelArray, fxblendnames,
+                    CHOOSER_Selected, 0,
+                EndObject,
+                CHILD_Label, LabelObject, LABEL_Text, "Blend", LabelEnd,
+            EndObject,
+            LAYOUT_AddChild, FxButton(gad, FXID_OPACITYDEF, "D_efault"),
+            CHILD_WeightedWidth, 0,
+            CHILD_WeightedHeight, 0,
+        EndObject),
         CHILD_WeightedHeight, 0,
         CHILD_CacheDomain, FALSE,
         LAYOUT_AddChild, SpaceObject, EndObject,
@@ -1237,6 +1278,7 @@ void CGUI :: Effects()
                     case FXID_SHADOWSOFT:
                     case FXID_OUTLINE:
                     case FXID_OPACITY:
+                    case FXID_BLEND:
                     case FXID_TINT:
                     case FXID_BEVEL:
                     case FXID_BEVELSTRENGTH:
@@ -1281,7 +1323,7 @@ void CGUI :: Effects()
                         break;
                     case FXID_OPACITYDEF:
                         FxGet(fx, gad, &p);
-                        p.p.fade = 0;
+                        p.p.fade = p.p.blend = 0;
                         FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad);
@@ -1450,7 +1492,7 @@ void CGUI :: Effects()
                         FxGet(fx, gad, &p);
                         p.on = 0;
                         p.p.brightness = p.p.glow = p.p.shadowx = p.p.shadowy = p.p.shadowsoft = 0;
-                        p.p.outline = p.p.fade = p.p.tint = 0;
+                        p.p.outline = p.p.fade = p.p.blend = p.p.tint = 0;
                         p.p.bevel = FX_BEVEL_SIZE;
                         p.p.bevelstrength = p.p.bevelangle = p.p.bevelin = 0;
                         p.p.hue = p.p.saturation = p.p.contrast = 0;
@@ -1470,7 +1512,10 @@ void CGUI :: Effects()
                     case FXID_APPLY:
                         /* Use, then the chosen layer's effects go into
                            its pixels (ApplyEffects, below). */
-                        if (Ask(win, "This will apply the effects to the image data for this layer.",
+                        FxGet(fx, gad, &p);
+                        if (Ask(win, LayerFxBlend(&p) ? "This will apply the effects to the image data for this layer.\n"
+                            "Its blend mode stays a setting: it goes by the layers below." :
+                            "This will apply the effects to the image data for this layer.",
                             "Apply|Cancel", NULL) != 0)
                             use = apply = TRUE, done = TRUE;
                         break;
@@ -1535,7 +1580,7 @@ void CGUI :: Effects()
             /* Nothing at all: stored as none, so that the project file
                needs no effects for it. */
             if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
-                f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0 && f.p.fade == 0 && f.p.tint == 0 &&
+                f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0 && f.p.fade == 0 && f.p.blend == 0 && f.p.tint == 0 &&
                 f.p.bevel == 0 && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0 &&
                 f.p.hue == 0 && f.p.saturation == 0 && f.p.contrast == 0 &&
                 f.p.inner == 0 && f.p.innerx == 0 && f.p.innery == 0 && f.p.innersoft == 0 &&

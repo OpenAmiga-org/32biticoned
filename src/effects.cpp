@@ -37,6 +37,7 @@ void FxReset(struct FxParams *p)
     p->outline = 0;
     p->outlinecolor = 0x000000;
     p->fade = 0;
+    p->blend = FX_BLEND_NORMAL;
     p->tint = 0;
     p->tintcolor = 0x000000;
     p->bevel = 0;
@@ -1095,11 +1096,16 @@ int LayerFxActive(const struct LayerFx *f)
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
 
+int LayerFxBlend(const struct LayerFx *f)
+{
+    return (f->on & LFX_OPACITY) ? f->p.blend : FX_BLEND_NORMAL;
+}
+
 int LayerFxStored(const struct LayerFx *f)
 {
     return f->on != 0 || f->p.brightness != 0 || f->p.glow != 0 || f->p.shadowx != 0 ||
         f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0 ||
-        f->p.outline != 0 || f->p.outlinecolor != 0 || f->p.fade != 0 ||
+        f->p.outline != 0 || f->p.outlinecolor != 0 || f->p.fade != 0 || f->p.blend != 0 ||
         f->p.tint != 0 || f->p.tintcolor != 0 ||
         f->p.bevel != 0 || f->p.bevelstrength != 0 || f->p.bevelangle != 0 || f->p.bevelin != 0 ||
         f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0 ||
@@ -1125,7 +1131,10 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
         p->outline = f->p.outline;
     p->outlinecolor = f->p.outlinecolor;
     if (f->on & LFX_OPACITY)
+    {
         p->fade = f->p.fade;
+        p->blend = f->p.blend;
+    }
     if (f->on & LFX_TINT)
         p->tint = f->p.tint;
     p->tintcolor = f->p.tintcolor;
@@ -1183,7 +1192,10 @@ static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits
         f->p.outlinecolor = p->outlinecolor;
     }
     if (bits & LFX_OPACITY)
+    {
         f->p.fade = p->fade;
+        f->p.blend = p->blend;
+    }
     if (bits & LFX_TINT)
     {
         f->p.tint = p->tint;
@@ -1335,6 +1347,7 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[24] = (uint32_t)f->p.gloss;
     v[25] = (uint32_t)f->p.glosssize;
     v[26] = (uint32_t)f->p.glosscurve;
+    v[27] = (uint32_t)f->p.blend;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -1385,4 +1398,6 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
     f->p.gloss = inrange((int32_t)v[24], 0, 100);
     f->p.glosssize = inrange((int32_t)v[25], 0, 100);
     f->p.glosscurve = inrange((int32_t)v[26], -100, 100);
+    /* One it does not know (from a later version): none. */
+    f->p.blend = v[27] < FX_BLEND_NUM ? (int)v[27] : FX_BLEND_NORMAL;
 }

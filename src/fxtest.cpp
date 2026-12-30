@@ -23,7 +23,16 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
         a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast &&
         a->p.inner == b->p.inner && a->p.innerx == b->p.innerx && a->p.innery == b->p.innery &&
         a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor &&
-        a->p.gloss == b->p.gloss && a->p.glosssize == b->p.glosssize && a->p.glosscurve == b->p.glosscurve;
+        a->p.gloss == b->p.gloss && a->p.glosssize == b->p.glosssize && a->p.glosscurve == b->p.glosscurve &&
+        a->p.blend == b->p.blend;
+}
+
+static uint32_t rnd(void)
+{
+    static uint32_t v = 2463534242u;
+
+    v ^= v << 13; v ^= v >> 17; v ^= v << 5;
+    return v;
 }
 
 int main()
@@ -464,6 +473,67 @@ int main()
         CHECK(b.p.inner == 0 && !LayerFxActive(&b), "without its words: none");
         a.p.innerx = a.p.innery = a.p.innersoft = 0;
         CHECK(!LayerFxActive(&a), "not moved, not soft: nothing");
+    }
+
+    /* Blend modes: against the formula, and what they must leave alone. */
+    {
+        int i, m, k, bad = 0, alpha = 0;
+        struct LayerFx own, out;
+
+        for (i = 0; i < 200000; i++)
+        {
+            uint32_t d = rnd(), s = rnd(), o;
+
+            m = i % FX_BLEND_NUM;
+            if (i % 7 == 0) d |= 0xFF000000;
+            if (i % 11 == 0) d &= 0xFFFFFF;
+            o = FxBlendPixel(d, s, m);
+            alpha += (o >> 24) != (s >> 24);
+            for (k = 0; k < 24 && (s >> 24) != 0; k += 8)
+            {
+                double b = (d >> k & 255) / 255.0, c = (s >> k & 255) / 255.0, a1 = (d >> 24) / 255.0;
+                double w = m == 0 ? c : m == 1 ? b * c : m == 2 ? 1 - (1 - b) * (1 - c) : b < 0.5 ? 2 * b * c : 1 - 2 * (1 - b) * (1 - c);
+
+                w = ((1 - a1) * c + a1 * w) * 255;
+                bad += w - (double)(o >> k & 255) > 1.01 || (double)(o >> k & 255) - w > 1.01;
+            }
+        }
+        CHECK(bad == 0 && alpha == 0, "blend: as the formula, the alpha stays");
+        for (bad = 0, i = 0; i < 256; i++)
+        {
+            uint32_t g = 0xFF000000 | i * 0x10101;
+
+            bad += FxBlendPixel(g, 0xFFFFFFFF, FX_BLEND_MULTIPLY) != g || FxBlendPixel(g, 0xFF000000, FX_BLEND_MULTIPLY) != 0xFF000000;
+            bad += FxBlendPixel(g, 0xFF000000, FX_BLEND_SCREEN) != g || FxBlendPixel(g, 0xFFFFFFFF, FX_BLEND_SCREEN) != 0xFFFFFFFF;
+            bad += FxBlendPixel(0, g, FX_BLEND_OVERLAY) != g || FxBlendPixel(0xFF000000, g, FX_BLEND_OVERLAY) != 0xFF000000 ||
+                FxBlendPixel(0xFFFFFFFF, g, FX_BLEND_OVERLAY) != 0xFFFFFFFF;
+        }
+        CHECK(bad == 0, "white and black exact, over nothing as it is");
+        memset(&a, 0, sizeof(a));
+        a.p.blend = FX_BLEND_SCREEN;
+        CHECK(LayerFxBlend(&a) == 0 && LayerFxStored(&a), "blend off: kept, not used");
+        a.on = LFX_OPACITY;
+        CHECK(LayerFxBlend(&a) == FX_BLEND_SCREEN && !LayerFxActive(&a) && LayerFxReach(&a) == 0, "blend is not in the layer's look");
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "blend round trip");
+        LayerFxUnpack(&b, buf, 27);
+        CHECK(LayerFxBlend(&b) == 0, "without its word: normal");
+        buf[27 * 4 + 3] = 9;
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(LayerFxBlend(&b) == 0, "a mode it does not know: normal");
+        /* A shared layer: its file's mode, or the icon's own. */
+        memset(&own, 0, sizeof(own));
+        LayerFxMerge(&out, &a, &own);
+        CHECK(LayerFxBlend(&out) == FX_BLEND_SCREEN, "shared: the file's blend");
+        own.on = LFX_OPACITY;
+        LayerFxMerge(&out, &a, &own);
+        CHECK(LayerFxBlend(&out) == 0, "shared: its own, normal");
+        own.on = 0;
+        LayerFxFill(&own, &a);
+        CHECK(own.p.blend == FX_BLEND_SCREEN, "shared: shown before it is ticked");
+        LayerFxClean(&own);
+        CHECK(!LayerFxStored(&own), "shared: not kept");
     }
 
     /* Gloss: over the top of the drawing, wherever that is. */

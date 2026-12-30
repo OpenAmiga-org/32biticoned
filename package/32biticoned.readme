@@ -42,7 +42,7 @@ The source code, test versions and bug reports are at
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
 - Live effects per layer (colours, tint, brightness, bevel, inner
-  shadow, gloss, outline, glow, shadow, opacity) and a Transform window (size, rotation, flips, moves).
+  shadow, gloss, outline, glow, shadow, opacity, blend modes) and a Transform window (size, rotation, flips, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -284,6 +284,9 @@ left out: they are not shown, offered or changed.
   shadow off.
 - Opacity: how solid the layer is, from 100% to 0%, for badges and
   overlays. The layer fades as one, with its outline, glow and shadow.
+  Blend, on the same line, is how the layer's colours mix with the
+  layers below: Normal, Multiply (darker, as ink), Screen (lighter, as
+  light) or Overlay (more contrast, for patterns).
 
 The effects are applied in that order (colours, tint,
 brightness, bevel, inner shadow, gloss, outline, glow, shadow, opacity), so
@@ -376,6 +379,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Bevel effect: a light and a dark edge that make a layer look raised
   or pressed in, with a size, a strength and the light's angle (also
   in Batch > Effects).
+- Blend modes: a layer can multiply, screen or overlay the layers below
+  (with the Opacity effect, also in Batch > Effects).
 - Gloss effect: a white shine over the upper part of a layer, with a
   straight or curved edge (also in Batch > Effects).
 - Inner shadow effect: a shadow inside a layer's edges, or an inner glow

@@ -723,7 +723,7 @@ void CGUI :: MergeLayer()
     struct IconLayer *l;
     struct Window *win;
     uint32 *upper, *lower;
-    int cur, s, oldstate, oldalpha, x, y, w, h;
+    int cur, s, oldstate, oldalpha, x, y, w, h, blend[2];
     BOOL ok = TRUE, upperfx, lowerfx;
     struct EasyStruct es =
     {
@@ -741,8 +741,8 @@ void CGUI :: MergeLayer()
         "%s", "Merge|Cancel"
     };
     const char *fxtext;
-    char note[400];
-    BOOL lowertext;
+    char note[700];
+    BOOL lowertext, blends = FALSE;
 
     /* Both layers must be shown: merging changes what is seen. */
     if (m_proj == NULL || (cur = m_proj->GetCurLayer()) == 0 ||
@@ -762,6 +762,14 @@ void CGUI :: MergeLayer()
         "The text layer below becomes an ordinary layer of pixels:\n"
         "its text can no longer be edited (Undo there takes the\n"
         "merge back, then the text)." : "", lowertext && (upperfx || lowerfx) ? "\n\n" : "", fxtext);
+    /* A blend mode can only go by the pixels of the layer below. */
+    for (s = 0; s < cur - 1; s++)
+        blends = blends || !m_proj->GetLayer(s)->hidden;
+    blends = blends && (LayerFxBlend(m_proj->GetLayerFx(cur, 0)) || LayerFxBlend(m_proj->GetLayerFx(cur, 1)));
+    if (blends)
+        strcat(note, "\n\nThe upper layer's blend mode then only works on the layer\n"
+            "below it, not on the layers under that one: where the layer\n"
+            "below is see-through, the picture can look quite different.");
     if (IIntuition->EasyRequest(win, upperfx || lowerfx || lowertext ? &esfx : &es, 0,
         m_proj->GetLayer(cur)->name, m_proj->GetLayer(cur - 1)->name,
         m_proj->GetLayer(cur - 1)->name, m_proj->GetLayer(cur)->name, note) == 0)
@@ -775,6 +783,8 @@ void CGUI :: MergeLayer()
         return;
     }
     /* The upper layer's look must be there before anything changes. */
+    for (s = 0; s < 2; s++)
+        blend[s] = LayerFxBlend(m_proj->GetLayerFx(cur, s));
     for (s = 0; s < 2; s++)
         if (LayerFxActive(m_proj->GetLayerFx(cur, s)) && !m_proj->LayerFxPixels(cur, s, upper))
         {
@@ -824,7 +834,8 @@ void CGUI :: MergeLayer()
            larger size again) too; the effects only reach w x h. */
         for (y = 0; y < SIZE; y++)
             for (x = 0; x < SIZE; x++)
-                lower[y * SIZE + x] = OverPixel(lower[y * SIZE + x], upper[y * SIZE + x]);
+                lower[y * SIZE + x] = OverPixel(lower[y * SIZE + x],
+                    FxBlendPixel(lower[y * SIZE + x], upper[y * SIZE + x], blend[s]));
         if (StoreRegion(lower, SIZE, 0, 0, SIZE, SIZE))
             WriteRegion(lower, SIZE, 0, 0, SIZE, SIZE);
         else
@@ -861,7 +872,8 @@ void CGUI :: MergeLayer()
 }
 
 /* Writes the current layer's effects on the current image into its
-   pixels and turns them off: two undo steps, the effects first. */
+   pixels and turns them off: two undo steps, the effects first. The
+   blend mode stays: it goes by the layers below. */
 void CGUI :: ApplyEffects()
 {
     struct LayerFx none, old;
@@ -891,6 +903,11 @@ void CGUI :: ApplyEffects()
     }
     memset(&none, 0, sizeof(none));
     old = *m_proj->GetLayerFx(cur, m_state);
+    if (LayerFxBlend(&old))
+    {
+        none.on = LFX_OPACITY;
+        none.p.blend = LayerFxBlend(&old);
+    }
     if (StoreEffects(&old, &none))
     {
         /* Without memory for the pixels' undo step the effects come back. */

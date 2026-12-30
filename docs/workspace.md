@@ -1023,6 +1023,15 @@ Each step is useful on its own.
         icon's own (that would change 12i, where an icon keeps only a
         shared layer's place in the stack and whether it is shown).
       - Blend modes per layer: multiply, screen, overlay.
+        (Done 2026-12-30, as decided by the user) A chooser Blend with
+        the Opacity effect, under its one tick: per image, on shared
+        layers too, and in Batch > Effects. The whole layer blends, with
+        its outline, glow and shadow. Over nothing it is as Normal.
+        Merge writes it into the merged pixels (it then only works on the
+        layer below; the request says so when there are more under it);
+        Apply keeps it as a setting. In Batch it has a choice of its own,
+        so setting an opacity leaves the blend modes, and the reverse. The Transform window's preview has no effects, so no
+        blend mode either.
     - 14d. Transformations:
       - Skew and perspective, in the Transform window.
       - Trim: crop to the content (transparent edges off), and centre
