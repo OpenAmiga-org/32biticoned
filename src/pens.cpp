@@ -93,6 +93,9 @@ static int Flat(unsigned char *mask, int stride, int w, int h, const struct Pen 
         {
             double d = -1.0;
 
+            /* Mostly painted by the segments before: a shape has hundreds. */
+            if (mask[y * stride + x] == 255)
+                continue;
             if (fabs(area) > 1e-9)
             {
                 /* x, y = a + s * (b - a) + t * n: inside for s 0 to 1
@@ -119,7 +122,7 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
     double ax, double ay, double bx, double by, int box[4])
 {
     double r = pen->size / 2.0, o = (pen->size & 1) ? 0.0 : 0.5;
-    int x, y;
+    int x, y, full = 255;
 
     if (pen->size == 1 && (pen->type == PEN_DITHER ||
         ((pen->type == PEN_PEN || pen->type == PEN_CALLIGRAPHY) && !pen->aa)))
@@ -129,11 +132,20 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
         return Flat(mask, stride, w, h, pen, ax, ay, bx, by, box);
     if (!Clip(box, lesser(ax, bx), lesser(ay, by), greater(ax, bx), greater(ay, by), r + 1, w, h))
         return 0;
+    /* The most the pen gives. */
+    if (pen->type == PEN_AIR || pen->type == PEN_MARKER)
+        full = (int)(pen->value / 100.0 * 255.0 + 0.5);
     for (y = box[1]; y <= box[3]; y++)
         for (x = box[0]; x <= box[2]; x++)
         {
-            double d = Distance(x, y, ax, ay, bx, by), c;
+            double d, c;
 
+            /* Mostly painted by the segments before: a shape has hundreds. */
+            if (mask[y * stride + x] >= full)
+                continue;
+            d = Distance(x, y, ax, ay, bx, by);
+            if (d >= r + 0.5)
+                continue;
             switch (pen->type)
             {
             case PEN_SOFT:

@@ -1589,7 +1589,7 @@ void CGUI :: UpdatePenPanel()
         page = 0;
     }
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    /* The pages share the size, the corner radius and anti-alias. */
+    /* The pages share these settings. */
     if (m_penshown >= 0)
     {
         page = PENPAGE_FIRST + m_penshown;
@@ -1597,6 +1597,8 @@ void CGUI :: UpdatePenPanel()
         if (g->type != NULL)
             IIntuition->SetGadgetAttrs(g->type, win, NULL, CHOOSER_Selected, PenType(), TAG_DONE);
         IIntuition->SetGadgetAttrs(g->size, win, NULL, SLIDER_Level, m_pensize, TAG_DONE);
+        if (g->value != NULL)
+            IIntuition->SetGadgetAttrs(g->value, win, NULL, SLIDER_Level, m_penvalue[PenType()], TAG_DONE);
         if (g->corner != NULL)
             IIntuition->SetGadgetAttrs(g->corner, win, NULL, SLIDER_Level, m_corner, TAG_DONE);
         if (g->aa != NULL)

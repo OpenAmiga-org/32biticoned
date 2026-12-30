@@ -367,7 +367,8 @@ only.
 @{b}Pens@{ub}
 
 With Freehand, Freehand dots, Eraser, Line, Rectangle, Ellipse and
-Polygon you choose below the previews what the tool paints with:
+Polygon you choose below the previews what the tool paints with; the
+list shows a sample of each:
 
    @{b}Pen@{ub}                An even line. @{b}Anti-alias@{ub} makes its edges
                       smooth.

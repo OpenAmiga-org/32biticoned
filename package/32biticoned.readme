@@ -333,7 +333,8 @@ FreeType Project (https://freetype.org). All rights reserved.
   anti-alias. The filled polygon can be smooth too, with Anti-alias.
 - Pens for the drawing tools and the Eraser, chosen below the previews:
   Pen, Soft pen, Airbrush (builds up while it is held), Marker,
-  Calligraphy pen and Dither pen. The Eraser remembers its own.
+  Calligraphy pen and Dither pen, each with a sample in the list. The
+  Eraser remembers its own.
 - Pen sizes up to 32 (16 before).
 - The buttons that move a layer up and down are in the row with the other
   layer buttons, which leaves more room for the list.

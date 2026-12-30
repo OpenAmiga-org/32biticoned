@@ -83,7 +83,7 @@ struct PenGads
 #define CORNER_MAX 32    /* the rectangle tools' corner radius */
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
-#define MAXIMAGES 96
+#define MAXIMAGES 112
 
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 32
@@ -339,6 +339,7 @@ private:
         struct Gadget *m_penpage, *m_cropgad;
         int     m_corner;               /* the rectangle tools' corner radius, 0 - CORNER_MAX */
         struct PenGads m_pengads[PENPAGES];
+        struct List m_penlabels;        /* the pens' names, with samples */
         int     m_penshown;             /* the page shown, or -1 */
         uint16_t *m_air;                /* 256 x 256: the Airbrush's coverage, finer than m_smask */
         double  m_airx, m_airy;         /* its last puff */
@@ -706,6 +707,10 @@ public:
 private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
         Object *MakeImage(const char *name, const char *selname);
+        Object *AddImage(struct BitMap *bm, struct BitMap *selbm, uint32 w, uint32 h);
+        Object *PenSample(int pen);
+        void    MakePenLabels();
+        void    FreePenLabels();
         Object *ToolbarImage(int which);
         void    FreeImages();
         void    FreeStateLabels();
@@ -911,6 +916,7 @@ public:
                 m_stateradio = NULL;
                 m_previewflip = -1;
                 IExec->NewList(&m_statelabels);
+                IExec->NewList(&m_penlabels);
                 m_undobm[0] = m_undobm[1] = NULL;
                 IExec->NewList(&m_tablabels);
         }

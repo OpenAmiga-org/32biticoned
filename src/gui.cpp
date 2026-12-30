@@ -22,6 +22,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <string.h>
+#include <math.h>
 #include <proto/intuition.h>
 #include <proto/keymap.h>
 #include <proto/gadtools.h>
@@ -33,6 +34,7 @@
 #include <datatypes/pictureclass.h>
 #include <gadgets/radiobutton.h>
 #include <proto/radiobutton.h>
+#include <proto/chooser.h>
 #include <images/bitmap.h>
 #include <proto/bitmap.h>
 
@@ -2792,7 +2794,89 @@ Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL pu
 static const char *brushmodes[] = {"Normal", "Replace", "Colour", "Erase", "Behind", NULL};
 static const char *gradshapes[] = {"Linear", "Radial", NULL};
 /* As PEN_... (pens.h). */
-static const char *pentypes[] = {"Pen", "Soft pen", "Airbrush", "Marker", "Calligraphy pen", "Dither pen", NULL};
+static const char *pentypes[] = {"Pen", "Soft pen", "Airbrush", "Marker", "Calligraphy pen", "Dither pen"};
+
+/* A stroke of the pen as a small picture, in the text's colour, for the
+   chooser; NULL when there is no memory. */
+#define SAMPLE_W 40
+#define SAMPLE_H 16
+Object *CGUI :: PenSample(int pen)
+{
+    static const struct Pen pens[PEN_NUM] =
+    {
+        {PEN_PEN, 4, TRUE, 0}, {PEN_SOFT, 8, TRUE, 100}, {PEN_AIR, 13, TRUE, 60},
+        {PEN_MARKER, 5, TRUE, 45}, {PEN_CALLIGRAPHY, 9, TRUE, 45}, {PEN_DITHER, 7, TRUE, 0}
+    };
+    unsigned char mask[2][SAMPLE_W * SAMPLE_H];
+    uint32 argb[SAMPLE_W * SAMPLE_H], rgb[3];
+    struct BitMap *bm;
+    double x0 = 6, y0 = 7.5;
+    int i, box[4];
+
+    memset(mask, 0, sizeof(mask));
+    for (i = 1; i <= 28; i++)
+    {
+        double x = 6 + i, y = 7.5 - 3.5 * sin(i * 2 * M_PI / 28);
+
+        PenSegment(mask[0], SAMPLE_W, SAMPLE_W, SAMPLE_H, &pens[pen], x0, y0, x, y, box);
+        x0 = x;
+        y0 = y;
+    }
+    /* The marker is known by a second stroke over the first. */
+    if (pen == PEN_MARKER)
+        PenSegment(mask[1], SAMPLE_W, SAMPLE_W, SAMPLE_H, &pens[pen], 6, 7, 34, 7, box);
+    IGraphics->GetRGB32(m_s->ViewPort.ColorMap, UIPen(TEXTPEN), 1, rgb);
+    for (i = 0; i < SAMPLE_W * SAMPLE_H; i++)
+    {
+        uint32 a = mask[0][i] + (255 - mask[0][i]) * mask[1][i] / 255;
+
+        argb[i] = (a << 24) | ((rgb[0] >> 24) << 16) | ((rgb[1] >> 24) << 8) | (rgb[2] >> 24);
+    }
+    if ((bm = IGraphics->AllocBitMapTags(SAMPLE_W, SAMPLE_H, 32,
+        BMATags_PixelFormat, PIXF_A8R8G8B8,
+        BMATags_Clear, TRUE,
+    TAG_DONE)) == NULL)
+        return NULL;
+    IGraphics->BltBitMapTags(
+        BLITA_Source, argb,
+        BLITA_SrcType, BLITT_ARGB32,
+        BLITA_SrcBytesPerRow, SAMPLE_W * 4,
+        BLITA_Dest, bm,
+        BLITA_DestType, BLITT_BITMAP,
+        BLITA_Width, SAMPLE_W,
+        BLITA_Height, SAMPLE_H,
+    TAG_DONE);
+    return AddImage(bm, NULL, SAMPLE_W, SAMPLE_H);
+}
+
+/* The chooser's entries, all pages use them; made with each window, in
+   its screen's colours. */
+void CGUI :: MakePenLabels()
+{
+    struct Node *node;
+    int i;
+
+    FreePenLabels();
+    for (i = 0; i < PEN_NUM; i++)
+    {
+        Object *img = PenSample(i);
+
+        if ((node = IChooser->AllocChooserNode(
+            CNA_Text, pentypes[i],
+            img != NULL ? CNA_Image : TAG_IGNORE, img,
+        TAG_DONE)) != NULL)
+            IExec->AddTail(&m_penlabels, node);
+    }
+}
+
+/* After the window object. */
+void CGUI :: FreePenLabels()
+{
+    struct Node *node;
+
+    while ((node = IExec->RemHead(&m_penlabels)) != NULL)
+        IChooser->FreeChooserNode(node);
+}
 
 /* One of the pages with the drawing tools' settings (PENPAGES). */
 Object *CGUI :: PenPage(int page)
@@ -2827,7 +2911,7 @@ Object *CGUI :: PenPage(int page)
                 GA_ID, GADID_PENTYPE,
                 GA_RelVerify, TRUE,
                 GA_HintInfo, "What the tool paints with",
-                CHOOSER_LabelArray, pentypes,
+                CHOOSER_Labels, &m_penlabels,
                 CHOOSER_Selected, pen,
             EndObject,
             smooth ? LAYOUT_AddChild : TAG_IGNORE, aa,
@@ -3566,7 +3650,6 @@ Object *CGUI :: MakeImage(const char *name, const char *selname)
 {
     struct BitMap *bm, *selbm = NULL;
     uint32 w, h, sw = 0, sh = 0;
-    Object *img;
 
     if (m_numimages >= MAXIMAGES)
         return NULL;
@@ -3577,7 +3660,17 @@ Object *CGUI :: MakeImage(const char *name, const char *selname)
         IGraphics->FreeBitMap(selbm);
         selbm = NULL;
     }
-    img = (Object *)IIntuition->NewObject(IBitMap->BITMAP_GetClass(), NULL,
+    return AddImage(bm, selbm, w, h);
+}
+
+/* An image of bm, and selbm (or NULL) for the selected state; both are
+   freed with it (FreeImages), or here when there is none (NULL). */
+Object *CGUI :: AddImage(struct BitMap *bm, struct BitMap *selbm, uint32 w, uint32 h)
+{
+    Object *img = NULL;
+
+    if (m_numimages < MAXIMAGES)
+        img = (Object *)IIntuition->NewObject(IBitMap->BITMAP_GetClass(), NULL,
         BITMAP_Screen, m_s,
         BITMAP_BitMap, bm,
         BITMAP_Width, w,
@@ -3733,6 +3826,7 @@ int CGUI :: Setup(CConfig *cfg, CProject *proj, BOOL shown)
         }
         FreeImages();
         FreeStateLabels();
+        FreePenLabels();
         IListBrowser->FreeListBrowserList(&m_layerlabels);
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);
@@ -3770,6 +3864,7 @@ BOOL CGUI :: OpenMainWindow()
         box.Top = m_s->Height - box.Height;
     /* The close button of the tabs: a black X. */
     m_closeimage = MakeImage("PROGDIR:Images/tabclose", "PROGDIR:Images/tabclose_s");
+    MakePenLabels();
     /* The toolbox, the tabs, the view and the colours. */
     work = HGroupObject,
         LAYOUT_AddChild, CreateToolbox(),
@@ -3929,6 +4024,7 @@ void CGUI :: Shutdown()
             IClickTab->FreeClickTabNode(node);
         FreeImages();
         FreeStateLabels();
+        FreePenLabels();
         IListBrowser->FreeListBrowserList(&m_layerlabels);
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);

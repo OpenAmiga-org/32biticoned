@@ -126,7 +126,7 @@ The OpenAmiga.org project page described the goal like this:
   - Gradient tool: drag a linear or radial gradient from the current colour to a second one over what is on the layer, inside the selection when there is one.
   - Corner radius for the rectangle and the filled rectangle: rounded corners of 0 to 32 pixels, smooth with Anti-alias.
   - Polygon tool: the outline of a polygon, with the pen size and anti-alias. The filled polygon can be smooth too, with Anti-alias.
-  - Pens for the drawing tools and the Eraser, chosen below the previews: Pen, Soft pen, Airbrush (builds up while it is held), Marker, Calligraphy pen and Dither pen. The Eraser remembers its own.
+  - Pens for the drawing tools and the Eraser, chosen below the previews: Pen, Soft pen, Airbrush (builds up while it is held), Marker, Calligraphy pen and Dither pen, each with a sample in the list. The Eraser remembers its own.
   - Pen sizes up to 32 (16 before).
   - The buttons that move a layer up and down are in the row with the other layer buttons, which leaves more room for the list.
   - Undo while a polygon is being drawn drops the polygon only (it undid the step before it).

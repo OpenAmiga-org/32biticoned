@@ -919,6 +919,8 @@ Each step is useful on its own.
         - Calligraphy pen: a flat, slanted tip (Pen size, Angle,
           Anti-alias).
         - Dither pen: every other pixel, as a checkerboard (Pen size).
+        The list shows a sample stroke of each (asked for by the user
+        2026-12-30), drawn with the pens in the text's colour.
         The Eraser remembers a type of its own. Pen size goes up to 32
         (16 before). Pencil was left out at first: its grain looks like
         stray dots in small icons. The layer arrows moved into the row
