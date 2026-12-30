@@ -913,8 +913,10 @@ Each step is useful on its own.
         - Soft pen: fades out towards the edge (Pen size, Softness).
         - Airbrush: soft, builds up while held or gone over again (Pen
           size, Strength); lines and shapes get it evenly.
-        - Marker: an even, see-through layer of colour; a stroke does
-          not darken itself, the next one on top does (Pen size,
+        - Marker: see-through ink, as a real one (user 2026-12-30: yellow
+          over red must not get brighter): it multiplies the colours on
+          the layer; on clear pixels it is see-through colour. A stroke
+          does not darken itself, the next one on top does (Pen size,
           Strength).
         - Calligraphy pen: a flat, slanted tip (Pen size, Angle,
           Anti-alias).

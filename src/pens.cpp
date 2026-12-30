@@ -207,6 +207,25 @@ int PenRounded(unsigned char *mask, int stride, int w, int h, const struct Pen *
     return any;
 }
 
+uint32_t InkOver(uint32_t under, uint32_t ink, int coverage)
+{
+    double k = coverage / 255.0 * (ink >> 24) / 255.0, ba = (under >> 24) / 255.0, oa = k + ba * (1.0 - k);
+    uint32_t out;
+    int s;
+
+    if (k <= 0.0)
+        return under;
+    out = (uint32_t)(oa * 255.0 + 0.5) << 24;
+    for (s = 0; s < 24; s += 8)
+    {
+        double b = (under >> s) & 0xFF, c = (ink >> s) & 0xFF;
+
+        /* The ink alone, the ink filtering the pixel, the pixel alone. */
+        out |= (uint32_t)((k * (1.0 - ba) * c + k * ba * b * c / 255.0 + (1.0 - k) * ba * b) / oa + 0.5) << s;
+    }
+    return out;
+}
+
 int AirDab(uint16_t *air, unsigned char *mask, int stride, int w, int h, int size, double amount,
     double x, double y, int box[4])
 {

@@ -379,9 +379,12 @@ list shows a sample of each:
                       again, or hold the button without moving, for
                       more. @{b}Strength@{ub} is how much one pass gives.
                       Lines and shapes get it evenly.
-   @{b}Marker@{ub}             An even layer of see-through colour. One
-                      stroke does not darken itself; a new stroke on
-                      top does. @{b}Strength@{ub} is how strong it is.
+   @{b}Marker@{ub}             See-through ink: it colours and darkens what
+                      is on the layer and never makes it brighter, so
+                      yellow turns light blue green but leaves red
+                      red. On clear pixels it is see-through colour.
+                      One stroke does not darken itself; a new stroke
+                      on top does. @{b}Strength@{ub} is how much ink it gives.
    @{b}Calligraphy pen@{ub}    A flat tip: thick in one direction, thin in
                       the other. @{b}Angle@{ub} turns it, in degrees: 0 is
                       lying, 90 standing. It has Anti-alias too.

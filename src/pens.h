@@ -34,6 +34,12 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
 int PenRounded(unsigned char *mask, int stride, int w, int h, const struct Pen *pen,
     int x0, int y0, int x1, int y1, int radius, int box[4]);
 
+/* The Marker's ink (ARGB) over a pixel, where the pen covers it by
+   coverage (0 - 255): see-through as real ink, so it colours and darkens
+   what is there and never makes it brighter; on a clear pixel it is the
+   colour itself. */
+uint32_t InkOver(uint32_t under, uint32_t ink, int coverage);
+
 /* The Airbrush by hand builds up: a puff at x, y takes away `amount`
    (0 - 1) of what is still missing. air (stride x h) keeps it finer than
    the mask, or many weak puffs would add up to nothing. */

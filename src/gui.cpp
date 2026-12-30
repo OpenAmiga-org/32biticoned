@@ -2864,8 +2864,9 @@ void CGUI :: MakePenLabels()
         if ((node = IChooser->AllocChooserNode(
             CNA_Text, pentypes[i],
             img != NULL ? CNA_Image : TAG_IGNORE, img,
-        TAG_DONE)) != NULL)
-            IExec->AddTail(&m_penlabels, node);
+        TAG_DONE)) == NULL)
+            break;      /* the places in the list are the pens' numbers */
+        IExec->AddTail(&m_penlabels, node);
     }
 }
 
@@ -2887,7 +2888,7 @@ Object *CGUI :: PenPage(int page)
         {NULL, NULL, 0, 0},
         {"Softness", "How far the paint fades out: 0 only at the edge, 100 from the middle on", 0, 100},
         {"Strength", "How strong the paint is where you pass once; it builds up", 1, 100},
-        {"Strength", "How strong the paint is; a new stroke on top makes it stronger", 1, 100},
+        {"Strength", "How much ink it gives; a new stroke on top gives more", 1, 100},
         {"Angle", "How the flat tip is turned, in degrees: 0 lying, 90 standing", 0, 180},
         {NULL, NULL, 0, 0}
     };

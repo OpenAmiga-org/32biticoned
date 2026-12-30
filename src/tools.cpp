@@ -464,6 +464,23 @@ BOOL CGUI :: HoldTool()
         (m_mode == GADID_FREEHAND || m_mode == GADID_POINTS || m_mode == GADID_ERASER);
 }
 
+/* The Marker's ink filters the colours; in the alpha channel, and with
+   the Eraser, it is as the other pens. */
+BOOL CGUI :: InkTool()
+{
+    switch (m_mode)
+    {
+    case GADID_FREEHAND:
+    case GADID_POINTS:
+    case GADID_LINE:
+    case GADID_RECTANGLE:
+    case GADID_ELLIPSE:
+    case GADID_POLYGON:
+        return PenType() == PEN_MARKER && !m_alphamode;
+    }
+    return FALSE;
+}
+
 /* The time in 1/50 seconds, from midnight. */
 static int32 AirClock()
 {
@@ -581,6 +598,7 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
     uint32 col = m_color;
     double ca = (col >> 24) / 255.0;
     struct Box d = {m_dx0, m_dy0, m_dx1, m_dy1};
+    BOOL ink = InkTool();
 
     x0 = clampi(x0, 0, iw - 1); x1 = clampi(x1, 0, iw - 1);
     y0 = clampi(y0, 0, ih - 1); y1 = clampi(y1, 0, ih - 1);
@@ -595,6 +613,8 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             /* The gradient's pixels are ready. */
             if (m_mode == GADID_GRADTOOL)
                 out = m_slayer[y * SIZE + x];
+            else if (ink)
+                out = InkOver(b, col, m_smask[y * SIZE + x]);
             /* Colour and Erase use the brush's shape only: as a pen. */
             else if (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_REPLACE)
             {
@@ -1658,7 +1678,7 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
     BOOL brush = m_mode == GADID_BRUSH;
     struct Box pen = {0, 0, -1, -1};
     struct Pen cur = CurrentPen();
-    uint32 *buf;
+    uint32 *buf, *under = NULL;
 
     if (m_win == NULL)
         return;
@@ -1728,6 +1748,17 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
         ri.Memory = m_bpsave;
         ri.BytesPerRow = w * 4;
         IP96->p96ReadPixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
+        /* The box of a pen is inside the icon. Without memory: as the
+           other pens. */
+        if (!brush && InkTool() && (under = (uint32 *)malloc(bw * bh * 4)) != NULL)
+        {
+            struct RenderInfo ui = {under, (UWORD)(bw * 4), 0, RGBFB_A8R8G8B8};
+            struct RastPort rp;
+
+            IGraphics->InitRastPort(&rp);
+            rp.BitMap = m_proj->GetBitMap(m_state);
+            IP96->p96ReadPixelArray(&ui, 0, 0, &rp, bx, by, bw, bh);
+        }
         for (j = 0; j < h; j++)
             for (i = 0; i < w; i++)
             {
@@ -1769,6 +1800,18 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
                     {
                         c = m_color;
                         a = a * (m_color >> 24) / 255;  /* as faint as it paints */
+                        if (under != NULL)
+                        {
+                            /* The ink filters what the layer has there. */
+                            uint32 ba = under[(py - by) * bw + (px - bx)] >> 24, e = 0;
+
+                            for (k = 0; k < 24; k += 8)
+                            {
+                                uint32 q = (c >> k) & 0xFF;
+                                e |= (q * (255 - ba) + q * ((d >> k) & 0xFF) / 255 * ba) / 255 << k;
+                            }
+                            c = e;
+                        }
                     }
                 }
                 for (k = 0; k < 24; k += 8)
@@ -1778,6 +1821,7 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
         ri.Memory = buf;
         IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, w, h);
         free(buf);
+        free(under);
         m_bpvalid = TRUE;
     }
     if (!brush)

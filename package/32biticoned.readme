@@ -133,7 +133,8 @@ pen size (1 to 32):
 - Soft pen: fades out towards its edge, by its Softness.
 - Airbrush: soft, and builds up where you go again or hold the button
   still; its Strength is what one pass gives.
-- Marker: an even, see-through layer; a new stroke on top is stronger.
+- Marker: see-through ink that colours and darkens what is on the layer,
+  never brighter; a new stroke on top is stronger.
 - Calligraphy pen: a flat tip, turned by its Angle.
 - Dither pen: every other pixel, as a checkerboard.
 The Eraser remembers a pen of its own. The pen is shown under the pointer

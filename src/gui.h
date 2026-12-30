@@ -368,6 +368,7 @@ private:
         Object  *PenPage(int page);
         void    PenGadget(int id);
         BOOL    HoldTool();
+        BOOL    InkTool();
         void    AirHeld();
         void    AirPaint(int32 x, int32 y, int box[4]);
         void    StrokeBegin();
