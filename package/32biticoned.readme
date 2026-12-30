@@ -357,6 +357,7 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Retouch tool: smudge, blur, sharpen, lighten or darken what is on the
   layer, with a pen size and a strength; in the alpha channel it changes
   the transparency.
+- A tab shows the underscores in an icon's name.
 - The buttons that move a layer up and down are in the row with the other
   layer buttons, which leaves more room for the list.
 - Undo while a polygon is being drawn drops the polygon only (it undid

@@ -4177,6 +4177,7 @@ BOOL CGUI :: OpenMainWindow()
                 GA_RelVerify, TRUE,
                 CLICKTAB_Labels, &m_tablabels,
                 CLICKTAB_Current, m_curdoc,
+                GA_Underscore, 0,       /* a "_" in the name is just that */
                 CLICKTAB_LabelTruncate, TRUE,
                 CLICKTAB_AutoFit, TRUE,
                 CLICKTAB_CloseImage, m_closeimage,
