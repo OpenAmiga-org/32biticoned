@@ -46,7 +46,8 @@ The source code, test versions and bug reports are at
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
-  filled rectangle, ellipse, filled ellipse, filled polygon, fill,
+  filled rectangle (both with rounded corners if you like), ellipse,
+  filled ellipse, polygon, filled polygon, fill,
   gradient, select, brush and a pipette, with pen sizes and anti-alias.
 - Copy, paste and a brush that turns, flips, sizes and paints in five
   modes; crop to the selection or make a new icon from it.
@@ -108,9 +109,10 @@ window or Project/Quit.
 
 For an ellipse or a filled ellipse, press at the centre and drag
 outwards; the filled ellipse is smooth with Anti-alias on. To draw a
-filled polygon, click the start point, then click each corner; click the
-start point again to fill it (up to 20 points). Hold Ctrl and turn the
-mouse wheel over the image to zoom in or out.
+polygon or a filled polygon, click the start point, then click each
+corner; click the start point again to close it (up to 20 points). The
+Corner radius slider rounds the corners of both rectangles. Hold Ctrl
+and turn the mouse wheel over the image to zoom in or out.
 
 With the Fill tool, click an area of one colour in the current layer to
 give it the current colour. Its Tolerance slider (0 to 100, below the
@@ -124,9 +126,9 @@ own alpha. It colours what is on the current layer: every pixel keeps
 its own transparency, so a shape stays that shape; an empty layer is
 filled. With a selection it stays inside it.
 
-With Freehand, Freehand dots, Line, Rectangle, Ellipse and the Eraser a
-pen size (1 to 16) and an Anti-alias checkbox appear below the previews;
-anti-alias draws with smooth edges. The pen is shown under the pointer
+With Freehand, Freehand dots, Line, Rectangle, Ellipse, Polygon and the
+Eraser a pen size (1 to 16) and an Anti-alias checkbox appear below the
+previews; anti-alias draws with smooth edges. The pen is shown under the pointer
 in the pen colour (the Eraser's pen inverts what is under it). The
 Eraser makes pixels transparent the way Freehand paints them. The Select
 tool marks a rectangle (drag over the image; a click without dragging
@@ -146,7 +148,7 @@ where it is clear).
 
 The view is larger than the icon: with the scrollers you can move the
 icon anywhere in it, for example to the middle, with a frame around
-it. All tools but the filled polygon, Fill and the pipette can be used
+it. All tools but the polygons, Fill and the pipette can be used
 outside the icon too; only what falls inside the icon is painted, so a
 brush or a shape can be put half over the edge.
 
@@ -317,6 +319,12 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Gradient tool: drag a linear or radial gradient from the current
   colour to a second one over what is on the layer, inside the selection
   when there is one.
+- Corner radius for the rectangle and the filled rectangle: rounded
+  corners of 0 to 32 pixels, smooth with Anti-alias.
+- Polygon tool: the outline of a polygon, with the pen size and
+  anti-alias. The filled polygon can be smooth too, with Anti-alias.
+- Undo while a polygon is being drawn drops the polygon only (it undid
+  the step before it).
 - After a change between Workbench and iconed's own screen the toolbox
   shows the tool in use as pressed (it always showed Freehand), and the
   selected image, alpha channel and grid buttons show whether they are on.

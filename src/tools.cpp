@@ -20,6 +20,7 @@
 #include "gui.h"
 #include "flood.h"
 #include "gradient.h"
+#include "shapes.h"
 #include "project.h"
 #include "effects.h"
 #include "workspace.h"
@@ -492,12 +493,12 @@ static void FillEllipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 c
 
 /* ---- strokes ----------------------------------------------------------- */
 
-/* The tools that use this code: all but the filled polygon and the
+/* The tools that use this code: all but the polygons and the
    pipette. They may start and go outside the icon (the view is larger
    than it); only what falls inside the icon is painted. */
 BOOL CGUI :: NewTool()
 {
-    return m_mode != GADID_FILLED_POLYGON && m_mode != GADID_PIPETTE;
+    return !PolyTool() && m_mode != GADID_PIPETTE;
 }
 
 void CGUI :: StrokeBegin()
@@ -947,6 +948,14 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
             struct Box s = {0, 0, -1, -1};
             if (m_mode == GADID_LINE)
                 Segment(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
+            else if (m_corner > 0 && (m_mode == GADID_RECTANGLE || m_mode == GADID_FILLED_RECTANGLE))
+            {
+                int a[4];
+                if (m_mode == GADID_RECTANGLE ?
+                    RoundedLine(m_smask, SIZE, iw, ih, m_startx, m_starty, x, y, m_corner, m_pensize, m_antialias, a) :
+                    RoundedFill(m_smask, SIZE, iw, ih, m_startx, m_starty, x, y, m_corner, m_antialias, a))
+                    BoxAdd(&s, a[0], a[1], a[2], a[3]);
+            }
             else if (m_mode == GADID_RECTANGLE)
                 Rectangle(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
             else if (m_mode == GADID_FILLED_RECTANGLE)
@@ -964,6 +973,59 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     m_slasty = y;
     if (b.x0 <= b.x1)
         StrokeShow(b.x0, b.y0, b.x1, b.y1);
+}
+
+/* The polygon as far as it is drawn, in place of what was shown of it
+   (the image before it is in m_tempbm). done: closed, or filled with
+   smooth edges, as one undo step. */
+void CGUI :: PolygonShow(BOOL done)
+{
+    int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight();
+    BOOL filled = m_mode == GADID_FILLED_POLYGON;
+    int size = filled ? 1 : m_pensize, i, n = m_polycount;
+    struct Box b = {0, 0, -1, -1};
+
+    BrushPreview(FALSE, 0, 0);
+    IGraphics->BltBitMap(m_tempbm, 0, 0, m_alphamode ? m_proj->GetAlphaBitMap(m_state) : m_proj->GetBitMap(m_state),
+        0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    else
+        CopyARGBToAlpha();
+    StrokeBegin();
+    if (m_stroking)
+    {
+        if (filled)
+        {
+            int x[POLYPOINTS], y[POLYPOINTS], a[4];
+
+            for (i = 0; i <= n; i++)
+            {
+                x[i] = m_polyx[i];
+                y[i] = m_polyy[i];
+            }
+            if (PolygonFill(m_smask, SIZE, iw, ih, x, y, n + 1, a))
+                BoxAdd(&b, a[0], a[1], a[2], a[3]);
+        }
+        if (n == 0)
+            Segment(m_smask, iw, ih, m_polyx[0], m_polyy[0], m_polyx[0], m_polyy[0], size, m_antialias, &b);
+        for (i = 1; i <= n; i++)
+            Segment(m_smask, iw, ih, m_polyx[i - 1], m_polyy[i - 1], m_polyx[i], m_polyy[i], size, m_antialias, &b);
+        if (done)
+            Segment(m_smask, iw, ih, m_polyx[n], m_polyy[n], m_polyx[0], m_polyy[0], size, m_antialias, &b);
+        if (b.x0 <= b.x1)
+            StrokeShow(b.x0, b.y0, b.x1, b.y1);
+        if (done)
+            StrokeEnd();
+        else
+        {
+            /* Not a step yet: RestoreTemp takes it away. */
+            m_stroking = FALSE;
+            memset(m_smask, 0, SIZE * SIZE);
+        }
+    }
+    /* Also where something of it was before. */
+    RedrawIconPart(0, 0, iw - 1, ih - 1);
 }
 
 /* The coordinates in the view's bottom left corner: the pixel under the
@@ -1114,7 +1176,7 @@ void CGUI :: Copy()
     if (m_proj == NULL)
         return;
     /* Not the outline of a polygon being drawn. */
-    if (m_mode == GADID_FILLED_POLYGON && !m_proj->IsImage())
+    if (PolyTool() && !m_proj->IsImage())
         RestoreTemp();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
@@ -1178,7 +1240,7 @@ void CGUI :: CopyMerged()
         Copy();
         return;
     }
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
@@ -1213,7 +1275,7 @@ void CGUI :: Paste()
 
     if (m_proj == NULL || m_proj->IsImage() || g_clip == NULL || LockedNote())
         return;
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     iw = m_proj->GetWidth();
     ih = m_proj->GetHeight();
@@ -1423,10 +1485,11 @@ void CGUI :: UpdatePenPanel()
     case GADID_FREEHAND:
     case GADID_POINTS:
     case GADID_LINE:
-    case GADID_RECTANGLE:
     case GADID_ELLIPSE:
     case GADID_ERASER:
     case GADID_FILLED_ELLIPSE:
+    case GADID_POLYGON:
+    case GADID_FILLED_POLYGON:
         page = 1;
         break;
     case GADID_SELECT:
@@ -1438,13 +1501,28 @@ void CGUI :: UpdatePenPanel()
     case GADID_GRADTOOL:
         page = 4;
         break;
+    case GADID_RECTANGLE:
+    case GADID_FILLED_RECTANGLE:
+        page = 5;
+        break;
     default:
         page = 0;
     }
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    /* The filled ellipse has no pen, only anti-alias. */
-    if (m_pensizegad != NULL)
-        IIntuition->SetGadgetAttrs(m_pensizegad, win, NULL, GA_Disabled, m_mode == GADID_FILLED_ELLIPSE, TAG_DONE);
+    /* The filled shapes have no pen, only anti-alias. The two pages show
+       the same pen size and anti-alias. */
+    if (page == 1)
+    {
+        IIntuition->SetGadgetAttrs(m_pensizegad, win, NULL, SLIDER_Level, m_pensize,
+            GA_Disabled, m_mode == GADID_FILLED_ELLIPSE || m_mode == GADID_FILLED_POLYGON, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_antialiasgad, win, NULL, GA_Selected, m_antialias, TAG_DONE);
+    }
+    else if (page == 5)
+    {
+        IIntuition->SetGadgetAttrs(m_rectpengad, win, NULL, SLIDER_Level, m_pensize,
+            GA_Disabled, m_mode == GADID_FILLED_RECTANGLE, TAG_DONE);
+        IIntuition->SetGadgetAttrs(m_rectaagad, win, NULL, GA_Selected, m_antialias, TAG_DONE);
+    }
     IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
     ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
     /* The brush buttons in the toolbar: with the Brush tool only. */
@@ -1478,6 +1556,7 @@ BOOL CGUI :: PreviewTool()
     case GADID_RECTANGLE:
     case GADID_ELLIPSE:
     case GADID_ERASER:
+    case GADID_POLYGON:
         return TRUE;
     }
     return FALSE;
@@ -1796,7 +1875,7 @@ void CGUI :: NewIconFromSelection()
         Ask(MainWindow(), "An icon is 16 x 16 at least:\nselect a larger part.", "OK", NULL);
         return;
     }
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     snprintf(from, sizeof(from), "%s", m_proj->GetName());
     snprintf(name, sizeof(name), "%s_part", (const char *)IDOS->FilePart(from));
@@ -1858,7 +1937,7 @@ void CGUI :: DeleteSelected()
 
     if (m_proj == NULL || m_proj->IsImage() || !GetSelection(&x0, &y0, &x1, &y1) || LockedNote())
         return;
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     CancelStroke();
     w = x1 - x0 + 1;

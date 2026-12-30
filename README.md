@@ -124,6 +124,9 @@ The OpenAmiga.org project page described the goal like this:
   - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch > Effects).
   - Fill tool: a click gives an area of one colour the current colour, with a tolerance (0 to 100), inside the selection when there is one.
   - Gradient tool: drag a linear or radial gradient from the current colour to a second one over what is on the layer, inside the selection when there is one.
+  - Corner radius for the rectangle and the filled rectangle: rounded corners of 0 to 32 pixels, smooth with Anti-alias.
+  - Polygon tool: the outline of a polygon, with the pen size and anti-alias. The filled polygon can be smooth too, with Anti-alias.
+  - Undo while a polygon is being drawn drops the polygon only (it undid the step before it).
   - After a change between Workbench and iconed's own screen the toolbox shows the tool in use as pressed (it always showed Freehand), and the selected image, alpha channel and grid buttons show whether they are on.
   - Text tool: a click puts a text layer on the icon and opens the Text window (text in several lines, outline font, size in pixels, Bold, Italic, lines left, centred or right, colour, any angle); the view shows it as you type. The text is drawn from the font's outlines (FreeType) with smooth edges at its exact place, so it is sharp at any angle, and stays text in the .iced file. A click on a text changes it again; Transform, crop and the batch actions keep it text. Make pixels (right-click the layer list) turns it into an ordinary layer. Shift+click always adds a new text. A text layer is named after its text.
   - Layers panel: Add opens a menu (Layer, Text layer, Shared layer...), in place of the Add shared button; Rename became Edit, which renames an ordinary layer, opens the Text window for a text layer and opens a shared layer's file in a tab. Merge into a text layer makes it pixels first (it asks).

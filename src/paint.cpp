@@ -250,6 +250,12 @@ void CGUI :: Undo()
     BOOL hadown;
 
     CancelStroke();
+    /* A polygon being drawn is what is undone. */
+    if (PolyTool() && m_begin)
+    {
+        EndPolygon();
+        return;
+    }
     if (m_currentop[m_state] == NULL || m_undobm[m_state] == NULL)
         return;
     hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
@@ -617,7 +623,7 @@ void CGUI :: RestoreTemp()
 
     if (m_proj == NULL)
         return;
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
     {
         if (!m_begin)
             return;
@@ -626,8 +632,18 @@ void CGUI :: RestoreTemp()
         else
             curbm = m_proj->GetAlphaBitMap(m_state);
         IGraphics->BltBitMap(m_tempbm, 0, 0, curbm, 0, 0, 256, 256, 0xC0, 0xFF, NULL);
+        /* The Polygon tool wrote both, the colours and the alpha. */
+        if (m_mode == GADID_POLYGON)
+        {
+            if (m_alphamode)
+                CopyAlphaToARGB();
+            else
+                CopyARGBToAlpha();
+        }
         m_proj->FxDirty(m_proj->GetCurLayer());
         m_begin = FALSE;
+        /* Off the screen too, whoever dropped it. */
+        PostRedraw();
     }
 }
 
@@ -900,7 +916,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                     m_begin = FALSE;
                 }
             }
-            else if (m_mode == GADID_FILLED_POLYGON)
+            else if (PolyTool())
             {
                 if (!m_begin && selected)
                 {
@@ -913,8 +929,13 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                     m_polyx[0] = m_startx;
                     m_polyy[0] = m_starty;
                     m_polycount = 0;
-                    IGraphics->WritePixel(currp, mx, my);
-                    RedrawIconPart(mx, my, mx, my);
+                    if (m_mode == GADID_POLYGON)
+                        PolygonShow(FALSE);
+                    else
+                    {
+                        IGraphics->WritePixel(currp, mx, my);
+                        RedrawIconPart(mx, my, mx, my);
+                    }
                 }
                 else if (m_begin)
                 {
@@ -949,20 +970,34 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                                 m_begin = FALSE;
                                 m_polydone = TRUE;
                             }
-                            IGraphics->Move(&arearp, m_polyx[m_polycount - 1], m_polyy[m_polycount - 1]);
-                            IGraphics->Draw(&arearp, mx, my);
-                            RedrawIconPart(min(m_polyx[m_polycount - 1], mx), min(m_polyy[m_polycount - 1], my), max(m_polyx[m_polycount - 1], mx), max(m_polyy[m_polycount - 1], my));
+                            if (m_mode == GADID_POLYGON)
+                            {
+                                if (!m_polydone)
+                                    PolygonShow(FALSE);
+                            }
+                            else
+                            {
+                                IGraphics->Move(&arearp, m_polyx[m_polycount - 1], m_polyy[m_polycount - 1]);
+                                IGraphics->Draw(&arearp, mx, my);
+                                RedrawIconPart(min(m_polyx[m_polycount - 1], mx), min(m_polyy[m_polycount - 1], my), max(m_polyx[m_polycount - 1], mx), max(m_polyy[m_polycount - 1], my));
+                            }
                         }
                     }
                 }
             }
         }
-        else if (m_mode != GADID_FILLED_POLYGON)
+        else if (!PolyTool())
             m_begin = FALSE;
     }
-    else if (m_mode != GADID_FILLED_POLYGON)
+    else if (!PolyTool())
         m_begin = FALSE;
-    if (m_mode == GADID_FILLED_POLYGON && m_polydone)
+    if (PolyTool() && m_polydone && (m_mode == GADID_POLYGON || m_antialias))
+    {
+        m_polydone = FALSE;
+        m_begin = FALSE;
+        PolygonShow(TRUE);
+    }
+    else if (m_mode == GADID_FILLED_POLYGON && m_polydone)
     {
         CreateFilledPolygon();
         m_polydone = FALSE;

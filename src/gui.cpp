@@ -1138,10 +1138,16 @@ void MoveList(struct List *from, struct List *to)
         IExec->AddTail(to, node);
 }
 
+/* The two tools that are drawn corner by corner. */
+BOOL CGUI :: PolyTool()
+{
+    return m_mode == GADID_FILLED_POLYGON || m_mode == GADID_POLYGON;
+}
+
 /* An unfinished polygon is dropped, as before 2.0 when the icon changed. */
 void CGUI :: EndPolygon()
 {
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
 }
 
@@ -1613,7 +1619,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE,
         GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE,
-        GADID_ERASER, GADID_BRUSH, GADID_FLOOD, GADID_GRADTOOL
+        GADID_ERASER, GADID_BRUSH, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON
     };
     struct Window *win;
     /* 5: an icon whose current layer is shared (read-only here): only
@@ -1748,7 +1754,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
     case GADID_ICONSIZE: case GADID_CROPSEL: case GADID_TEXT:
-    case GADID_FLOOD: case GADID_GRADTOOL:
+    case GADID_FLOOD: case GADID_GRADTOOL: case GADID_POLYGON:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -2035,7 +2041,7 @@ void CGUI :: IconSize()
     if (!AskSize("Icon size", "The size of this icon:", &w, &h) ||
         (w == (int32)m_proj->GetWidth() && h == (int32)m_proj->GetHeight()))
         return;
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     oldw = m_proj->GetWidth();
     oldh = m_proj->GetHeight();
@@ -2354,7 +2360,7 @@ int CGUI :: Handle()
                 break;
             case GADID_TRANSPARENCY:
                 CancelStroke();
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                     RestoreTemp();
                 if (m_alphamode == 0 && code == 1)
                     CopyARGBToAlpha();
@@ -2373,7 +2379,7 @@ int CGUI :: Handle()
             case GADID_ARROWUP:
                 if (MoveShared(0, -1) || MoveText(0, -1))
                     break;
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                     RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
@@ -2387,7 +2393,7 @@ int CGUI :: Handle()
             case GADID_ARROWDOWN:
                 if (MoveShared(0, 1) || MoveText(0, 1))
                     break;
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                     RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
@@ -2401,7 +2407,7 @@ int CGUI :: Handle()
             case GADID_ARROWLEFT:
                 if (MoveShared(-1, 0) || MoveText(-1, 0))
                     break;
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                     RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
@@ -2415,7 +2421,7 @@ int CGUI :: Handle()
             case GADID_ARROWRIGHT:
                 if (MoveShared(1, 0) || MoveText(1, 0))
                     break;
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                     RestoreTemp();
                 if (m_alphamode == 1)
                     CopyAlphaToARGB();
@@ -2434,6 +2440,7 @@ int CGUI :: Handle()
             case GADID_ELLIPSE:
             case GADID_FILLED_ELLIPSE:
             case GADID_FILLED_POLYGON:
+            case GADID_POLYGON:
             case GADID_PIPETTE:
             case GADID_SELECT:
             case GADID_ERASER:
@@ -2443,7 +2450,7 @@ int CGUI :: Handle()
             case GADID_GRADTOOL:
                 CancelStroke();
                 BrushPreview(FALSE, 0, 0);
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                 {
                     RestoreTemp();
                     IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -2505,6 +2512,28 @@ int CGUI :: Handle()
                     m_pensize = (int)v;
                 }
                 break;
+            /* The same settings on the rectangle tools' page. */
+            case GADID_RECTPEN:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_rectpengad, &v);
+                    m_pensize = (int)v;
+                }
+                break;
+            case GADID_CORNER:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_cornergad, &v);
+                    m_corner = (int)v;
+                }
+                break;
+            case GADID_RECTAA:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(GA_Selected, (Object *)m_rectaagad, &v);
+                    m_antialias = v != 0;
+                }
+                break;
             case GADID_TOLERANCE:
                 {
                     uint32 v;
@@ -2538,7 +2567,7 @@ int CGUI :: Handle()
                 EditUndo(TRUE);
                 break;
             case GADID_CLEAR:
-                if (m_mode == GADID_FILLED_POLYGON)
+                if (PolyTool())
                     RestoreTemp();
                 ClearIcon(m_state);
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
@@ -2713,7 +2742,7 @@ void CGUI :: EditUndo(BOOL redo)
         return;
     if (redo)
     {
-        if (m_mode == GADID_FILLED_POLYGON)
+        if (PolyTool())
             RestoreTemp();
         Redo();
     }
@@ -2941,6 +2970,8 @@ Object *CGUI :: CreateToolbox()
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FILLED_ELLIPSE, "elypsefilled", "Filled ellipse", TRUE, m_mode == GADID_FILLED_ELLIPSE),
                 CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_POLYGON, "hexagon", "Polygon", TRUE, m_mode == GADID_POLYGON),
+                CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FILLED_POLYGON, "hexagonfilled", "Filled polygon", TRUE, m_mode == GADID_FILLED_POLYGON),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FLOOD, "fill", "Fill (an area of one colour)", TRUE, m_mode == GADID_FLOOD),
@@ -3049,6 +3080,7 @@ Object *CGUI :: CreateView()
                                 PAGE_Add, SpaceObject, EndObject,
                                 PAGE_Add, VGroupObject,
                                         LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_VertAlignment, LALIGN_TOP,
                                         LAYOUT_AddChild, m_pensizegad = (struct Gadget *)SliderObject,
                                                 GA_ID, GADID_PENSIZE,
                                                 GA_RelVerify, TRUE,
@@ -3061,12 +3093,16 @@ Object *CGUI :: CreateView()
                                                 SLIDER_LevelMaxLen, 2,
                                         EndObject,
                                         CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
+                                        CHILD_WeightedHeight, 0,
                                         LAYOUT_AddChild, m_antialiasgad = (struct Gadget *)CheckBoxObject,
                                                 GA_ID, GADID_ANTIALIAS,
                                                 GA_RelVerify, TRUE,
                                                 GA_Text, "Anti-alias",
                                                 GA_Selected, m_antialias,
                                         EndObject,
+                                        CHILD_WeightedHeight, 0,
+                                        /* The rest of the page: the rectangle tools have a row more. */
+                                        LAYOUT_AddChild, SpaceObject, EndObject,
                                 EndObject,
                                 /* The Select tool's. */
                                 PAGE_Add, VGroupObject,
@@ -3124,6 +3160,45 @@ Object *CGUI :: CreateView()
                                         CHILD_Label, LabelObject, LABEL_Text, "End colour", LabelEnd,
                                         CHILD_WeightedHeight, 0,
                                 EndObject,
+                                /* The rectangle tools': the pen's, and the corners. */
+                                PAGE_Add, VGroupObject,
+                                        LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_VertAlignment, LALIGN_TOP,
+                                        LAYOUT_AddChild, m_rectpengad = (struct Gadget *)SliderObject,
+                                                GA_ID, GADID_RECTPEN,
+                                                GA_RelVerify, TRUE,
+                                                SLIDER_Min, 1,
+                                                SLIDER_Max, PENSIZE_MAX,
+                                                SLIDER_Level, m_pensize,
+                                                SLIDER_Orientation, SORIENT_HORIZ,
+                                                SLIDER_LevelFormat, "%ld",
+                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
+                                                SLIDER_LevelMaxLen, 2,
+                                        EndObject,
+                                        CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
+                                        CHILD_WeightedHeight, 0,
+                                        LAYOUT_AddChild, m_cornergad = (struct Gadget *)SliderObject,
+                                                GA_ID, GADID_CORNER,
+                                                GA_RelVerify, TRUE,
+                                                GA_HintInfo, "Rounds the corners: the radius in pixels, 0 for square ones",
+                                                SLIDER_Min, 0,
+                                                SLIDER_Max, CORNER_MAX,
+                                                SLIDER_Level, m_corner,
+                                                SLIDER_Orientation, SORIENT_HORIZ,
+                                                SLIDER_LevelFormat, "%ld",
+                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
+                                                SLIDER_LevelMaxLen, 2,
+                                        EndObject,
+                                        CHILD_Label, LabelObject, LABEL_Text, "Corner radius", LabelEnd,
+                                        CHILD_WeightedHeight, 0,
+                                        LAYOUT_AddChild, m_rectaagad = (struct Gadget *)CheckBoxObject,
+                                                GA_ID, GADID_RECTAA,
+                                                GA_RelVerify, TRUE,
+                                                GA_Text, "Anti-alias",
+                                                GA_Selected, m_antialias,
+                                        EndObject,
+                                        CHILD_WeightedHeight, 0,
+                                EndObject,
                                 PAGE_Current, 0,
                         EndObject,
                         CHILD_WeightedHeight, 0,
@@ -3149,7 +3224,8 @@ Object *CGUI :: CreateView()
                                         LISTBROWSER_ShowSelected, TRUE,
                                         LISTBROWSER_AutoFit, TRUE,
                                 EndObject,
-                                CHILD_MinHeight, 60,
+                                /* Low: the window must fit a screen 1050 pixels high. */
+                                CHILD_MinHeight, 34,
                                 LAYOUT_AddChild, HGroupObject,
                                         LAYOUT_EvenSize, TRUE,
                                         LAYOUT_AddChild, m_layergad[4] = LayerButton(GADID_LAYERUP, "layerup", "Moves the current layer up"),

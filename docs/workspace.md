@@ -895,8 +895,14 @@ Each step is useful on its own.
         proposal was: Gradient fill: linear and radial, from the current colour to
         a second one, each with its own alpha; drag to set the
         direction; inside the selection when there is one.
-      - Rounded rectangle, outline and filled, with a corner radius.
-      - Polygon outline (there is only a filled polygon).
+      - (Done 2026-12-30, as decided by the user) Rounded rectangle,
+        outline and filled: no new tools, a Corner radius slider (0 to
+        32, 0 as before) for the two rectangle tools, at most half the
+        shorter side. The filled rectangle got Anti-alias for its
+        corners.
+      - (Done 2026-12-30, as decided by the user) Polygon outline: a
+        Polygon tool of its own beside Filled polygon, with the pen size
+        and Anti-alias; the filled polygon has Anti-alias too.
       - Soft brush and airbrush: a pen with a soft, half transparent
         edge, its strength set by a slider.
       - Smudge, blur and sharpen brushes.

@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o gradient.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o gradient.o shapes.o
 
 # FreeType (in the SDK's local libraries) draws the text layers; its
 # headers are in freetype2/ beside the SDK's other local headers (where
@@ -48,10 +48,13 @@ transformwin.o : transformwin.cpp effects.h fxwin.h gui.h project.h text.h works
 flood.o : flood.cpp flood.h
 	$(CXX) flood.cpp -c $(CXXFLAGS)
 
+shapes.o : shapes.cpp shapes.h
+	$(CXX) shapes.cpp -c $(CXXFLAGS)
+
 gradient.o : gradient.cpp gradient.h
 	$(CXX) gradient.cpp -c $(CXXFLAGS)
 
-tools.o : tools.cpp gui.h project.h text.h effects.h flood.h gradient.h
+tools.o : tools.cpp gui.h project.h text.h effects.h flood.h gradient.h shapes.h
 	$(CXX) tools.cpp -c $(CXXFLAGS)
 
 layers.o : layers.cpp gui.h project.h text.h effects.h
@@ -86,6 +89,10 @@ floodtest : floodtest.cpp flood.cpp flood.h
 # Tests of the Gradient tool; runs on any machine.
 gradtest : gradtest.cpp gradient.cpp gradient.h
 	$(CXX) gradtest.cpp gradient.cpp -lm -o gradtest
+
+# Tests of the rounded rectangles and the filled polygon; runs on any machine.
+shapetest : shapetest.cpp shapes.cpp shapes.h
+	$(CXX) shapetest.cpp shapes.cpp -lm -o shapetest
 
 fxtime : fxtime.o effects.o
 	$(CXX) fxtime.o effects.o -lm -o fxtime

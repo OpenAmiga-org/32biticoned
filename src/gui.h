@@ -38,6 +38,9 @@ enum { TEXTTOOL_CLICK, TEXTTOOL_NEW, TEXTTOOL_EDIT };
 #define GADID_TOLERANCE  122   /* the Fill tool's */
 #define GADID_GRADSHAPE  123   /* the Gradient tool's */
 #define GADID_GRADEND    124
+#define GADID_RECTPEN    125   /* the rectangle tools' own page */
+#define GADID_CORNER     126
+#define GADID_RECTAA     127
 #define GADID_PENPAGE    108
 #define GADID_LAYERADD   109   /* the Layers panel */
 #define GADID_LAYERREM   110
@@ -66,6 +69,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 }
 
 #define PENSIZE_MAX 16
+#define CORNER_MAX 32    /* the rectangle tools' corner radius */
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
 #define MAXIMAGES 96
@@ -80,7 +84,7 @@ UWORD UIPen(int which);
 /* Whether a screen's background is dark (explorer.cpp). */
 BOOL DarkBackground(struct Screen *s);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON, GADID_NUMGADS};
 
 /* How the brush paints (Brush tool, the mode in the toolbar). */
 enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
@@ -320,6 +324,9 @@ private:
         struct Gadget *m_gradshapegad, *m_gradendgad;
         int16   m_gradpen;
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage, *m_cropgad;
+        /* The rectangle tools' page: with the corner radius, 0 - CORNER_MAX. */
+        int     m_corner;
+        struct Gadget *m_rectpengad, *m_cornergad, *m_rectaagad;
         struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
         int     m_brushmode;                    /* BRUSHM_... */
         struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Edit, Up, Down */
@@ -739,6 +746,8 @@ private:
         void    StoreTemp();
         void    RestoreTemp();
         void    CreateFilledPolygon();
+        BOOL    PolyTool();
+        void    PolygonShow(BOOL done);
         void    FlushTop();
         void    FlushBuffer(int state);
         void    Undo();
@@ -845,6 +854,8 @@ public:
                 m_prevctx[0] = m_prevctx[1] = 0;
                 m_pensize = 1;
                 m_antialias = FALSE;
+                m_corner = 0;
+                m_rectpengad = m_cornergad = m_rectaagad = NULL;
                 m_tolerance = 0;
                 m_flooddown = FALSE;
                 m_tolerancegad = NULL;

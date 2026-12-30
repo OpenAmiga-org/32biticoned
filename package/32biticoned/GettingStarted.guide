@@ -327,14 +327,17 @@ the left mouse button. They paint with the current colour (see
    @{b}Eraser@{ub}             Makes pixels transparent, like Freehand
                       paints them.
    @{b}Line@{ub}               Press at one end and drag to the other.
-   @{b}Rectangle@{ub}          Press at one corner and drag.
+   @{b}Rectangle@{ub}          Press at one corner and drag. Corner radius
+                      rounds its corners, see @{"Pen size" LINK Pen}.
    @{b}Filled rectangle@{ub}   The same, filled.
    @{b}Ellipse@{ub}            Press at the centre and drag outwards.
    @{b}Filled ellipse@{ub}     The same, filled; smooth with Anti-alias
                       on.
-   @{b}Filled polygon@{ub}     Click the start point, then each corner;
-                      click the start point again to fill it (up to
+   @{b}Polygon@{ub}            Click the start point, then each corner;
+                      click the start point again to close it (up to
                       20 points).
+   @{b}Filled polygon@{ub}     The same, filled; smooth with Anti-alias
+                      on.
    @{b}Fill@{ub}               Click an area of one colour to give it the
                       current colour. See @{"Fill" LINK Fill}.
    @{b}Gradient@{ub}           Drag from its start to its end: from the
@@ -354,7 +357,7 @@ the left mouse button. They paint with the current colour (see
 
 Most tools also work outside the icon in the view: only what falls
 inside the icon is painted, so a shape or a brush can lie half over
-the edge. The filled polygon, Fill and the pipette work inside the icon
+the edge. The polygons, Fill and the pipette work inside the icon
 only.
 
 @ENDNODE
@@ -363,11 +366,18 @@ only.
 
 @{b}Pen size and anti-alias@{ub}
 
-With Freehand, Freehand dots, Eraser, Line, Rectangle and Ellipse, the
-@{b}Pen size@{ub} slider (1 to 16 pixels) and the @{b}Anti-alias@{ub}
+With Freehand, Freehand dots, Eraser, Line, Rectangle, Ellipse and
+Polygon, the @{b}Pen size@{ub} slider (1 to 16 pixels) and the @{b}Anti-alias@{ub}
 checkbox appear below the previews. Anti-alias draws with smooth
-edges. With the Filled ellipse only Anti-alias can be used; its Pen
-size is greyed out.
+edges. The filled shapes have no pen: their Pen size is greyed out.
+
+The two rectangles also have the @{b}Corner radius@{ub} slider (0 to
+32 pixels). At 0 the corners are square; above it they are rounded, at
+most to half the shorter side, which gives round ends. Anti-alias makes
+the rounded corners smooth.
+
+A polygon that is not closed yet is dropped when you choose another
+tool, and by Undo, which then undoes nothing else.
 
 While you move over the view, the pen is shown under the pointer in
 the pen colour, so you can see where it will paint. The Eraser's pen
@@ -1702,6 +1712,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Build             " LINK Projects}
    @{"Colours           " LINK Colours}
    @{"Copy and paste    " LINK Copy}
+   @{"Corner radius     " LINK Pen}
    @{"Crop to selection " LINK Copy}
    @{"Effects           " LINK Effects}
    @{"Eraser            " LINK Tools}
@@ -1727,6 +1738,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Paint tools       " LINK Tools}
    @{"Pen size          " LINK Pen}
    @{"Pictures          " LINK Projects}
+   @{"Polygon           " LINK Tools}
    @{"Previews          " LINK Images}
    @{"Projects          " LINK Projects}
    @{"Rotate            " LINK Transform}

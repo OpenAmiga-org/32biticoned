@@ -1147,7 +1147,7 @@ void CGUI :: DropOnPreview(const struct TreeEvent *ev)
         return;
     }
     CancelStroke();
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     if (m_state != to)
         SetState(to);

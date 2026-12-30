@@ -877,7 +877,7 @@ void CGUI :: ApplyEffects()
         return;
     }
     CancelStroke();
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     if ((buf = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
         return;
@@ -921,7 +921,7 @@ void CGUI :: CopyToOtherImage(int from)
             "This will overwrite the selected image.", "Copy|Cancel", NULL) == 0)
         return;
     CancelStroke();
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     /* The alpha painted in alpha mode is in the pixels that are copied. */
     if (m_alphamode)
@@ -983,7 +983,7 @@ void CGUI :: SwapImages()
         return;
     }
     CancelStroke();
-    if (m_mode == GADID_FILLED_POLYGON)
+    if (PolyTool())
         RestoreTemp();
     if (m_alphamode)
         CopyAlphaToARGB();
