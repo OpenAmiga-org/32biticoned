@@ -115,7 +115,7 @@ The OpenAmiga.org project page described the goal like this:
   - Effects window: brightness and glow of the image, shown live, with undo/redo; its Default buttons give the look of the AmigaOS 4 selected images; a Layer chooser gives each layer its own effects.
   - Live effects: each layer keeps its effects for each image and they are drawn over its pixels, which they never change; each effect has a switch; painting shows them at once; the main Undo takes effect changes back; the saved icon has them in its pixels, the .iced file keeps them as settings; the layer list marks layers with effects ("fx"); the Effects window's Apply writes them into the pixels; Merge and the copy to the other image take them along. Ctrl + mouse wheel zooms the image.
   - Transform window: size, rotation (exact quarter and half turns, or any angle), flips and moves of the layers about a centre marker that can be dragged, shown live, written into the pixels on Use after an "are you sure". Apply to Whole icon turns all the icon's own layers together, on one image or both.
-  - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and anti-alias for the drawing tools, the pen shown under the pointer.
+  - Select, Copy, Paste (between icons too), Brush (paints with the copy, shown under the pointer) and Eraser; pen sizes 1 to 32 and anti-alias for the drawing tools, the pen shown under the pointer.
   - The brush can be turned and flipped from the toolbar (also Z, Shift+Z, X and Y), turned to any angle and sized from 50% to 150% (also [, ], - and +), and paints in one of five modes: Normal, Replace, Colour, Erase and Behind.
   - Filled ellipse tool.
   - Outline effect: a line around the picture, 1 to 4 pixels wide, in a colour of its own, live like the other effects (also in Batch > Effects).
@@ -126,6 +126,9 @@ The OpenAmiga.org project page described the goal like this:
   - Gradient tool: drag a linear or radial gradient from the current colour to a second one over what is on the layer, inside the selection when there is one.
   - Corner radius for the rectangle and the filled rectangle: rounded corners of 0 to 32 pixels, smooth with Anti-alias.
   - Polygon tool: the outline of a polygon, with the pen size and anti-alias. The filled polygon can be smooth too, with Anti-alias.
+  - Pens for the drawing tools and the Eraser, chosen below the previews: Pen, Soft pen, Airbrush (builds up while it is held), Marker, Calligraphy pen and Dither pen. The Eraser remembers its own.
+  - Pen sizes up to 32 (16 before).
+  - The buttons that move a layer up and down are in the row with the other layer buttons, which leaves more room for the list.
   - Undo while a polygon is being drawn drops the polygon only (it undid the step before it).
   - After a change between Workbench and iconed's own screen the toolbox shows the tool in use as pressed (it always showed Freehand), and the selected image, alpha channel and grid buttons show whether they are on.
   - Text tool: a click puts a text layer on the icon and opens the Text window (text in several lines, outline font, size in pixels, Bold, Italic, lines left, centred or right, colour, any angle); the view shows it as you type. The text is drawn from the font's outlines (FreeType) with smooth edges at its exact place, so it is sharp at any angle, and stays text in the .iced file. A click on a text changes it again; Transform, crop and the batch actions keep it text. Make pixels (right-click the layer list) turns it into an ordinary layer. Shift+click always adds a new text. A text layer is named after its text.

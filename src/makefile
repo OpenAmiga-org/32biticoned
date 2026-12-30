@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o gradient.o shapes.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o gradient.o shapes.o pens.o
 
 # FreeType (in the SDK's local libraries) draws the text layers; its
 # headers are in freetype2/ beside the SDK's other local headers (where
@@ -15,34 +15,34 @@ iconed : $(objects)
 text.o : text.cpp text.h
 	$(CXX) text.cpp -c $(CXXFLAGS) -I$(FTINC)
 
-textwin.o : textwin.cpp gui.h project.h effects.h text.h workspace.h
+textwin.o : textwin.cpp gui.h pens.h project.h effects.h text.h workspace.h
 	$(CXX) textwin.cpp -c $(CXXFLAGS)
 
-gui.o : gui.cpp gui.h config.h project.h text.h effects.h
+gui.o : gui.cpp gui.h pens.h config.h project.h text.h effects.h
 	$(CXX) gui.cpp -c $(CXXFLAGS)
 
-main.o : main.cpp gui.h config.h project.h text.h effects.h
+main.o : main.cpp gui.h pens.h config.h project.h text.h effects.h
 	$(CXX) main.cpp -c $(CXXFLAGS)
 
 project.o : project.cpp project.h text.h effects.h
 	$(CXX) project.cpp -c $(CXXFLAGS)
 
-paint.o : paint.cpp gui.h project.h text.h effects.h
+paint.o : paint.cpp gui.h pens.h project.h text.h effects.h
 	$(CXX) paint.cpp -c $(CXXFLAGS)
 
 file.o : file.cpp
 	$(CXX) file.cpp -c $(CXXFLAGS)
 
-config.o : config.cpp gui.h config.h project.h text.h effects.h
+config.o : config.cpp gui.h pens.h config.h project.h text.h effects.h
 	$(CXX) config.cpp -c $(CXXFLAGS)
 
 effects.o : effects.cpp effects.h
 	$(CXX) effects.cpp -c $(CXXFLAGS)
 
-effectswin.o : effectswin.cpp effects.h fxwin.h gui.h project.h text.h
+effectswin.o : effectswin.cpp effects.h fxwin.h gui.h pens.h project.h text.h
 	$(CXX) effectswin.cpp -c $(CXXFLAGS)
 
-transformwin.o : transformwin.cpp effects.h fxwin.h gui.h project.h text.h workspace.h
+transformwin.o : transformwin.cpp effects.h fxwin.h gui.h pens.h project.h text.h workspace.h
 	$(CXX) transformwin.cpp -c $(CXXFLAGS)
 
 flood.o : flood.cpp flood.h
@@ -50,23 +50,25 @@ flood.o : flood.cpp flood.h
 
 shapes.o : shapes.cpp shapes.h
 	$(CXX) shapes.cpp -c $(CXXFLAGS)
+pens.o : pens.cpp pens.h
+	$(CXX) pens.cpp -c $(CXXFLAGS)
 
 gradient.o : gradient.cpp gradient.h
 	$(CXX) gradient.cpp -c $(CXXFLAGS)
 
-tools.o : tools.cpp gui.h project.h text.h effects.h flood.h gradient.h shapes.h
+tools.o : tools.cpp gui.h pens.h project.h text.h effects.h flood.h gradient.h shapes.h
 	$(CXX) tools.cpp -c $(CXXFLAGS)
 
-layers.o : layers.cpp gui.h project.h text.h effects.h
+layers.o : layers.cpp gui.h pens.h project.h text.h effects.h
 	$(CXX) layers.cpp -c $(CXXFLAGS)
 
-workspace.o : workspace.cpp gui.h config.h project.h text.h workspace.h effects.h
+workspace.o : workspace.cpp gui.h pens.h config.h project.h text.h workspace.h effects.h
 	$(CXX) workspace.cpp -c $(CXXFLAGS)
 
-explorer.o : explorer.cpp gui.h config.h project.h text.h workspace.h projectexplorer.h effects.h
+explorer.o : explorer.cpp gui.h pens.h config.h project.h text.h workspace.h projectexplorer.h effects.h
 	$(CXX) explorer.cpp -c $(CXXFLAGS)
 
-icondata.o : icondata.cpp gui.h project.h text.h workspace.h effects.h
+icondata.o : icondata.cpp gui.h pens.h project.h text.h workspace.h effects.h
 	$(CXX) icondata.cpp -c $(CXXFLAGS)
 
 # The project explorer gadget: an identical copy of projectexplorer.c/.h
@@ -93,6 +95,8 @@ gradtest : gradtest.cpp gradient.cpp gradient.h
 # Tests of the rounded rectangles and the filled polygon; runs on any machine.
 shapetest : shapetest.cpp shapes.cpp shapes.h
 	$(CXX) shapetest.cpp shapes.cpp -lm -o shapetest
+pentest : pentest.cpp pens.cpp pens.h shapes.cpp shapes.h
+	$(CXX) pentest.cpp pens.cpp shapes.cpp -lm -o pentest
 
 fxtime : fxtime.o effects.o
 	$(CXX) fxtime.o effects.o -lm -o fxtime
@@ -100,23 +104,23 @@ fxtime : fxtime.o effects.o
 fxtime.o : fxtime.cpp effects.h
 	$(CXX) fxtime.cpp -c $(CXXFLAGS)
 
-transpwin.o : transpwin.cpp gui.h project.h text.h workspace.h effects.h
+transpwin.o : transpwin.cpp gui.h pens.h project.h text.h workspace.h effects.h
 	$(CXX) transpwin.cpp -c $(CXXFLAGS)
 
-newfrompic.o : newfrompic.cpp gui.h project.h text.h effects.h workspace.h
+newfrompic.o : newfrompic.cpp gui.h pens.h project.h text.h effects.h workspace.h
 	$(CXX) newfrompic.cpp -c $(CXXFLAGS)
 
-batch.o : batch.cpp gui.h project.h text.h workspace.h effects.h
+batch.o : batch.cpp gui.h pens.h project.h text.h workspace.h effects.h
 	$(CXX) batch.cpp -c $(CXXFLAGS)
 
-build.o : build.cpp gui.h project.h text.h workspace.h effects.h
+build.o : build.cpp gui.h pens.h project.h text.h workspace.h effects.h
 	$(CXX) build.cpp -c $(CXXFLAGS)
 
-thumbs.o : thumbs.cpp gui.h project.h text.h effects.h workspace.h symbols.h
+thumbs.o : thumbs.cpp gui.h pens.h project.h text.h effects.h workspace.h symbols.h
 	$(CXX) thumbs.cpp -c $(CXXFLAGS)
 
 symbols.o : symbols.cpp symbols.h
 	$(CXX) symbols.cpp -c $(CXXFLAGS)
 
-settingswin.o : settingswin.cpp gui.h config.h workspace.h project.h text.h effects.h
+settingswin.o : settingswin.cpp gui.h pens.h config.h workspace.h project.h text.h effects.h
 	$(CXX) settingswin.cpp -c $(CXXFLAGS)

@@ -58,7 +58,7 @@ int main()
                 Check(Even(a, 10, 12, 10 + w - 1, 41), "fill even", r, w);
                 Check(a[12 * S + 10 + w / 2] != 0 && a[27 * S + 10] >= 250, "fill reaches its sides", r, w);
                 Check(a[11 * S + 10 + w / 2] == 0 && a[27 * S + 9] == 0, "fill inside its rectangle", r, w);
-                for (size = 1; size <= 16; size++)
+                for (size = 1; size <= 32; size++)
                 {
                     memset(b, 0, sizeof(b));
                     RoundedLine(b, S, S, S, 10, 12, 10 + w - 1, 41, r, size, aa, box);

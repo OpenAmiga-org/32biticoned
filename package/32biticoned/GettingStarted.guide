@@ -21,7 +21,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Icons and tabs     " LINK Tabs}  New, open, save, close
    @{" The two images     " LINK Images}  Normal and selected image, previews
    @{" The paint tools    " LINK Tools}  Freehand, shapes, fill, eraser...
-   @{" Pen size           " LINK Pen}  Pen size and anti-alias
+   @{" Pens               " LINK Pen}  Pen, airbrush, marker... and sizes
    @{" Fill               " LINK Fill}  Filling an area of one colour
    @{" Gradient           " LINK Gradient}  From one colour to another
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
@@ -95,7 +95,7 @@ iconed opens one window on Workbench, or on a screen of its own (see
 
    @{b}Right@{ub}    The choice of image to edit and the two previews
             (see @{"The two images" LINK Images}), then the tool's
-            options (the @{"pen size" LINK Pen}, the Select tool's
+            options (the @{"pens" LINK Pen}, the Select tool's
             @{"buttons" LINK Copy}, the Fill tool's @{"tolerance" LINK Fill} or the
             @{"Gradient" LINK Gradient} tool's shape and end colour) and the
             @{"Layers" LINK Layers} panel.
@@ -328,7 +328,7 @@ the left mouse button. They paint with the current colour (see
                       paints them.
    @{b}Line@{ub}               Press at one end and drag to the other.
    @{b}Rectangle@{ub}          Press at one corner and drag. Corner radius
-                      rounds its corners, see @{"Pen size" LINK Pen}.
+                      rounds its corners, see @{"Pens" LINK Pen}.
    @{b}Filled rectangle@{ub}   The same, filled.
    @{b}Ellipse@{ub}            Press at the centre and drag outwards.
    @{b}Filled ellipse@{ub}     The same, filled; smooth with Anti-alias
@@ -362,14 +362,36 @@ only.
 
 @ENDNODE
 
-@NODE Pen "Pen size and anti-alias"
+@NODE Pen "Pens"
 
-@{b}Pen size and anti-alias@{ub}
+@{b}Pens@{ub}
 
 With Freehand, Freehand dots, Eraser, Line, Rectangle, Ellipse and
-Polygon, the @{b}Pen size@{ub} slider (1 to 16 pixels) and the @{b}Anti-alias@{ub}
-checkbox appear below the previews. Anti-alias draws with smooth
-edges. The filled shapes have no pen: their Pen size is greyed out.
+Polygon you choose below the previews what the tool paints with:
+
+   @{b}Pen@{ub}                An even line. @{b}Anti-alias@{ub} makes its edges
+                      smooth.
+   @{b}Soft pen@{ub}           Fades out towards its edge. @{b}Softness@{ub}: 0
+                      fades only at the edge, 100 from the middle
+                      on.
+   @{b}Airbrush@{ub}           Soft, and it builds up: go over a place
+                      again, or hold the button without moving, for
+                      more. @{b}Strength@{ub} is how much one pass gives.
+                      Lines and shapes get it evenly.
+   @{b}Marker@{ub}             An even layer of see-through colour. One
+                      stroke does not darken itself; a new stroke on
+                      top does. @{b}Strength@{ub} is how strong it is.
+   @{b}Calligraphy pen@{ub}    A flat tip: thick in one direction, thin in
+                      the other. @{b}Angle@{ub} turns it, in degrees: 0 is
+                      lying, 90 standing. It has Anti-alias too.
+   @{b}Dither pen@{ub}         Every other pixel, as a checkerboard, to mix
+                      two colours. The pattern belongs to the icon,
+                      so strokes fit together.
+
+@{b}Pen size@{ub} is 1 to 32 pixels. The Eraser remembers a pen of its own;
+the other tools share theirs. The size, Anti-alias and each pen's own
+setting are the same for all tools. The filled shapes have no pen: their
+Pen size is greyed out, and Anti-alias makes their edges smooth.
 
 The two rectangles also have the @{b}Corner radius@{ub} slider (0 to
 32 pixels). At 0 the corners are square; above it they are rounded, at
@@ -655,9 +677,6 @@ The buttons above the list:
                the current layer.
    @{b}Transform@{ub}   Opens the @{"Transform" LINK Transform} window:
                size, rotation, flips and moves of the layers.
-
-The buttons below the list:
-
    @{b}Move up@{ub}     Moves the current layer one place up.
    @{b}Move down@{ub}   Moves it one place down.
 
@@ -1705,15 +1724,18 @@ https://github.com/OpenAmiga-org/32biticoned
 
 @{b}Index@{ub}
 
+   @{"Airbrush          " LINK Pen}
    @{"Alpha channel     " LINK Alpha}
    @{"Anti-alias        " LINK Pen}
    @{"Batch actions     " LINK Projects}
    @{"Brush             " LINK Copy}
    @{"Build             " LINK Projects}
+   @{"Calligraphy pen   " LINK Pen}
    @{"Colours           " LINK Colours}
    @{"Copy and paste    " LINK Copy}
    @{"Corner radius     " LINK Pen}
    @{"Crop to selection " LINK Copy}
+   @{"Dither pen        " LINK Pen}
    @{"Effects           " LINK Effects}
    @{"Eraser            " LINK Tools}
    @{"Explorer          " LINK Projects}
@@ -1731,6 +1753,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Main toolbar      " LINK Toolbar}
    @{"Make local        " LINK Shared}
    @{"Make pixels       " LINK Text}
+   @{"Marker            " LINK Pen}
    @{"Menus             " LINK Menus}
    @{"Normal image      " LINK Images}
    @{"Opacity           " LINK Effects}
@@ -1749,6 +1772,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Shadow            " LINK Effects}
    @{"Shared layers     " LINK Shared}
    @{"Size              " LINK Transform}
+   @{"Soft pen          " LINK Pen}
    @{"Start window      " LINK Projects}
    @{"Tabs              " LINK Tabs}
    @{"Text              " LINK Text}

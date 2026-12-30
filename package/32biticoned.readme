@@ -127,8 +127,16 @@ its own transparency, so a shape stays that shape; an empty layer is
 filled. With a selection it stays inside it.
 
 With Freehand, Freehand dots, Line, Rectangle, Ellipse, Polygon and the
-Eraser a pen size (1 to 16) and an Anti-alias checkbox appear below the
-previews; anti-alias draws with smooth edges. The pen is shown under the pointer
+Eraser you choose below the previews what the tool paints with, and its
+pen size (1 to 32):
+- Pen: an even line; Anti-alias makes its edges smooth.
+- Soft pen: fades out towards its edge, by its Softness.
+- Airbrush: soft, and builds up where you go again or hold the button
+  still; its Strength is what one pass gives.
+- Marker: an even, see-through layer; a new stroke on top is stronger.
+- Calligraphy pen: a flat tip, turned by its Angle.
+- Dither pen: every other pixel, as a checkerboard.
+The Eraser remembers a pen of its own. The pen is shown under the pointer
 in the pen colour (the Eraser's pen inverts what is under it). The
 Eraser makes pixels transparent the way Freehand paints them. The Select
 tool marks a rectangle (drag over the image; a click without dragging
@@ -298,7 +306,7 @@ FreeType Project (https://freetype.org). All rights reserved.
   "are you sure". Apply to Whole icon turns all the icon's own layers
   together, on one image or both.
 - Select, Copy, Paste (between icons too), Brush (paints with the
-  copy, shown under the pointer) and Eraser; pen sizes 1 to 16 and
+  copy, shown under the pointer) and Eraser; pen sizes 1 to 32 and
   anti-alias for the drawing tools, the pen shown under the pointer.
 - The brush can be turned and flipped from the toolbar (also Z,
   Shift+Z, X and Y), turned to any angle and sized from 50% to 150%
@@ -323,6 +331,12 @@ FreeType Project (https://freetype.org). All rights reserved.
   corners of 0 to 32 pixels, smooth with Anti-alias.
 - Polygon tool: the outline of a polygon, with the pen size and
   anti-alias. The filled polygon can be smooth too, with Anti-alias.
+- Pens for the drawing tools and the Eraser, chosen below the previews:
+  Pen, Soft pen, Airbrush (builds up while it is held), Marker,
+  Calligraphy pen and Dither pen. The Eraser remembers its own.
+- Pen sizes up to 32 (16 before).
+- The buttons that move a layer up and down are in the row with the other
+  layer buttons, which leaves more room for the list.
 - Undo while a polygon is being drawn drops the polygon only (it undid
   the step before it).
 - After a change between Workbench and iconed's own screen the toolbox

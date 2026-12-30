@@ -2244,6 +2244,10 @@ int CGUI :: Handle()
                 break;
             HandleKey(ie);
             break;
+        case WMHI_INTUITICK:
+            /* Ten times a second: the Airbrush while it is held still. */
+            AirHeld();
+            break;
         case WMHI_MOUSEMOVE:
             /* The brush or the pen follows the pointer over the view. */
             if (PreviewTool() || m_bpvalid)
@@ -2505,34 +2509,12 @@ int CGUI :: Handle()
                         m_brushmode = (int)v;
                 }
                 break;
+            case GADID_PENTYPE:
             case GADID_PENSIZE:
-                {
-                    uint32 v;
-                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_pensizegad, &v);
-                    m_pensize = (int)v;
-                }
-                break;
-            /* The same settings on the rectangle tools' page. */
-            case GADID_RECTPEN:
-                {
-                    uint32 v;
-                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_rectpengad, &v);
-                    m_pensize = (int)v;
-                }
-                break;
+            case GADID_PENVALUE:
             case GADID_CORNER:
-                {
-                    uint32 v;
-                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_cornergad, &v);
-                    m_corner = (int)v;
-                }
-                break;
-            case GADID_RECTAA:
-                {
-                    uint32 v;
-                    IIntuition->GetAttr(GA_Selected, (Object *)m_rectaagad, &v);
-                    m_antialias = v != 0;
-                }
+            case GADID_ANTIALIAS:
+                PenGadget(result & WMHI_GADGETMASK);
                 break;
             case GADID_TOLERANCE:
                 {
@@ -2552,13 +2534,6 @@ int CGUI :: Handle()
                 CancelStroke();
                 if (OtherColour(&m_gradend))
                     ObtainGradPen();
-                break;
-            case GADID_ANTIALIAS:
-                {
-                    uint32 v;
-                    IIntuition->GetAttr(GA_Selected, (Object *)m_antialiasgad, &v);
-                    m_antialias = v != 0;
-                }
                 break;
             case GADID_UNDO:
                 EditUndo(FALSE);
@@ -2816,6 +2791,153 @@ Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL pu
 /* The brush modes, in the order of BRUSHM_... */
 static const char *brushmodes[] = {"Normal", "Replace", "Colour", "Erase", "Behind", NULL};
 static const char *gradshapes[] = {"Linear", "Radial", NULL};
+/* As PEN_... (pens.h). */
+static const char *pentypes[] = {"Pen", "Soft pen", "Airbrush", "Marker", "Calligraphy pen", "Dither pen", NULL};
+
+/* One of the pages with the drawing tools' settings (PENPAGES). */
+Object *CGUI :: PenPage(int page)
+{
+    /* What a pen's own slider is called, does and goes from and to. */
+    static const struct {const char *label, *hint; int min, max;} values[PEN_NUM] =
+    {
+        {NULL, NULL, 0, 0},
+        {"Softness", "How far the paint fades out: 0 only at the edge, 100 from the middle on", 0, 100},
+        {"Strength", "How strong the paint is where you pass once; it builds up", 1, 100},
+        {"Strength", "How strong the paint is; a new stroke on top makes it stronger", 1, 100},
+        {"Angle", "How the flat tip is turned, in degrees: 0 lying, 90 standing", 0, 180},
+        {NULL, NULL, 0, 0}
+    };
+    struct PenGads *g = &m_pengads[page];
+    BOOL rect = page > PEN_NUM;
+    int pen = page % (PEN_NUM + 1);     /* PEN_NUM: the filled shapes, without one */
+    BOOL none = pen == PEN_NUM, smooth = none || pen == PEN_PEN || pen == PEN_CALLIGRAPHY;
+    Object *aa = NULL, *top = NULL, *value = NULL, *corner = NULL;
+
+    memset(g, 0, sizeof(*g));
+    if (smooth)
+        aa = CheckBoxObject,
+            GA_ID, GADID_ANTIALIAS,
+            GA_RelVerify, TRUE,
+            GA_Text, "Anti-alias",
+            GA_Selected, m_antialias,
+        EndObject;
+    if (!none)
+        top = HGroupObject,
+            LAYOUT_AddChild, g->type = (struct Gadget *)ChooserObject,
+                GA_ID, GADID_PENTYPE,
+                GA_RelVerify, TRUE,
+                GA_HintInfo, "What the tool paints with",
+                CHOOSER_LabelArray, pentypes,
+                CHOOSER_Selected, pen,
+            EndObject,
+            smooth ? LAYOUT_AddChild : TAG_IGNORE, aa,
+            smooth ? CHILD_WeightedWidth : TAG_IGNORE, 0,
+        EndGroup;
+    if (!none && values[pen].label != NULL)
+        value = SliderObject,
+            GA_ID, GADID_PENVALUE,
+            GA_RelVerify, TRUE,
+            GA_HintInfo, values[pen].hint,
+            SLIDER_Min, values[pen].min,
+            SLIDER_Max, values[pen].max,
+            SLIDER_Level, m_penvalue[pen],
+            SLIDER_Orientation, SORIENT_HORIZ,
+            SLIDER_LevelFormat, "%ld",
+            SLIDER_LevelPlace, PLACETEXT_RIGHT,
+            SLIDER_LevelMaxLen, 3,
+        EndObject;
+    if (rect)
+        corner = SliderObject,
+            GA_ID, GADID_CORNER,
+            GA_RelVerify, TRUE,
+            GA_HintInfo, "Rounds the corners: the radius in pixels, 0 for square ones",
+            SLIDER_Min, 0,
+            SLIDER_Max, CORNER_MAX,
+            SLIDER_Level, m_corner,
+            SLIDER_Orientation, SORIENT_HORIZ,
+            SLIDER_LevelFormat, "%ld",
+            SLIDER_LevelPlace, PLACETEXT_RIGHT,
+            SLIDER_LevelMaxLen, 3,
+        EndObject;
+    g->aa = (struct Gadget *)aa;
+    g->value = (struct Gadget *)value;
+    g->corner = (struct Gadget *)corner;
+    return VGroupObject,
+        LAYOUT_BevelStyle, BVS_GROUP,
+        LAYOUT_VertAlignment, LALIGN_TOP,
+        top != NULL ? LAYOUT_AddChild : TAG_IGNORE, top,
+        top != NULL ? CHILD_WeightedHeight : TAG_IGNORE, 0,
+        LAYOUT_AddChild, g->size = (struct Gadget *)SliderObject,
+            GA_ID, GADID_PENSIZE,
+            GA_RelVerify, TRUE,
+            /* The filled shapes have no pen. */
+            GA_Disabled, none,
+            SLIDER_Min, 1,
+            SLIDER_Max, PENSIZE_MAX,
+            SLIDER_Level, m_pensize,
+            SLIDER_Orientation, SORIENT_HORIZ,
+            SLIDER_LevelFormat, "%ld",
+            SLIDER_LevelPlace, PLACETEXT_RIGHT,
+            SLIDER_LevelMaxLen, 3,
+        EndObject,
+        CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
+        CHILD_WeightedHeight, 0,
+        value != NULL ? LAYOUT_AddChild : TAG_IGNORE, value,
+        value != NULL ? CHILD_Label : TAG_IGNORE, value != NULL ? LabelObject, LABEL_Text, values[pen].label, LabelEnd : NULL,
+        value != NULL ? CHILD_WeightedHeight : TAG_IGNORE, 0,
+        corner != NULL ? LAYOUT_AddChild : TAG_IGNORE, corner,
+        corner != NULL ? CHILD_Label : TAG_IGNORE, corner != NULL ? LabelObject, LABEL_Text, "Corner radius", LabelEnd : NULL,
+        corner != NULL ? CHILD_WeightedHeight : TAG_IGNORE, 0,
+        none ? LAYOUT_AddChild : TAG_IGNORE, aa,
+        none ? CHILD_WeightedHeight : TAG_IGNORE, 0,
+        /* The rest of the page: the pages have different numbers of rows. */
+        LAYOUT_AddChild, SpaceObject, EndObject,
+    EndObject;
+}
+
+/* One of the gadgets on the page shown was used. */
+void CGUI :: PenGadget(int id)
+{
+    struct PenGads *g;
+    uint32 v = 0;
+
+    if (m_penshown < 0)
+        return;
+    g = &m_pengads[m_penshown];
+    switch (id)
+    {
+    case GADID_PENTYPE:
+        if (g->type == NULL)
+            return;
+        IIntuition->GetAttr(CHOOSER_Selected, (Object *)g->type, &v);
+        if (v < PEN_NUM)
+            m_pentype[m_mode == GADID_ERASER ? 1 : 0] = (int)v;
+        UpdatePenPanel();
+        break;
+    case GADID_PENSIZE:
+        IIntuition->GetAttr(SLIDER_Level, (Object *)g->size, &v);
+        m_pensize = (int)v;
+        break;
+    case GADID_PENVALUE:
+        if (g->value == NULL)
+            return;
+        IIntuition->GetAttr(SLIDER_Level, (Object *)g->value, &v);
+        m_penvalue[m_penshown % (PEN_NUM + 1)] = (int)v;
+        break;
+    case GADID_CORNER:
+        if (g->corner == NULL)
+            return;
+        IIntuition->GetAttr(SLIDER_Level, (Object *)g->corner, &v);
+        m_corner = (int)v;
+        break;
+    case GADID_ANTIALIAS:
+        if (g->aa == NULL)
+            return;
+        IIntuition->GetAttr(GA_Selected, (Object *)g->aa, &v);
+        m_antialias = v != 0;
+        break;
+    }
+}
 
 /* The main toolbar at the top: the icon file, then the view, then moving
    the image. */
@@ -3073,37 +3195,10 @@ Object *CGUI :: CreateView()
                         EndObject,
                         CHILD_WeightedWidth, 0,
                         CHILD_WeightedHeight, 0,
-                        /* Pen size and anti-alias, shown for the tools
-                           that use them (UpdatePenPanel). */
+                        /* The settings of the tool in use (UpdatePenPanel). */
                         LAYOUT_AddChild, m_penpage = (struct Gadget *)PageObject,
                                 GA_ID, GADID_PENPAGE,
                                 PAGE_Add, SpaceObject, EndObject,
-                                PAGE_Add, VGroupObject,
-                                        LAYOUT_BevelStyle, BVS_GROUP,
-                                        LAYOUT_VertAlignment, LALIGN_TOP,
-                                        LAYOUT_AddChild, m_pensizegad = (struct Gadget *)SliderObject,
-                                                GA_ID, GADID_PENSIZE,
-                                                GA_RelVerify, TRUE,
-                                                SLIDER_Min, 1,
-                                                SLIDER_Max, PENSIZE_MAX,
-                                                SLIDER_Level, m_pensize,
-                                                SLIDER_Orientation, SORIENT_HORIZ,
-                                                SLIDER_LevelFormat, "%ld",
-                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
-                                                SLIDER_LevelMaxLen, 2,
-                                        EndObject,
-                                        CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
-                                        CHILD_WeightedHeight, 0,
-                                        LAYOUT_AddChild, m_antialiasgad = (struct Gadget *)CheckBoxObject,
-                                                GA_ID, GADID_ANTIALIAS,
-                                                GA_RelVerify, TRUE,
-                                                GA_Text, "Anti-alias",
-                                                GA_Selected, m_antialias,
-                                        EndObject,
-                                        CHILD_WeightedHeight, 0,
-                                        /* The rest of the page: the rectangle tools have a row more. */
-                                        LAYOUT_AddChild, SpaceObject, EndObject,
-                                EndObject,
                                 /* The Select tool's. */
                                 PAGE_Add, VGroupObject,
                                         LAYOUT_BevelStyle, BVS_GROUP,
@@ -3160,45 +3255,21 @@ Object *CGUI :: CreateView()
                                         CHILD_Label, LabelObject, LABEL_Text, "End colour", LabelEnd,
                                         CHILD_WeightedHeight, 0,
                                 EndObject,
-                                /* The rectangle tools': the pen's, and the corners. */
-                                PAGE_Add, VGroupObject,
-                                        LAYOUT_BevelStyle, BVS_GROUP,
-                                        LAYOUT_VertAlignment, LALIGN_TOP,
-                                        LAYOUT_AddChild, m_rectpengad = (struct Gadget *)SliderObject,
-                                                GA_ID, GADID_RECTPEN,
-                                                GA_RelVerify, TRUE,
-                                                SLIDER_Min, 1,
-                                                SLIDER_Max, PENSIZE_MAX,
-                                                SLIDER_Level, m_pensize,
-                                                SLIDER_Orientation, SORIENT_HORIZ,
-                                                SLIDER_LevelFormat, "%ld",
-                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
-                                                SLIDER_LevelMaxLen, 2,
-                                        EndObject,
-                                        CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
-                                        CHILD_WeightedHeight, 0,
-                                        LAYOUT_AddChild, m_cornergad = (struct Gadget *)SliderObject,
-                                                GA_ID, GADID_CORNER,
-                                                GA_RelVerify, TRUE,
-                                                GA_HintInfo, "Rounds the corners: the radius in pixels, 0 for square ones",
-                                                SLIDER_Min, 0,
-                                                SLIDER_Max, CORNER_MAX,
-                                                SLIDER_Level, m_corner,
-                                                SLIDER_Orientation, SORIENT_HORIZ,
-                                                SLIDER_LevelFormat, "%ld",
-                                                SLIDER_LevelPlace, PLACETEXT_RIGHT,
-                                                SLIDER_LevelMaxLen, 2,
-                                        EndObject,
-                                        CHILD_Label, LabelObject, LABEL_Text, "Corner radius", LabelEnd,
-                                        CHILD_WeightedHeight, 0,
-                                        LAYOUT_AddChild, m_rectaagad = (struct Gadget *)CheckBoxObject,
-                                                GA_ID, GADID_RECTAA,
-                                                GA_RelVerify, TRUE,
-                                                GA_Text, "Anti-alias",
-                                                GA_Selected, m_antialias,
-                                        EndObject,
-                                        CHILD_WeightedHeight, 0,
-                                EndObject,
+                                /* The drawing tools': the pens, without and with the corners. */
+                                PAGE_Add, PenPage(0),
+                                PAGE_Add, PenPage(1),
+                                PAGE_Add, PenPage(2),
+                                PAGE_Add, PenPage(3),
+                                PAGE_Add, PenPage(4),
+                                PAGE_Add, PenPage(5),
+                                PAGE_Add, PenPage(6),
+                                PAGE_Add, PenPage(7),
+                                PAGE_Add, PenPage(8),
+                                PAGE_Add, PenPage(9),
+                                PAGE_Add, PenPage(10),
+                                PAGE_Add, PenPage(11),
+                                PAGE_Add, PenPage(12),
+                                PAGE_Add, PenPage(13),
                                 PAGE_Current, 0,
                         EndObject,
                         CHILD_WeightedHeight, 0,
@@ -3207,6 +3278,8 @@ Object *CGUI :: CreateView()
                                 LAYOUT_Label, "Layers",
                                 LAYOUT_AddChild, HGroupObject,
                                         LAYOUT_EvenSize, TRUE,
+                                        /* No space between them: the row is as wide as the previews. */
+                                        LAYOUT_SpaceInner, FALSE,
                                         LAYOUT_AddChild, m_layergad[0] = LayerButton(GADID_LAYERADD, "layeradd", "Adds a layer, a text layer or a shared layer"),
                                         LAYOUT_AddChild, m_layergad[1] = LayerButton(GADID_LAYERREM, "layerremove", "Removes the current layer"),
                                         LAYOUT_AddChild, m_layergad[2] = LayerButton(GADID_LAYERMERGE, "layermerge", "Merges the current layer into the one below"),
@@ -3214,6 +3287,8 @@ Object *CGUI :: CreateView()
                                         /* Effects and Transform work on the layers: with the layer buttons. */
                                         LAYOUT_AddChild, ImageButton(GADID_EFFECTS, "effects", "Opens the effects for the current layer...", FALSE, FALSE),
                                         LAYOUT_AddChild, ImageButton(GADID_TRANSFORM, "transform", "Size, rotation and flips of the layers...", FALSE, FALSE),
+                                        LAYOUT_AddChild, m_layergad[4] = LayerButton(GADID_LAYERUP, "layerup", "Moves the current layer up"),
+                                        LAYOUT_AddChild, m_layergad[5] = LayerButton(GADID_LAYERDOWN, "layerdown", "Moves the current layer down"),
                                 EndGroup,
                                 CHILD_WeightedHeight, 0,
                                 LAYOUT_AddChild, m_layerlist = (struct Gadget *)ListBrowserObject,
@@ -3225,13 +3300,7 @@ Object *CGUI :: CreateView()
                                         LISTBROWSER_AutoFit, TRUE,
                                 EndObject,
                                 /* Low: the window must fit a screen 1050 pixels high. */
-                                CHILD_MinHeight, 34,
-                                LAYOUT_AddChild, HGroupObject,
-                                        LAYOUT_EvenSize, TRUE,
-                                        LAYOUT_AddChild, m_layergad[4] = LayerButton(GADID_LAYERUP, "layerup", "Moves the current layer up"),
-                                        LAYOUT_AddChild, m_layergad[5] = LayerButton(GADID_LAYERDOWN, "layerdown", "Moves the current layer down"),
-                                EndGroup,
-                                CHILD_WeightedHeight, 0,
+                                CHILD_MinHeight, 32,
                         EndGroup,
                 EndGroup,
                 CHILD_WeightedWidth, 0,
@@ -3770,7 +3839,7 @@ BOOL CGUI :: OpenMainWindow()
         WA_Activate,    !m_hidden,
         WA_Hidden,      m_hidden,
         WA_ReportMouse, TRUE,
-        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_EXTENDEDMOUSE | IDCMP_INACTIVEWINDOW | IDCMP_ACTIVEWINDOW,
+        WA_IDCMP,       IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_INTUITICKS | IDCMP_EXTENDEDMOUSE | IDCMP_INACTIVEWINDOW | IDCMP_ACTIVEWINDOW,
         ScreenTag(),    m_s,
         WINDOW_GadgetHelp,      TRUE,
         WINDOW_IDCMPHook,       &idcmphook,
@@ -3864,7 +3933,7 @@ void CGUI :: Shutdown()
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);
         m_layercols = NULL;
-        free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask); free(m_bpsave);
+        free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask); free(m_air); free(m_bpsave);
         m_sbase = m_sbuf = m_slayer = NULL;
         m_smask = NULL;
         FreeClipboard();

@@ -8,6 +8,7 @@
 #include <proto/exec.h>
 
 #include "config.h"
+#include "pens.h"
 #include "project.h"
 
 #define SUCCESS 0
@@ -35,12 +36,12 @@ enum { TEXTTOOL_CLICK, TEXTTOOL_NEW, TEXTTOOL_EDIT };
 #define GADID_STATERADIO 105
 #define GADID_PENSIZE    106
 #define GADID_ANTIALIAS  107
+#define GADID_PENTYPE    125   /* what the tools paint with (PEN_..., pens.h) */
+#define GADID_PENVALUE   127   /* its softness, strength or angle */
 #define GADID_TOLERANCE  122   /* the Fill tool's */
 #define GADID_GRADSHAPE  123   /* the Gradient tool's */
 #define GADID_GRADEND    124
-#define GADID_RECTPEN    125   /* the rectangle tools' own page */
-#define GADID_CORNER     126
-#define GADID_RECTAA     127
+#define GADID_CORNER     126   /* the rectangle tools' */
 #define GADID_PENPAGE    108
 #define GADID_LAYERADD   109   /* the Layers panel */
 #define GADID_LAYERREM   110
@@ -68,7 +69,17 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
     return n >= s && strcasecmp(name + n - s, suffix) == 0;
 }
 
-#define PENSIZE_MAX 16
+#define PENSIZE_MAX 32
+
+/* The pages with the drawing tools' settings: one for each pen, and one
+   for the filled shapes, which have none; all again with the corner
+   radius, for the rectangles. They come after the other tools' pages. */
+#define PENPAGE_FIRST 4
+#define PENPAGES (2 * (PEN_NUM + 1))
+struct PenGads
+{
+    struct Gadget *type, *size, *value, *corner, *aa;   /* NULL: not on this page */
+};
 #define CORNER_MAX 32    /* the rectangle tools' corner radius */
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
@@ -311,6 +322,8 @@ private:
         int     m_numimages;
         /* Pen size, anti-alias and the drawing done by tools.cpp. */
         int     m_pensize;
+        int     m_pentype[2];           /* PEN_...: the tools', the Eraser's */
+        int     m_penvalue[PEN_NUM];    /* softness, strength or angle of each */
         BOOL    m_antialias;
         int     m_tolerance;    /* the Fill tool's, 0 - 100 */
         BOOL    m_flooddown;    /* the button is held since a fill or a
@@ -323,10 +336,13 @@ private:
         uint32  m_gradend;
         struct Gadget *m_gradshapegad, *m_gradendgad;
         int16   m_gradpen;
-        struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage, *m_cropgad;
-        /* The rectangle tools' page: with the corner radius, 0 - CORNER_MAX. */
-        int     m_corner;
-        struct Gadget *m_rectpengad, *m_cornergad, *m_rectaagad;
+        struct Gadget *m_penpage, *m_cropgad;
+        int     m_corner;               /* the rectangle tools' corner radius, 0 - CORNER_MAX */
+        struct PenGads m_pengads[PENPAGES];
+        int     m_penshown;             /* the page shown, or -1 */
+        uint16_t *m_air;                /* 256 x 256: the Airbrush's coverage, finer than m_smask */
+        double  m_airx, m_airy;         /* its last puff */
+        int32   m_airtime;              /* and when that was (AirClock) */
         struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
         int     m_brushmode;                    /* BRUSHM_... */
         struct Gadget *m_layerlist, *m_layergad[6];    /* Add, Remove, Merge, Edit, Up, Down */
@@ -346,6 +362,13 @@ private:
         int32   m_selx0, m_sely0, m_selx1, m_sely1;
         BOOL    NewTool();
         void    PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box);
+        int     PenType() {return m_pentype[m_mode == GADID_ERASER ? 1 : 0];}
+        struct Pen CurrentPen();
+        Object  *PenPage(int page);
+        void    PenGadget(int id);
+        BOOL    HoldTool();
+        void    AirHeld();
+        void    AirPaint(int32 x, int32 y, int box[4]);
         void    StrokeBegin();
         void    StrokeEnd();
         void    StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1);
@@ -855,7 +878,15 @@ public:
                 m_pensize = 1;
                 m_antialias = FALSE;
                 m_corner = 0;
-                m_rectpengad = m_cornergad = m_rectaagad = NULL;
+                m_pentype[0] = m_pentype[1] = PEN_PEN;
+                m_penvalue[PEN_PEN] = m_penvalue[PEN_DITHER] = 0;
+                m_penvalue[PEN_SOFT] = 70;
+                m_penvalue[PEN_AIR] = 30;
+                m_penvalue[PEN_MARKER] = 50;
+                m_penvalue[PEN_CALLIGRAPHY] = 45;
+                memset(m_pengads, 0, sizeof(m_pengads));
+                m_penshown = -1;
+                m_air = NULL;
                 m_tolerance = 0;
                 m_flooddown = FALSE;
                 m_tolerancegad = NULL;
@@ -863,7 +894,7 @@ public:
                 m_gradend = 0xFF000000;
                 m_gradshapegad = m_gradendgad = NULL;
                 m_gradpen = -1;
-                m_pensizegad = m_antialiasgad = m_penpage = m_brushpage = m_cropgad = NULL;
+                m_penpage = m_brushpage = m_cropgad = NULL;
                 m_brushmode = BRUSHM_NORMAL;
                 m_layerlist = NULL;
                 memset(m_layergad, 0, sizeof(m_layergad));

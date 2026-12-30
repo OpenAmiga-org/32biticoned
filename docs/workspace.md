@@ -903,8 +903,29 @@ Each step is useful on its own.
       - (Done 2026-12-30, as decided by the user) Polygon outline: a
         Polygon tool of its own beside Filled polygon, with the pen size
         and Anti-alias; the filled polygon has Anti-alias too.
-      - Soft brush and airbrush: a pen with a soft, half transparent
-        edge, its strength set by a slider.
+      - (Done 2026-12-30, as decided by the user) Soft brush and
+        airbrush: a chooser at the top of the panel below the previews
+        (no label; its help says what the tool paints with), for
+        Freehand, Freehand dots, Line, Rectangle, Ellipse, Polygon and
+        Eraser (not the filled shapes). Each type shows only
+        its own settings:
+        - Pen: as before (Pen size, Anti-alias).
+        - Soft pen: fades out towards the edge (Pen size, Softness).
+        - Airbrush: soft, builds up while held or gone over again (Pen
+          size, Strength); lines and shapes get it evenly.
+        - Marker: an even, see-through layer of colour; a stroke does
+          not darken itself, the next one on top does (Pen size,
+          Strength).
+        - Calligraphy pen: a flat, slanted tip (Pen size, Angle,
+          Anti-alias).
+        - Dither pen: every other pixel, as a checkerboard (Pen size).
+        The Eraser remembers a type of its own. Pen size goes up to 32
+        (16 before). Pencil was left out at first: its grain looks like
+        stray dots in small icons. The layer arrows moved into the row
+        with the other layer buttons, so that the window's smallest
+        height stays 997 pixels. The brushes in the next two items
+        could become types here too. The proposal was: a pen with a
+        soft, half transparent edge, its strength set by a slider.
       - Smudge, blur and sharpen brushes.
       - Lighten and darken brushes (dodge and burn).
       - Magic wand: select by colour (with the tolerance of the fill).

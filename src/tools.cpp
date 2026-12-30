@@ -347,79 +347,23 @@ static void BoxAdd(struct Box *b, int32 x0, int32 y0, int32 x1, int32 y1)
     if (y1 > b->y1) b->y1 = y1;
 }
 
-/* A line from a to b, `size` pixels wide with round ends, into the
-   coverage mask (the larger value wins). Pixel centres are at whole
-   numbers; even sizes are centred between pixels. */
+/* A line from a to b with the pen, into the coverage mask (pens.h). */
 static void Segment(unsigned char *mask, int32 w, int32 h, double ax, double ay, double bx, double by,
-    int size, BOOL aa, struct Box *box)
+    const struct Pen *pen, struct Box *box)
 {
-    double r = size / 2.0, o = (size & 1) ? 0.0 : 0.5;
-    double dx, dy, len2;
-    int32 x0, y0, x1, y1, x, y;
+    int a[4];
 
-    if (size == 1 && !aa)
-    {
-        /* One pixel wide: the same pixels as graphics.library's Draw(). */
-        int32 px = (int32)floor(ax + 0.5), py = (int32)floor(ay + 0.5);
-        int32 qx = (int32)floor(bx + 0.5), qy = (int32)floor(by + 0.5);
-        int32 sx = px < qx ? 1 : -1, sy = py < qy ? 1 : -1;
-        int32 ex = abs(qx - px), ey = -abs(qy - py), err = ex + ey, e2;
-
-        for (;;)
-        {
-            if (px >= 0 && py >= 0 && px < w && py < h)
-            {
-                mask[py * SIZE + px] = 255;
-                BoxAdd(box, px, py, px, py);
-            }
-            if (px == qx && py == qy)
-                break;
-            e2 = 2 * err;
-            if (e2 >= ey) { err += ey; px += sx; }
-            if (e2 <= ex) { err += ex; py += sy; }
-        }
-        return;
-    }
-
-    ax += o; ay += o; bx += o; by += o;
-    dx = bx - ax;
-    dy = by - ay;
-    len2 = dx * dx + dy * dy;
-    x0 = clampi((int32)floor((ax < bx ? ax : bx) - r - 1), 0, w - 1);
-    x1 = clampi((int32)ceil((ax > bx ? ax : bx) + r + 1), 0, w - 1);
-    y0 = clampi((int32)floor((ay < by ? ay : by) - r - 1), 0, h - 1);
-    y1 = clampi((int32)ceil((ay > by ? ay : by) + r + 1), 0, h - 1);
-    for (y = y0; y <= y1; y++)
-        for (x = x0; x <= x1; x++)
-        {
-            double t = len2 > 0.0 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0.0;
-            double px, py, d, c;
-            int v;
-
-            t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
-            px = ax + t * dx - x;
-            py = ay + t * dy - y;
-            d = sqrt(px * px + py * py);
-            if (aa)
-                c = r + 0.5 - d;
-            else
-                c = d <= r + 1e-6 ? 1.0 : 0.0;
-            if (c <= 0.0)
-                continue;
-            v = c >= 1.0 ? 255 : (int)(c * 255.0 + 0.5);
-            if (v > mask[y * SIZE + x])
-                mask[y * SIZE + x] = v;
-        }
-    BoxAdd(box, x0, y0, x1, y1);
+    if (PenSegment(mask, SIZE, w, h, pen, ax, ay, bx, by, a))
+        BoxAdd(box, a[0], a[1], a[2], a[3]);
 }
 
 static void Rectangle(unsigned char *mask, int32 w, int32 h, int32 x0, int32 y0, int32 x1, int32 y1,
-    int size, BOOL aa, struct Box *box)
+    const struct Pen *pen, struct Box *box)
 {
-    Segment(mask, w, h, x0, y0, x1, y0, size, aa, box);
-    Segment(mask, w, h, x1, y0, x1, y1, size, aa, box);
-    Segment(mask, w, h, x1, y1, x0, y1, size, aa, box);
-    Segment(mask, w, h, x0, y1, x0, y0, size, aa, box);
+    Segment(mask, w, h, x0, y0, x1, y0, pen, box);
+    Segment(mask, w, h, x1, y0, x1, y1, pen, box);
+    Segment(mask, w, h, x1, y1, x0, y1, pen, box);
+    Segment(mask, w, h, x0, y1, x0, y0, pen, box);
 }
 
 /* A filled rectangle (corners included). */
@@ -437,14 +381,14 @@ static void Fill(unsigned char *mask, int32 w, int32 h, int32 x0, int32 y0, int3
 
 /* An ellipse around cx, cy with radii rx, ry, as a polygon. */
 static void Ellipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 cy, int32 rx, int32 ry,
-    int size, BOOL aa, struct Box *box)
+    const struct Pen *pen, struct Box *box)
 {
     int n, i;
     double px, py;
 
     if (rx == 0 || ry == 0)
     {
-        Segment(mask, w, h, cx - rx, cy - ry, cx + rx, cy + ry, size, aa, box);
+        Segment(mask, w, h, cx - rx, cy - ry, cx + rx, cy + ry, pen, box);
         return;
     }
     n = (int)(2.0 * M_PI * (rx > ry ? rx : ry) / 1.5);
@@ -456,7 +400,7 @@ static void Ellipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 cy, i
     {
         double t = 2.0 * M_PI * i / n;
         double qx = cx + rx * cos(t), qy = cy + ry * sin(t);
-        Segment(mask, w, h, px, py, qx, qy, size, aa, box);
+        Segment(mask, w, h, px, py, qx, qy, pen, box);
         px = qx;
         py = qy;
     }
@@ -501,6 +445,103 @@ BOOL CGUI :: NewTool()
     return !PolyTool() && m_mode != GADID_PIPETTE;
 }
 
+/* What the tool in use paints with. */
+struct Pen CGUI :: CurrentPen()
+{
+    struct Pen pen;
+
+    pen.type = PenType();
+    pen.size = m_pensize;
+    pen.aa = m_antialias;
+    pen.value = m_penvalue[pen.type];
+    return pen;
+}
+
+/* The Airbrush by hand: it builds up where it goes again or is held. */
+BOOL CGUI :: HoldTool()
+{
+    return PenType() == PEN_AIR &&
+        (m_mode == GADID_FREEHAND || m_mode == GADID_POINTS || m_mode == GADID_ERASER);
+}
+
+/* The time in 1/50 seconds, from midnight. */
+static int32 AirClock()
+{
+    struct DateStamp ds;
+
+    IDOS->DateStamp(&ds);
+    return ds.ds_Minute * 60 * TICKS_PER_SECOND + ds.ds_Tick;
+}
+
+/* The Airbrush's puffs up to x, y; when it stays where it is, as many as
+   the time since the last ones gives. a gets what they covered. */
+void CGUI :: AirPaint(int32 x, int32 y, int a[4])
+{
+    int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight(), now = AirClock();
+    int strength = m_penvalue[PEN_AIR], b[4];
+    double step = AirStep(m_pensize), amount = AirAmount(m_pensize, strength);
+    struct Box box = {0, 0, -1, -1};
+    BOOL first = m_airtime < 0;
+
+    if (m_mode == GADID_POINTS)
+    {
+        /* Each dot at its full strength. */
+        step = 0.0;
+        amount = strength / 100.0;
+    }
+    if (first || (step == 0.0 && (x != m_airx || y != m_airy)))
+    {
+        m_airx = x;
+        m_airy = y;
+        if (AirDab(m_air, m_smask, SIZE, iw, ih, m_pensize, amount, x, y, b))
+            BoxAdd(&box, b[0], b[1], b[2], b[3]);
+        m_airtime = now;
+    }
+    else if (x == m_slastx && y == m_slasty)
+    {
+        /* Held still. Midnight, or a clock that was set, gives nothing. */
+        int32 t = now - m_airtime;
+
+        if (t < 0)
+            m_airtime = now;
+        else if (t >= 2)
+        {
+            if (AirDab(m_air, m_smask, SIZE, iw, ih, m_pensize,
+                AirHold(strength, (double)min(t, TICKS_PER_SECOND / 2) / TICKS_PER_SECOND), x, y, b))
+                BoxAdd(&box, b[0], b[1], b[2], b[3]);
+            m_airtime = now;
+        }
+    }
+    else
+    {
+        for (;;)
+        {
+            double dx = x - m_airx, dy = y - m_airy, d = sqrt(dx * dx + dy * dy);
+
+            if (step <= 0.0 || d < step)
+                break;
+            m_airx += dx * step / d;
+            m_airy += dy * step / d;
+            if (AirDab(m_air, m_smask, SIZE, iw, ih, m_pensize, amount, m_airx, m_airy, b))
+                BoxAdd(&box, b[0], b[1], b[2], b[3]);
+        }
+        m_airtime = now;
+    }
+    a[0] = box.x0; a[1] = box.y0; a[2] = box.x1; a[3] = box.y1;
+}
+
+/* The button is held and the mouse does not move: the Airbrush goes on. */
+void CGUI :: AirHeld()
+{
+    int a[4];
+
+    if (!m_stroking || m_proj == NULL || !HoldTool() || m_airtime < 0)
+        return;
+    AirPaint(m_slastx, m_slasty, a);
+    if (a[0] <= a[2])
+        StrokeShow(a[0], a[1], a[2], a[3]);
+}
+
 void CGUI :: StrokeBegin()
 {
     struct Box none = {0, 0, -1, -1};
@@ -521,6 +562,13 @@ void CGUI :: StrokeBegin()
     memset(m_smask, 0, SIZE * SIZE);
     memset(m_slayer, 0, SIZE * SIZE * 4);
     m_dx0 = none.x0; m_dy0 = none.y0; m_dx1 = none.x1; m_dy1 = none.y1;
+    if (HoldTool())
+    {
+        if (m_air == NULL && (m_air = (uint16_t *)malloc(SIZE * SIZE * 2)) == NULL)
+            return;
+        memset(m_air, 0, SIZE * SIZE * 2);
+        m_airtime = -1;
+    }
     m_px0 = none.x0; m_py0 = none.y0; m_px1 = none.x1; m_py1 = none.y1;
     m_stroking = TRUE;
 }
@@ -799,6 +847,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
 {
     int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight(), x, y;
     struct Box b = {0, 0, -1, -1};
+    struct Pen pen = CurrentPen();
 
     GetOffsets(&m_xoffset, &m_yoffset);
     x = floordiv(mx, m_scale) + m_xoffset;
@@ -909,10 +958,26 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         break;
     case GADID_FREEHAND:
     case GADID_ERASER:
-        Segment(m_smask, iw, ih, m_slastx, m_slasty, x, y, m_pensize, m_antialias, &b);
+        if (pen.type == PEN_AIR)
+        {
+            int a[4] = {0, 0, -1, -1};
+
+            AirPaint(x, y, a);
+            BoxAdd(&b, a[0], a[1], a[2], a[3]);
+            break;
+        }
+        Segment(m_smask, iw, ih, m_slastx, m_slasty, x, y, &pen, &b);
         break;
     case GADID_POINTS:
-        Segment(m_smask, iw, ih, x, y, x, y, m_pensize, m_antialias, &b);
+        if (pen.type == PEN_AIR)
+        {
+            int a[4] = {0, 0, -1, -1};
+
+            AirPaint(x, y, a);
+            BoxAdd(&b, a[0], a[1], a[2], a[3]);
+            break;
+        }
+        Segment(m_smask, iw, ih, x, y, x, y, &pen, &b);
         break;
     case GADID_BRUSH:
         if (g_clip != NULL)
@@ -947,23 +1012,25 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         {
             struct Box s = {0, 0, -1, -1};
             if (m_mode == GADID_LINE)
-                Segment(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
+                Segment(m_smask, iw, ih, m_startx, m_starty, x, y, &pen, &s);
             else if (m_corner > 0 && (m_mode == GADID_RECTANGLE || m_mode == GADID_FILLED_RECTANGLE))
             {
                 int a[4];
                 if (m_mode == GADID_RECTANGLE ?
+                    (pen.type == PEN_PEN ?
                     RoundedLine(m_smask, SIZE, iw, ih, m_startx, m_starty, x, y, m_corner, m_pensize, m_antialias, a) :
+                    PenRounded(m_smask, SIZE, iw, ih, &pen, m_startx, m_starty, x, y, m_corner, a)) :
                     RoundedFill(m_smask, SIZE, iw, ih, m_startx, m_starty, x, y, m_corner, m_antialias, a))
                     BoxAdd(&s, a[0], a[1], a[2], a[3]);
             }
             else if (m_mode == GADID_RECTANGLE)
-                Rectangle(m_smask, iw, ih, m_startx, m_starty, x, y, m_pensize, m_antialias, &s);
+                Rectangle(m_smask, iw, ih, m_startx, m_starty, x, y, &pen, &s);
             else if (m_mode == GADID_FILLED_RECTANGLE)
                 Fill(m_smask, iw, ih, m_startx, m_starty, x, y, &s);
             else if (m_mode == GADID_FILLED_ELLIPSE)
                 FillEllipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), m_antialias, &s);
             else
-                Ellipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), m_pensize, m_antialias, &s);
+                Ellipse(m_smask, iw, ih, m_startx, m_starty, abs(x - m_startx), abs(y - m_starty), &pen, &s);
             m_px0 = s.x0; m_py0 = s.y0; m_px1 = s.x1; m_py1 = s.y1;
             BoxAdd(&b, s.x0, s.y0, s.x1, s.y1);
         }
@@ -982,9 +1049,16 @@ void CGUI :: PolygonShow(BOOL done)
 {
     int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight();
     BOOL filled = m_mode == GADID_FILLED_POLYGON;
-    int size = filled ? 1 : m_pensize, i, n = m_polycount;
+    struct Pen pen = CurrentPen();
+    int i, n = m_polycount;
     struct Box b = {0, 0, -1, -1};
 
+    /* The filled one's edge. */
+    if (filled)
+    {
+        pen.type = PEN_PEN;
+        pen.size = 1;
+    }
     BrushPreview(FALSE, 0, 0);
     IGraphics->BltBitMap(m_tempbm, 0, 0, m_alphamode ? m_proj->GetAlphaBitMap(m_state) : m_proj->GetBitMap(m_state),
         0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
@@ -1008,11 +1082,11 @@ void CGUI :: PolygonShow(BOOL done)
                 BoxAdd(&b, a[0], a[1], a[2], a[3]);
         }
         if (n == 0)
-            Segment(m_smask, iw, ih, m_polyx[0], m_polyy[0], m_polyx[0], m_polyy[0], size, m_antialias, &b);
+            Segment(m_smask, iw, ih, m_polyx[0], m_polyy[0], m_polyx[0], m_polyy[0], &pen, &b);
         for (i = 1; i <= n; i++)
-            Segment(m_smask, iw, ih, m_polyx[i - 1], m_polyy[i - 1], m_polyx[i], m_polyy[i], size, m_antialias, &b);
+            Segment(m_smask, iw, ih, m_polyx[i - 1], m_polyy[i - 1], m_polyx[i], m_polyy[i], &pen, &b);
         if (done)
-            Segment(m_smask, iw, ih, m_polyx[n], m_polyy[n], m_polyx[0], m_polyy[0], size, m_antialias, &b);
+            Segment(m_smask, iw, ih, m_polyx[n], m_polyy[n], m_polyx[0], m_polyy[0], &pen, &b);
         if (b.x0 <= b.x1)
             StrokeShow(b.x0, b.y0, b.x1, b.y1);
         if (done)
@@ -1472,14 +1546,16 @@ void CGUI :: UpdateEditMenu()
             IIntuition->OffMenu(win, FULLMENUNUM(MENU_EDIT, items[i], NOSUB));
 }
 
-/* The pen size and anti-alias are shown for the tools that use them. */
+/* Shows the settings of the tool in use. */
 void CGUI :: UpdatePenPanel()
 {
     struct Window *win;
+    struct PenGads *g;
     uint32 page;
 
     if (m_win == NULL || m_penpage == NULL)
         return;
+    m_penshown = -1;
     switch (m_mode)
     {
     case GADID_FREEHAND:
@@ -1487,41 +1563,44 @@ void CGUI :: UpdatePenPanel()
     case GADID_LINE:
     case GADID_ELLIPSE:
     case GADID_ERASER:
-    case GADID_FILLED_ELLIPSE:
     case GADID_POLYGON:
-    case GADID_FILLED_POLYGON:
-        page = 1;
-        break;
-    case GADID_SELECT:
-        page = 2;
-        break;
-    case GADID_FLOOD:
-        page = 3;
-        break;
-    case GADID_GRADTOOL:
-        page = 4;
+        m_penshown = PenType();
         break;
     case GADID_RECTANGLE:
+        m_penshown = PEN_NUM + 1 + PenType();
+        break;
+    case GADID_FILLED_ELLIPSE:
+    case GADID_FILLED_POLYGON:
+        m_penshown = PEN_NUM;
+        break;
     case GADID_FILLED_RECTANGLE:
-        page = 5;
+        m_penshown = PEN_NUM + 1 + PEN_NUM;
+        break;
+    case GADID_SELECT:
+        page = 1;
+        break;
+    case GADID_FLOOD:
+        page = 2;
+        break;
+    case GADID_GRADTOOL:
+        page = 3;
         break;
     default:
         page = 0;
     }
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-    /* The filled shapes have no pen, only anti-alias. The two pages show
-       the same pen size and anti-alias. */
-    if (page == 1)
+    /* The pages share the size, the corner radius and anti-alias. */
+    if (m_penshown >= 0)
     {
-        IIntuition->SetGadgetAttrs(m_pensizegad, win, NULL, SLIDER_Level, m_pensize,
-            GA_Disabled, m_mode == GADID_FILLED_ELLIPSE || m_mode == GADID_FILLED_POLYGON, TAG_DONE);
-        IIntuition->SetGadgetAttrs(m_antialiasgad, win, NULL, GA_Selected, m_antialias, TAG_DONE);
-    }
-    else if (page == 5)
-    {
-        IIntuition->SetGadgetAttrs(m_rectpengad, win, NULL, SLIDER_Level, m_pensize,
-            GA_Disabled, m_mode == GADID_FILLED_RECTANGLE, TAG_DONE);
-        IIntuition->SetGadgetAttrs(m_rectaagad, win, NULL, GA_Selected, m_antialias, TAG_DONE);
+        page = PENPAGE_FIRST + m_penshown;
+        g = &m_pengads[m_penshown];
+        if (g->type != NULL)
+            IIntuition->SetGadgetAttrs(g->type, win, NULL, CHOOSER_Selected, PenType(), TAG_DONE);
+        IIntuition->SetGadgetAttrs(g->size, win, NULL, SLIDER_Level, m_pensize, TAG_DONE);
+        if (g->corner != NULL)
+            IIntuition->SetGadgetAttrs(g->corner, win, NULL, SLIDER_Level, m_corner, TAG_DONE);
+        if (g->aa != NULL)
+            IIntuition->SetGadgetAttrs(g->aa, win, NULL, GA_Selected, m_antialias, TAG_DONE);
     }
     IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
     ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
@@ -1576,6 +1655,7 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
     int32 iw, ih;
     BOOL brush = m_mode == GADID_BRUSH;
     struct Box pen = {0, 0, -1, -1};
+    struct Pen cur = CurrentPen();
     uint32 *buf;
 
     if (m_win == NULL)
@@ -1612,7 +1692,7 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
             memset(m_smask, 0, SIZE * SIZE);
         if (m_smask == NULL)
             return;
-        Segment(m_smask, iw, ih, ix, iy, ix, iy, m_pensize, m_antialias, &pen);
+        Segment(m_smask, iw, ih, ix, iy, ix, iy, &cur, &pen);
         if (pen.x0 > pen.x1)
             return;
         bx = pen.x0;
