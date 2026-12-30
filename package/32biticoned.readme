@@ -41,8 +41,8 @@ The source code, test versions and bug reports are at
   data (type, default tool, tool types, position).
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
-- Live effects per layer (tint, brightness, outline, glow, shadow,
-  opacity) and a Transform window (size, rotation, flips, moves).
+- Live effects per layer (tint, brightness, bevel, outline, glow,
+  shadow, opacity) and a Transform window (size, rotation, flips, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -239,6 +239,12 @@ left out: they are not shown, offered or changed.
   mixes it with the picture's own colours; a grey colour makes it
   greyscale. The outline, glow and shadow keep their colours.
 - Brightness: left darker, right brighter.
+- Bevel: a light edge on one side of the picture and a dark one on the
+  other, inside it, so it looks raised. Strength (0 to 100%), Size (1
+  to 8 pixels) and Light angle (0 is the top left, 90 the top right);
+  Pressed in swaps light and dark. The picture's shape stays, and the
+  outline, glow and shadow keep their colours. Its Default button gives
+  a 4 pixel edge at 75%, lit from the top left.
 - Outline: a line 1 to 4 pixels wide around the picture, outside it,
   with smooth edges, in a colour of its own (Colour button, as for the
   shadow); its Default button gives a thin black line.
@@ -260,9 +266,9 @@ left out: they are not shown, offered or changed.
 - Opacity: how solid the layer is, from 100% to 0%, for badges and
   overlays. The layer fades as one, with its outline, glow and shadow.
 
-The effects are applied in that order (tint, brightness, outline,
-glow, shadow, opacity), so the tint and the brightness do not change
-the outline or the glow, the glow goes around the outline, both cast a
+The effects are applied in that order (tint, brightness, bevel,
+outline, glow, shadow, opacity), so the tint, the brightness and the
+bevel do not change the outline or the glow, the glow goes around the outline, both cast a
 shadow too, and the opacity fades all of them. The Undo and Redo
 buttons (the same images as in the toolbox) step through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
@@ -346,6 +352,9 @@ FreeType Project (https://freetype.org). All rights reserved.
   Effects).
 - Tint effect: a layer in shades of one colour, keeping its light and
   dark, with a strength (also in Batch > Effects).
+- Bevel effect: a light and a dark edge that make a layer look raised
+  or pressed in, with a size, a strength and the light's angle (also
+  in Batch > Effects).
 - The Effects window has the effects on the left and the previews on
   the right; an effect's sliders are shown only while it is ticked.
 - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch

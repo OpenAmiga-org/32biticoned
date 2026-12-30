@@ -36,8 +36,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
-   @{" Effects            " LINK Effects}  Tint, brightness, outline, glow,
-                           shadow, opacity
+   @{" Effects            " LINK Effects}  Tint, brightness, bevel, outline,
+                           glow, shadow, opacity
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -1229,7 +1229,7 @@ what it did and names the icons it left out or could not change.
                     many of the icons have each (icons without it are
                     named at the end), on the normal image, the
                     selected one or both. Each effect (Tint,
-                    Brightness, Outline, Glow, Shadow, Opacity) is
+                    Brightness, Bevel, Outline, Glow, Shadow, Opacity) is
                     left as it is, set to the values given, or turned off; changing a value
                     sets it. Only icons with a .iced file have layers
                     with effects: use Make layered first.
@@ -1325,6 +1325,17 @@ layer: there it goes back to the file's settings).
                 @{b}Colour@{ub} button works as the shadow's (below); a
                 layer with no tint yet starts with the current colour.
    @{b}Brightness@{ub}   Left darker, right brighter.
+   @{b}Bevel@{ub}        A light edge on one side of the picture and a
+                dark one on the other, inside it, so it looks raised.
+                @{b}Strength@{ub} is how light and how dark, from 0
+                (none) to 100%, and @{b}Size@{ub} how wide the edge is,
+                1 to 8 pixels. @{b}Light angle@{ub} is where the light
+                comes from: 0 is the top left, 45 the top, 90 the top
+                right, -45 the left and 180 the bottom right.
+                @{b}Pressed in@{ub} swaps light and dark, as on a button
+                held down. The picture's shape stays as it is, and the
+                outline, glow and shadow keep their colours. On a thin
+                shape, such as small text, use a small size.
    @{b}Outline@{ub}      A line around the picture, outside it, in a
                 colour of its own: @{b}Width@{ub} 1 to 4 pixels (0
                 is none). Its edges are smooth, so curves stay round.
@@ -1364,6 +1375,8 @@ Each effect has a @{b}Default@{ub} button:
 
    - Tint: the strength back to 0 (the colour stays).
    - Brightness: back to 0.
+   - Bevel: a raised edge, 4 pixels wide at 75%, lit from the top
+     left.
    - Outline: a thin black line (1 pixel), switched on.
    - Glow: the look of the AmigaOS 4 selected images (every colour
      84 darker and a 5 pixel glow), measured on the icons that come
@@ -1372,9 +1385,9 @@ Each effect has a @{b}Default@{ub} button:
      colour stays; a shared layer gets its file's shadow again).
    - Opacity: back to 100%.
 
-The effects are applied in that order: tint, brightness, outline, glow,
-shadow, opacity. So the tint and the brightness do not change the
-outline or the glow, the glow goes around the outline, both cast a shadow too, and the
+The effects are applied in that order: tint, brightness, bevel,
+outline, glow, shadow, opacity. So the tint, the brightness and the
+bevel do not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
 opacity fades all of them.
 
 The buttons at the bottom:
@@ -1835,6 +1848,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Alpha channel     " LINK Alpha}
    @{"Anti-alias        " LINK Pen}
    @{"Batch actions     " LINK Projects}
+   @{"Bevel             " LINK Effects}
    @{"Blur              " LINK Retouch}
    @{"Brush             " LINK Copy}
    @{"Build             " LINK Projects}

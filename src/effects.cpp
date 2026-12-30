@@ -1,4 +1,4 @@
-/* Image effects: size, brightness, outline, glow and shadow. See effects.h. */
+/* Image effects: size, tint, brightness, bevel, outline, glow and shadow. See effects.h. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +38,10 @@ void FxReset(struct FxParams *p)
     p->fade = 0;
     p->tint = 0;
     p->tintcolor = 0x000000;
+    p->bevel = 0;
+    p->bevelstrength = 0;
+    p->bevelangle = 0;
+    p->bevelin = 0;
 }
 
 static inline int clamp255(int v)
@@ -526,9 +530,7 @@ static int outline(uint32_t *img, int w, int h, int stride, int width, uint32_t 
     return 1;
 }
 
-/* ---- shadow -------------------------------------------------------- */
-
-#define SHADOW_ALPHA 0.5    /* half transparent */
+/* ---- blur ---------------------------------------------------------- */
 
 #define FX_BLUR_R 16        /* 3 sigma at FX_SOFT_MAX (sigma 4.5) is 14 */
 
@@ -556,6 +558,141 @@ static void gaussblur(const float *in, float *out, int w, int h, const float *k,
         }
     }
 }
+
+/* ---- bevel --------------------------------------------------------- */
+
+/* The blur that rounds the bevel's plate: softer for a wider edge. */
+static double bevelsigma(int size) { return 0.4 + 0.12 * size; }
+static int bevelblur(int size) { return (int)ceil(2.5 * bevelsigma(size)); }    /* its radius, up to 4 */
+
+/* A light edge on the side the light comes from and a dark one on the
+   other, inside the picture, `size` pixels wide: the picture is taken as
+   a plate with a rounded edge, and each pixel is lit by how its place on
+   the edge is turned. The alpha stays. */
+static int bevel(uint32_t *img, int w, int h, int stride, int size, int strength, int angle, int in)
+{
+    float kern[2 * FX_BLUR_R + 1], *k = kern + FX_BLUR_R;
+    int r = size + 1, br = bevelblur(size), x, y, i, s, noffs = 0;
+    /* With a border of one pixel, for the slope at the picture's edge. */
+    int ww = w + 2, hh = h + 2;
+    float *plate = (float *)malloc((size_t)ww * hh * sizeof(float));
+    float *tmp = (float *)malloc((size_t)ww * hh * sizeof(float));
+    float *solid = (float *)malloc((size_t)w * h * sizeof(float));
+    struct Offset *offs = (struct Offset *)malloc((2 * r + 1) * (2 * r + 1) * sizeof(struct Offset));
+    double a = (angle - 45) * M_PI / 180.0, lx = sin(a), ly = -cos(a), power = strength / 100.0, sigma = bevelsigma(size), sum = 0.0;
+
+    if (plate == NULL || tmp == NULL || solid == NULL || offs == NULL)
+    {
+        free(plate); free(tmp); free(solid); free(offs);
+        return 0;
+    }
+    if (in)
+    {
+        lx = -lx;
+        ly = -ly;
+    }
+    /* The offsets within reach, the nearest first (a: minus the
+       distance). */
+    for (y = -r; y <= r; y++)
+        for (x = -r; x <= r; x++)
+            if (x * x + y * y <= r * r)
+            {
+                offs[noffs].dx = x;
+                offs[noffs].dy = y;
+                offs[noffs].a = -sqrt((double)(x * x + y * y));
+                noffs++;
+            }
+    qsort(offs, noffs, sizeof(struct Offset), cmpoffset);
+    /* What each pixel adds to a distance to it: the edge goes through a
+       pixel as far from its middle as it is covered, measured against
+       the pixels around it (a half clear picture has its edge where it
+       ends). One that is about as solid as those is no edge. */
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            int most = 0, i2, j2;
+            double c = 0.0;
+
+            for (j2 = y > 0 ? y - 1 : 0; j2 <= y + 1 && j2 < h; j2++)
+                for (i2 = x > 0 ? x - 1 : 0; i2 <= x + 1 && i2 < w; i2++)
+                    if ((int)(img[j2 * stride + i2] >> 24) > most)
+                        most = img[j2 * stride + i2] >> 24;
+            if (most > 0)
+                c = (double)(img[y * stride + x] >> 24) / most;
+            solid[y * w + x] = (float)(c - 0.5 + (c > 0.75 ? (c - 0.75) * 4.0 * r : 0.0));
+        }
+    /* Which places have something of an edge within reach (across, then
+       down): the others, most of a large picture, are flat. */
+    memset(tmp, 0, (size_t)ww * hh * sizeof(float));
+    memset(plate, 0, (size_t)ww * hh * sizeof(float));
+    for (y = 0; y < hh; y++)
+        for (x = 0, i = 0; x < ww; x++)
+            if (x == 0 || y == 0 || x == ww - 1 || y == hh - 1 || solid[(y - 1) * w + x - 1] < size)
+                for (i = i > x - r ? i : x - r; i <= x + r && i < ww; i++)
+                    if (i >= 0)
+                        tmp[y * ww + i] = 1.0f;
+    for (x = 0; x < ww; x++)
+        for (y = 0, i = 0; y < hh; y++)
+            if (tmp[y * ww + x] != 0.0f)
+                for (i = i > y - r ? i : y - r; i <= y + r && i < hh; i++)
+                    if (i >= 0)
+                        plate[i * ww + x] = 1.0f;
+    /* How high the plate is: up from its edge over `size` pixels, then
+       flat. */
+    for (y = 0; y < hh; y++)
+        for (x = 0; x < ww; x++)
+        {
+            double best = size;
+
+            if (plate[y * ww + x] == 0.0f)
+            {
+                plate[y * ww + x] = (float)size;
+                continue;
+            }
+
+            /* Nothing adds less than -0.5. */
+            for (i = 0; i < noffs && -offs[i].a - 0.5 < best; i++)
+            {
+                int xx = x - 1 + offs[i].dx, yy = y - 1 + offs[i].dy;
+                double d = -offs[i].a + (xx < 0 || yy < 0 || xx >= w || yy >= h ? -0.5 : solid[yy * w + xx]);
+
+                if (d < best)
+                    best = d;
+            }
+            best /= size;
+            plate[y * ww + x] = best <= 0.0 ? 0.0f : best >= 1.0 ? (float)size : (float)(size * sin(best * M_PI / 2.0));
+        }
+    for (x = -br; x <= br; x++)
+        sum += (k[x] = (float)exp(-(x * x) / (2.0 * sigma * sigma)));
+    for (x = -br; x <= br; x++)
+        k[x] = (float)(k[x] / sum);
+    gaussblur(plate, tmp, ww, hh, k, br, 1);
+    gaussblur(tmp, plate, ww, hh, k, br, 0);
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            const float *p = plate + (y + 1) * ww + x + 1;
+            uint32_t c = img[y * stride + x], out = c & 0xFF000000;
+            double light = -((p[1] - p[-1]) * lx + (p[ww] - p[-ww]) * ly) / 2.4;
+
+            if ((c >> 24) == 0)
+                continue;
+            light = (light > 1.0 ? 1.0 : light < -1.0 ? -1.0 : light) * power;
+            for (s = 0; s < 24; s += 8)
+            {
+                int v = (c >> s) & 0xFF;
+
+                out |= (uint32_t)clamp255((int)(light > 0.0 ? v + (255 - v) * light + 0.5 : v * (1.0 + 0.9 * light) + 0.5)) << s;
+            }
+            img[y * stride + x] = out;
+        }
+    free(plate); free(tmp); free(solid); free(offs);
+    return 1;
+}
+
+/* ---- shadow -------------------------------------------------------- */
+
+#define SHADOW_ALPHA 0.5    /* half transparent */
 
 /* A copy of the picture's shape in `color`, moved by dx, dy and blurred
    by `soft` (tenths, up to FX_SOFT_MAX), behind the picture. */
@@ -738,7 +875,9 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
                     (uint32_t)clamp255((int)((c >> 8) & 0xFF) + p->brightness) << 8 |
                     (uint32_t)clamp255((int)(c & 0xFF) + p->brightness);
             }
-    if (p->outline > 0)
+    if (p->bevel > 0 && p->bevelstrength > 0)
+        ok = bevel(dst, w, h, stride, p->bevel, p->bevelstrength, p->bevelangle, p->bevelin);
+    if (ok && p->outline > 0)
         ok = outline(dst, w, h, stride, p->outline, p->outlinecolor);
     if (ok && p->glow > 0)
         ok = glow(dst, w, h, stride, p->glow);
@@ -763,6 +902,7 @@ int LayerFxActive(const struct LayerFx *f)
         ((f->on & LFX_OUTLINE) && f->p.outline > 0) ||
         ((f->on & LFX_OPACITY) && f->p.fade > 0) ||
         ((f->on & LFX_TINT) && f->p.tint > 0) ||
+        ((f->on & LFX_BEVEL) && f->p.bevel > 0 && f->p.bevelstrength > 0) ||
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
 
@@ -771,7 +911,8 @@ int LayerFxStored(const struct LayerFx *f)
     return f->on != 0 || f->p.brightness != 0 || f->p.glow != 0 || f->p.shadowx != 0 ||
         f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0 ||
         f->p.outline != 0 || f->p.outlinecolor != 0 || f->p.fade != 0 ||
-        f->p.tint != 0 || f->p.tintcolor != 0;
+        f->p.tint != 0 || f->p.tintcolor != 0 ||
+        f->p.bevel != 0 || f->p.bevelstrength != 0 || f->p.bevelangle != 0 || f->p.bevelin != 0;
 }
 
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
@@ -796,6 +937,13 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
     if (f->on & LFX_TINT)
         p->tint = f->p.tint;
     p->tintcolor = f->p.tintcolor;
+    if (f->on & LFX_BEVEL)
+    {
+        p->bevel = f->p.bevel;
+        p->bevelstrength = f->p.bevelstrength;
+        p->bevelangle = f->p.bevelangle;
+        p->bevelin = f->p.bevelin;
+    }
 }
 
 /* The values of the effects in bits: from src, or cleared (NULL). */
@@ -829,6 +977,13 @@ static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits
         f->p.tint = p->tint;
         f->p.tintcolor = p->tintcolor;
     }
+    if (bits & LFX_BEVEL)
+    {
+        f->p.bevel = p->bevel;
+        f->p.bevelstrength = p->bevelstrength;
+        f->p.bevelangle = p->bevelangle;
+        f->p.bevelin = p->bevelin;
+    }
 }
 
 void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct LayerFx *own)
@@ -843,16 +998,20 @@ void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct 
 void LayerFxFill(struct LayerFx *f, const struct LayerFx *file)
 {
     uint32_t color = file->p.shadowcolor, ocolor = file->p.outlinecolor, tcolor = file->p.tintcolor;
+    int bsize = file->p.bevel;
 
     fxvalues(f, file, ~f->on & file->on);
     fxvalues(f, NULL, ~f->on & ~file->on);
-    /* The colours of effects the file has off: only a start. */
+    /* The colours of effects the file has off, and the bevel's width:
+       only a start. */
     if (!(f->on & LFX_SHADOW))
         f->p.shadowcolor = color;
     if (!(f->on & LFX_OUTLINE))
         f->p.outlinecolor = ocolor;
     if (!(f->on & LFX_TINT))
         f->p.tintcolor = tcolor;
+    if (!(f->on & LFX_BEVEL) && f->p.bevel == 0)
+        f->p.bevel = bsize;
 }
 
 void LayerFxClean(struct LayerFx *f)
@@ -896,6 +1055,11 @@ int FxReach(const struct FxParams *pp)
            reaches add up. */
         r += (sx > sy ? sx : sy) + blur;
     }
+    /* The bevel changes no alpha, so what comes after it is made from the
+       same shape: its own reach is the plate's, the pixels' around it, the
+       blur's and one for the slope. */
+    if (p.bevel > 0 && p.bevelstrength > 0 && r < p.bevel + 3 + bevelblur(p.bevel))
+        r = p.bevel + 3 + bevelblur(p.bevel);
     return r;
 }
 
@@ -916,6 +1080,10 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[9] = (uint32_t)f->p.fade;
     v[10] = (uint32_t)f->p.tint;
     v[11] = f->p.tintcolor;
+    v[12] = (uint32_t)f->p.bevel;
+    v[13] = (uint32_t)f->p.bevelstrength;
+    v[14] = (uint32_t)f->p.bevelangle;
+    v[15] = f->p.bevelin != 0;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -951,4 +1119,8 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
     f->p.fade = inrange((int32_t)v[9], 0, 100);
     f->p.tint = inrange((int32_t)v[10], 0, 100);
     f->p.tintcolor = v[11] & 0xFFFFFF;
+    f->p.bevel = inrange((int32_t)v[12], 0, FX_BEVEL_MAX);
+    f->p.bevelstrength = inrange((int32_t)v[13], 0, 100);
+    f->p.bevelangle = inrange((int32_t)v[14], -FX_ANGLE_MAX + 1, FX_ANGLE_MAX);
+    f->p.bevelin = v[15] != 0;
 }

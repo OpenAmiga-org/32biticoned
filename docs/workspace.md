@@ -979,6 +979,13 @@ Each step is useful on its own.
         shared layer" in italics when the file has it; this replaces
         "Own" beside the checkbox.
       - Bevel and emboss: a light edge on one side, a dark on the other.
+        (Done 2026-12-30, as decided by the user) Bevel: a rounded edge
+        inside the picture, 1 to 8 pixels wide, Strength 0-100%. The
+        light's angle has a slider that starts at the top left; Pressed
+        in swaps light and dark; always white light and black shade, no
+        colour buttons. After tint and brightness, before the outline,
+        and the picture's shape stays. Default is 4 pixels at 75%; per
+        image, on shared layers too, and in Batch > Effects.
       - Hue, saturation and contrast, beside Brightness; a greyscale
         switch for disabled or ghosted looks.
       - Inner shadow and inner glow.
@@ -1070,8 +1077,8 @@ Each step is useful on its own.
         button and a Default button; outside the shape only (the
         drawing stays untouched where it is opaque; like the glow, the
         line shows through where the picture is partly clear).
-        Order: brightness, outline, glow, shadow (first, since the
-        tint, that; and last, since 14c, opacity), so the glow and the
+        Order: brightness, outline, glow, shadow (today: tint,
+        brightness, bevel, outline, glow, shadow, opacity), so the glow and the
         shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,

@@ -3,6 +3,7 @@
    g++ fxtest.cpp effects.cpp -lm -o fxtest, or with the makefile. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "effects.h"
 
@@ -16,7 +17,9 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
         a->p.shadowx == b->p.shadowx && a->p.shadowy == b->p.shadowy &&
         a->p.shadowsoft == b->p.shadowsoft && a->p.shadowcolor == b->p.shadowcolor &&
         a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade &&
-        a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor;
+        a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor &&
+        a->p.bevel == b->p.bevel && a->p.bevelstrength == b->p.bevelstrength &&
+        a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin;
 }
 
 int main()
@@ -83,6 +86,10 @@ int main()
     b.p.outlinecolor = 0xFF112233;
     b.p.fade = 101;
     b.p.tint = -5;
+    b.p.bevel = 99;
+    b.p.bevelstrength = 101;
+    b.p.bevelangle = -500;
+    b.p.bevelin = 7;
     b.p.tintcolor = 0xFF445566;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
@@ -90,6 +97,7 @@ int main()
     CHECK(b.p.outline == FX_OUTLINE_MAX && b.p.outlinecolor == 0x112233, "outline clamped");
     CHECK(b.p.fade == 100, "opacity clamped");
     CHECK(b.p.tint == 0 && b.p.tintcolor == 0x445566, "tint clamped");
+    CHECK(b.p.bevel == FX_BEVEL_MAX && b.p.bevelstrength == 100 && b.p.bevelangle == -179 && b.p.bevelin == 1, "bevel clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -192,6 +200,12 @@ int main()
             p.fade = (t % 3) * 30;
             p.tint = (t % 4) * 30;
             p.tintcolor = 0x30C060;
+            p.bevel = t % (FX_BEVEL_MAX + 1);
+            p.bevelstrength = 80;
+            p.bevelangle = t * 9 - 179;
+            p.bevelin = t & 1;
+            if (t >= 30)
+                p.outline = p.glow = p.shadowx = p.shadowy = p.shadowsoft = 0;  /* its own reach */
             FxApply(src, full, 80, 80, 80, &p);
             memset(part, 0x5A, sizeof(part));
             seed = seed * 1103515245 + 12345;
@@ -293,6 +307,72 @@ int main()
         CHECK(same(&a, &b), "tint round trip");
         LayerFxUnpack(&b, buf, 10);
         CHECK(b.p.tint == 0 && !LayerFxActive(&b), "without its words: none");
+    }
+
+    /* Bevel: light on the light's side, dark on the other; the middle, the
+       alpha and what is around the picture stay. */
+    {
+        uint32_t src[32 * 32], dst[32 * 32], in[32 * 32];
+        int i, bad = 0, x, y;
+#define G(d, x, y) ((int)((d)[(y) * 32 + (x)] & 0xFF))
+
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = i % 32 >= 6 && i % 32 < 26 && i / 32 >= 6 && i / 32 < 26 ? 0xFF808080 : 0;
+        memset(&a, 0, sizeof(a));
+        FxReset(&a.p);
+        a.p.bevel = 4;
+        a.p.bevelstrength = 75;
+        LayerFxParams(&a, &p);
+        CHECK(p.bevel == 0 && !LayerFxActive(&a) && LayerFxStored(&a), "bevel off: kept, not used");
+        a.on = LFX_BEVEL;
+        CHECK(LayerFxActive(&a) && LayerFxReach(&a) == 10, "bevel active, its reach");
+        LayerFxParams(&a, &p);
+        CHECK(FxApply(src, dst, 32, 32, 32, &p), "FxApply bevel");
+        for (i = 0; i < 32 * 32; i++)
+            bad += (dst[i] >> 24) != (src[i] >> 24) || (src[i] == 0 && dst[i] != 0);
+        CHECK(bad == 0, "bevel: the alpha stays");
+        CHECK(G(dst, 6, 15) > 165 && G(dst, 15, 6) > 165 && G(dst, 25, 15) < 100 && G(dst, 15, 25) < 100, "light top left, dark bottom right");
+        CHECK(G(dst, 7, 7) > G(dst, 6, 15) - 40 && G(dst, 15, 15) == 128, "the middle is as it was");
+        CHECK(G(dst, 6, 15) > G(dst, 8, 15) && G(dst, 8, 15) > G(dst, 10, 15) && G(dst, 11, 15) <= 130, "fades inwards");
+        /* Symmetric about the light's diagonal. */
+        for (bad = 0, y = 0; y < 32; y++)
+            for (x = 0; x < 32; x++)
+                bad += abs(G(dst, x, y) - G(dst, y, x)) > 1;
+        CHECK(bad == 0, "the same on both sides of the light");
+        p.bevelin = 1;
+        FxApply(src, in, 32, 32, 32, &p);
+        CHECK(G(in, 6, 15) < 100 && G(in, 25, 15) > 165, "pressed in: the other way round");
+        p.bevelin = 0;
+        p.bevelangle = 180;
+        FxApply(src, dst, 32, 32, 32, &p);
+        for (bad = 0, i = 0; i < 32 * 32; i++)
+            bad += abs((int)(dst[i] & 0xFF) - (int)(in[i] & 0xFF)) > 1;
+        CHECK(bad == 0, "light from the bottom right: as pressed in");
+        p.bevelangle = 90;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(G(dst, 25, 15) > 165 && G(dst, 15, 6) > 165 && G(dst, 6, 15) < 100 && G(dst, 15, 25) < 100, "90 clockwise: from the top right");
+        p.bevelangle = 45;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(G(dst, 15, 6) > 200 && G(dst, 6, 15) == 128 && G(dst, 25, 15) == 128, "45: from the top");
+        p.outline = 1;
+        p.outlinecolor = 0x0000FF;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(dst[5 * 32 + 15] == 0xFF0000FF, "the outline is not bevelled");
+        /* A picture that fills the icon has its edge there. */
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = 0xFF808080;
+        LayerFxParams(&a, &p);
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(G(dst, 0, 15) > 165 && G(dst, 31, 15) < 100, "at the icon's edge");
+        a.p.bevelangle = -100;
+        a.p.bevelin = 1;
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "bevel round trip");
+        LayerFxUnpack(&b, buf, 12);
+        CHECK(b.p.bevel == 0 && !LayerFxActive(&b), "without its words: none");
+        a.p.bevelstrength = 0;
+        CHECK(!LayerFxActive(&a), "strength 0: nothing");
     }
 
     /* A shared layer: the file's effects, some of them the icon's own. */

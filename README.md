@@ -120,6 +120,7 @@ The OpenAmiga.org project page described the goal like this:
   - Filled ellipse tool.
   - Outline effect: a line around the picture, 1 to 4 pixels wide, in a colour of its own, live like the other effects (also in Batch > Effects).
   - Tint effect: a layer in shades of one colour, keeping its light and dark, with a strength (also in Batch > Effects).
+  - Bevel effect: a light and a dark edge that make a layer look raised or pressed in, with a size, a strength and the light's angle (also in Batch > Effects).
   - The Effects window has the effects on the left and the previews on the right; an effect's sliders are shown only while it is ticked.
   - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch > Effects).
   - Fill tool: a click gives an area of one colour the current colour, with a tolerance (0 to 100), inside the selection when there is one.
