@@ -617,6 +617,8 @@ void CGUI :: FreeAllDocs()
     m_undobm[0] = m_undobm[1] = NULL;
     m_currentop[0] = m_currentop[1] = NULL;
     m_changed = FALSE;
+    m_viewdown = FALSE;
+    m_symdrag = 0;
     m_begin = FALSE;
     ClearSelection();
 }

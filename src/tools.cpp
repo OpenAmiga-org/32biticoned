@@ -21,6 +21,7 @@
 #include "flood.h"
 #include "gradient.h"
 #include "shapes.h"
+#include "mirror.h"
 #include "project.h"
 #include "effects.h"
 #include "workspace.h"
@@ -464,8 +465,9 @@ static void FillEllipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 c
     BoxAdd(box, x0, y0, x1, y1);
 }
 
-/* What Smudge carries along. */
-static struct Smudge g_smudge;
+/* What Smudge carries along.
+   With Symmetry a pen on each side has its own. */
+static struct Smudge g_smudge[4];
 
 /* ---- strokes ----------------------------------------------------------- */
 
@@ -486,6 +488,8 @@ struct Pen CGUI :: CurrentPen()
     pen.size = m_pensize;
     pen.aa = m_antialias;
     pen.value = m_penvalue[pen.type];
+    pen.mirx = SymSum(0) + 1;
+    pen.miry = SymSum(1) + 1;
     if (m_mode == GADID_RETOUCH)
     {
         /* Soft, and once in each place, however often it passes. */
@@ -594,7 +598,7 @@ void CGUI :: AirHeld()
         return;
     AirPaint(m_slastx, m_slasty, a);
     if (a[0] <= a[2])
-        StrokeShow(a[0], a[1], a[2], a[3]);
+        MaskShow(a[0], a[1], a[2], a[3]);
 }
 
 void CGUI :: StrokeBegin()
@@ -633,7 +637,53 @@ void CGUI :: StrokeBegin()
         m_airtime = -1;
     }
     m_px0 = none.x0; m_py0 = none.y0; m_px1 = none.x1; m_py1 = none.y1;
+    /* The gradient has its own way. */
+    m_strokesym[0] = m_mode == GADID_GRADTOOL ? -1 : SymSum(0);
+    m_strokesym[1] = m_mode == GADID_GRADTOOL ? -1 : SymSum(1);
     m_stroking = TRUE;
+}
+
+/* StrokeShow for each box that has something. With effects on the layer
+   for all at once, as they are worked out once per move. */
+void CGUI :: ShowBoxes(int box[][4], int n)
+{
+    struct Box all = {0, 0, -1, -1};
+    BOOL one = LayerFxActive(m_proj->GetLayerFx(m_proj->GetCurLayer(), m_state));
+    int i, j;
+
+    /* Those that overlap are shown as one. */
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n && box[i][0] <= box[i][2]; j++)
+            if (j != i && box[j][0] <= box[j][2] && box[i][0] <= box[j][2] && box[j][0] <= box[i][2] &&
+                box[i][1] <= box[j][3] && box[j][1] <= box[i][3])
+            {
+                box[i][0] = min(box[i][0], box[j][0]); box[i][1] = min(box[i][1], box[j][1]);
+                box[i][2] = max(box[i][2], box[j][2]); box[i][3] = max(box[i][3], box[j][3]);
+                box[j][0] = 0; box[j][2] = -1;
+                /* It is larger now: from the start. */
+                i = 0;
+                j = -1;
+            }
+    for (i = 0; i < n; i++)
+        if (box[i][0] <= box[i][2])
+        {
+            if (one)
+                BoxAdd(&all, box[i][0], box[i][1], box[i][2], box[i][3]);
+            else
+                StrokeShow(box[i][0], box[i][1], box[i][2], box[i][3]);
+        }
+    if (all.x0 <= all.x1)
+        StrokeShow(all.x0, all.y0, all.x1, all.y1);
+}
+
+/* What the pen's mask got in this box, on the other side of the mirror
+   lines too, and shows it. */
+void CGUI :: MaskShow(int32 x0, int32 y0, int32 x1, int32 y1)
+{
+    int box[4] = {(int)x0, (int)y0, (int)x1, (int)y1}, out[4][4];
+
+    ShowBoxes(out, MirrorMask(m_smask, SIZE, m_proj->GetWidth(), m_proj->GetHeight(),
+        m_strokesym[0], m_strokesym[1], box, out));
 }
 
 /* Recomputes the region from the original image and the mask (or the
@@ -801,53 +851,87 @@ void CGUI :: CancelStroke()
     m_selecting = FALSE;
 }
 
-/* Puts the copy buffer into the brush layer with its centre at x, y,
-   over the earlier prints. In Replace (replace TRUE) the mask marks
-   where the brush has been, its clear pixels too: there the stroke
-   takes the place of the image. Its own earlier prints are painted
-   over as usual, so the clear corners of a print cut no notches in
-   the stroke. */
-static void Stamp(uint32 *layer, unsigned char *mask, BOOL replace, int32 iw, int32 ih, int32 x, int32 y, struct Box *box)
+/* Prints the brush, centred on x, y, onto the stroke's layer. In Replace
+   the mask marks where the brush has been, its clear pixels too: there
+   the stroke takes the place of the image. Its own earlier prints are
+   painted over as usual, so the clear corners of a print cut no notches
+   in the stroke. */
+static BOOL Prints(BOOL replace, int32 i, int32 j)
+{
+    if (i < 0 || j < 0 || i >= g_clipw || j >= g_cliph)
+        return FALSE;
+    /* In Replace the margin of a turned or sized brush is not part of it
+       (elsewhere its soft edge blends in). */
+    if (replace)
+        return g_cover == NULL || g_cover[j * g_clipw + i];
+    return (g_clip[j * g_clipw + i] >> 24) != 0;
+}
+
+static void PrintPixel(uint32 *l, unsigned char *m, BOOL replace, uint32 c)
+{
+    if (replace && *m == 0)
+    {
+        *l = c;
+        *m = 255;
+    }
+    else if ((c >> 24) == 255 || (*l >> 24) == 0)
+        *l = c;
+    else if ((c >> 24) != 0)
+    {
+        /* The new print over the earlier ones. */
+        uint32 rgb = 0;
+        double ca = (c >> 24) / 255.0, la = (*l >> 24) / 255.0, oa = ca + la * (1.0 - ca);
+        int s;
+
+        for (s = 0; s < 24; s += 8)
+            rgb |= (uint32)((((c >> s) & 0xFF) * ca + ((*l >> s) & 0xFF) * la * (1.0 - ca)) / oa + 0.5) << s;
+        *l = ((uint32)(oa * 255.0 + 0.5) << 24) | rgb;
+    }
+}
+
+/* sumx, sumy: the mirror lines (mirror.h; -1: none); box gets the part of
+   each side (1: left to right, 2: up to down). What is on the icon on the
+   brush's own side is mirrored. Where a print meets its mirrored one,
+   the half on the brush's side of the line is printed, and only that. */
+static void Stamp(uint32 *layer, unsigned char *mask, BOOL replace, int32 iw, int32 ih, int32 x, int32 y,
+    int32 sumx, int32 sumy, struct Box box[4])
 {
     int32 i, j, ox = x - g_clipw / 2, oy = y - g_cliph / 2;
+    BOOL right = 2 * ox + g_clipw - 1 > sumx, below = 2 * oy + g_cliph - 1 > sumy;
+    int side;
 
-    for (j = 0; j < g_cliph; j++)
+    for (side = 0; side < 4; side++)
     {
-        int32 ty = oy + j;
-        if (ty < 0 || ty >= ih)
+        int32 bx = side & 1 ? sumx - ox - g_clipw + 1 : ox, by = side & 2 ? sumy - oy - g_cliph + 1 : oy;
+
+        if (((side & 1) && sumx < 0) || ((side & 2) && sumy < 0))
             continue;
-        for (i = 0; i < g_clipw; i++)
+        for (j = 0; j < g_cliph; j++)
         {
-            int32 tx = ox + i;
-            uint32 c;
-            if (tx < 0 || tx >= iw)
+            int32 sy = oy + j, ty = side & 2 ? sumy - sy : sy, mj = sumy - sy - oy;
+            BOOL fary = sumy >= 0 && 2 * sy != sumy && (2 * sy > sumy) != below;
+
+            if (sy < 0 || sy >= ih || ty < 0 || ty >= ih || ((side & 2) && ty == sy))
                 continue;
-            /* In Replace the margin of a turned or sized brush is not
-               part of it (elsewhere its soft edge blends in). */
-            if (replace && g_cover != NULL && !g_cover[j * g_clipw + i])
-                continue;
-            c = g_clip[j * g_clipw + i];
-            if (replace && mask[ty * SIZE + tx] == 0)
+            for (i = 0; i < g_clipw; i++)
             {
-                layer[ty * SIZE + tx] = c;
-                mask[ty * SIZE + tx] = 255;
-            }
-            else if ((c >> 24) == 255 || (layer[ty * SIZE + tx] >> 24) == 0)
-                layer[ty * SIZE + tx] = c;
-            else if ((c >> 24) != 0)
-            {
-                /* The new print over the earlier ones. */
-                uint32 l = layer[ty * SIZE + tx], rgb = 0;
-                double ca = (c >> 24) / 255.0, la = (l >> 24) / 255.0, oa = ca + la * (1.0 - ca);
-                int s;
-                for (s = 0; s < 24; s += 8)
-                    rgb |= (uint32)((((c >> s) & 0xFF) * ca + ((l >> s) & 0xFF) * la * (1.0 - ca)) / oa + 0.5) << s;
-                layer[ty * SIZE + tx] = ((uint32)(oa * 255.0 + 0.5) << 24) | rgb;
+                int32 sx = ox + i, tx = side & 1 ? sumx - sx : sx, mi = sumx - sx - ox;
+                BOOL farx = sumx >= 0 && 2 * sx != sumx && (2 * sx > sumx) != right;
+
+                if (sx < 0 || sx >= iw || tx < 0 || tx >= iw || ((side & 1) && tx == sx) || !Prints(replace, i, j))
+                    continue;
+                /* The other pixels of the brush that come here too. */
+                if ((farx && sumx - sx >= 0 && sumx - sx < iw && Prints(replace, mi, j)) ||
+                    (fary && sumy - sy >= 0 && sumy - sy < ih && Prints(replace, i, mj)) ||
+                    (fary && sumx >= 0 && sumx - sx >= 0 && sumx - sx < iw && sumy - sy >= 0 && sumy - sy < ih &&
+                        Prints(replace, mi, mj)))
+                    continue;
+                PrintPixel(&layer[ty * SIZE + tx], &mask[ty * SIZE + tx], replace, g_clip[j * g_clipw + i]);
             }
         }
+        BoxAdd(&box[side], clampi(bx, 0, iw - 1), clampi(by, 0, ih - 1),
+            clampi(bx + g_clipw - 1, 0, iw - 1), clampi(by + g_cliph - 1, 0, ih - 1));
     }
-    BoxAdd(box, clampi(ox, 0, iw - 1), clampi(oy, 0, ih - 1),
-        clampi(ox + g_clipw - 1, 0, iw - 1), clampi(oy + g_cliph - 1, 0, ih - 1));
 }
 
 /* ---- the Gradient tool ------------------------------------------------ */
@@ -926,6 +1010,12 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     int32 iw = m_proj->GetWidth(), ih = m_proj->GetHeight(), x, y;
     struct Box b = {0, 0, -1, -1};
     struct Pen pen = CurrentPen();
+    /* The brush, Smudge and Fill work on each side by themselves (of
+       side 1 - 3: 1 left to right, 2 up to down); the pens' mask is
+       mirrored when it is shown. */
+    struct Box sides[4] = {b, b, b, b};
+    int side;
+#define SIDE(s) ((!((s) & 1) || m_strokesym[0] >= 0) && (!((s) & 2) || m_strokesym[1] >= 0))
 
     GetOffsets(&m_xoffset, &m_yoffset);
     x = floordiv(mx, m_scale) + m_xoffset;
@@ -982,12 +1072,19 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         if (m_mode == GADID_BRUSH && g_clip != NULL)
         {
             /* The first print; the next one a quarter brush away. */
-            Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, x, y, &b);
+            Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, x, y,
+                m_strokesym[0], m_strokesym[1], sides);
             m_stampx = x;
             m_stampy = y;
         }
         else if (m_mode == GADID_RETOUCH && m_rettype == RET_SMUDGE)
-            SmudgeStart(&g_smudge, (const uint32_t *)m_slayer, SIZE, iw, ih, m_pensize, x, y);
+        {
+            for (side = 0; side < 4; side++)
+                if (SIDE(side))
+                    SmudgeStart(&g_smudge[side], (const uint32_t *)m_slayer, SIZE, iw, ih, m_pensize,
+                        side & 1 ? MirrorPen(m_strokesym[0], x, m_pensize) : x,
+                        side & 2 ? MirrorPen(m_strokesym[1], y, m_pensize) : y);
+        }
         else if (m_mode == GADID_FLOOD)
         {
             /* Inside the selection when there is one. */
@@ -1000,23 +1097,36 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
                 x1 = iw - 1;
                 y1 = ih - 1;
             }
-            /* What is not selected in the rectangle is marked while it
-               fills, so it does not go there. */
-            if (Selected(x, y))
+            if (x >= 0 && y >= 0 && x < iw && y < ih)
             {
+                unsigned char *one = (unsigned char *)malloc(SIZE * SIZE);
                 int32 i, j;
 
-                if (m_hassel && m_sel.mask != NULL)
-                    for (j = y0; j <= y1; j++)
-                        for (i = x0; i <= x1; i++)
-                            m_smask[j * SIZE + i] = Selected(i, j) ? 0 : 1;
-                if (FloodMask((const uint32_t *)m_sbase, m_smask, SIZE, x0, y0, x1, y1, x, y, m_tolerance, m_alphamode, area) > 0)
-                    BoxAdd(&b, area[0], area[1], area[2], area[3]);
-                if (m_hassel && m_sel.mask != NULL)
-                    for (j = y0; j <= y1; j++)
-                        for (i = x0; i <= x1; i++)
-                            if (m_smask[j * SIZE + i] == 1)
-                                m_smask[j * SIZE + i] = 0;
+                /* Each side from its own pixel, by itself: they need not
+                   look alike. */
+                for (side = 0; side < 4 && one != NULL; side++)
+                {
+                    int32 fx = side & 1 ? m_strokesym[0] - x : x, fy = side & 2 ? m_strokesym[1] - y : y;
+
+                    if (!SIDE(side) || fx < x0 || fy < y0 || fx > x1 || fy > y1 || !Selected(fx, fy))
+                        continue;
+                    /* What is not selected in the rectangle is marked, so
+                       it does not go there. */
+                    memset(one, 0, SIZE * SIZE);
+                    if (m_hassel && m_sel.mask != NULL)
+                        for (j = y0; j <= y1; j++)
+                            for (i = x0; i <= x1; i++)
+                                one[j * SIZE + i] = Selected(i, j) ? 0 : 1;
+                    if (FloodMask((const uint32_t *)m_sbase, one, SIZE, x0, y0, x1, y1, fx, fy,
+                        m_tolerance, m_alphamode, area) <= 0)
+                        continue;
+                    for (j = area[1]; j <= area[3]; j++)
+                        for (i = area[0]; i <= area[2]; i++)
+                            if (one[j * SIZE + i] == 255)
+                                m_smask[j * SIZE + i] = 255;
+                    BoxAdd(&sides[side], area[0], area[1], area[2], area[3]);
+                }
+                free(one);
             }
         }
     }
@@ -1031,9 +1141,43 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         {
             int a[4];
 
-            if (SmudgeMove(&g_smudge, (uint32_t *)m_slayer, SIZE, iw, ih, m_pensize, m_retvalue[RET_SMUDGE],
-                m_slastx, m_slasty, x, y, m_alphamode, a, m_hassel ? &m_sel : NULL))
-                BoxAdd(&b, a[0], a[1], a[2], a[3]);
+            for (side = 0; side < 4; side++)
+            {
+                int fx = m_slastx, fy = m_slasty, tx = x, ty = y;
+
+                if (!SIDE(side))
+                    continue;
+                if (side & 1)
+                {
+                    fx = MirrorPen(m_strokesym[0], fx, m_pensize);
+                    tx = MirrorPen(m_strokesym[0], tx, m_pensize);
+                    /* Along the line itself: once is enough. */
+                    if (fx == m_slastx && tx == x)
+                    {
+                        SmudgeFlip(&g_smudge[side], &g_smudge[side ^ 1], m_pensize, 1);
+                        continue;
+                    }
+                }
+                if (side & 2)
+                {
+                    fy = MirrorPen(m_strokesym[1], fy, m_pensize);
+                    ty = MirrorPen(m_strokesym[1], ty, m_pensize);
+                    if (fy == m_slasty && ty == y)
+                    {
+                        SmudgeFlip(&g_smudge[side], &g_smudge[side ^ 2], m_pensize, 0);
+                        continue;
+                    }
+                }
+                if (m_strokesym[0] >= 0 && MirrorPen(m_strokesym[0], fx, m_pensize) == fx &&
+                    MirrorPen(m_strokesym[0], tx, m_pensize) == tx)
+                    SmudgeEven(&g_smudge[side], m_pensize, 1);
+                if (m_strokesym[1] >= 0 && MirrorPen(m_strokesym[1], fy, m_pensize) == fy &&
+                    MirrorPen(m_strokesym[1], ty, m_pensize) == ty)
+                    SmudgeEven(&g_smudge[side], m_pensize, 0);
+                if (SmudgeMove(&g_smudge[side], (uint32_t *)m_slayer, SIZE, iw, ih, m_pensize, m_retvalue[RET_SMUDGE],
+                    fx, fy, tx, ty, m_alphamode, a, m_hassel ? &m_sel : NULL))
+                    BoxAdd(&sides[side], a[0], a[1], a[2], a[3]);
+            }
         }
         else
             Segment(m_smask, iw, ih, m_slastx, m_slasty, x, y, &pen, &b);
@@ -1074,7 +1218,8 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
                     break;
                 m_stampx += dx * step / n;
                 m_stampy += dy * step / n;
-                Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, m_stampx, m_stampy, &b);
+                Stamp(m_slayer, m_smask, m_brushmode == BRUSHM_REPLACE, iw, ih, m_stampx, m_stampy,
+                    m_strokesym[0], m_strokesym[1], sides);
             }
         }
         break;
@@ -1086,9 +1231,13 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         /* The shape follows the pointer: the last one is taken away. */
         if (m_px0 <= m_px1)
         {
-            int32 j;
-            for (j = m_py0; j <= m_py1; j++)
-                memset(m_smask + j * SIZE + m_px0, 0, m_px1 - m_px0 + 1);
+            /* Its mirrored ones too. */
+            int a[4] = {(int)m_px0, (int)m_py0, (int)m_px1, (int)m_py1}, out[4][4], n, k, j;
+
+            n = MirrorMask(m_smask, SIZE, iw, ih, m_strokesym[0], m_strokesym[1], a, out);
+            for (k = 0; k < n; k++)
+                for (j = out[k][1]; j <= out[k][3]; j++)
+                    memset(m_smask + j * SIZE + out[k][0], 0, out[k][2] - out[k][0] + 1);
             BoxAdd(&b, m_px0, m_py0, m_px1, m_py1);
         }
         {
@@ -1121,7 +1270,172 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     m_slastx = x;
     m_slasty = y;
     if (b.x0 <= b.x1)
-        StrokeShow(b.x0, b.y0, b.x1, b.y1);
+        MaskShow(b.x0, b.y0, b.x1, b.y1);
+    else
+    {
+        int out[4][4];
+
+        for (side = 0; side < 4; side++)
+        {
+            out[side][0] = sides[side].x0; out[side][1] = sides[side].y0;
+            out[side][2] = sides[side].x1; out[side][3] = sides[side].y1;
+        }
+        ShowBoxes(out, 4);
+    }
+#undef SIDE
+}
+
+/* ---- the mirror lines (Symmetry) -------------------------------------- */
+
+#define SYM_OUT 12      /* how far a line sticks out of the icon, */
+#define SYM_GRIP 5      /* and half the square at its end */
+#define SYM_CATCH 8     /* the pointer may be this far beside it */
+
+/* The line's sum (mirror.h): axis 0 left to right, 1 up to down; -1: off. */
+int CGUI :: SymSum(int axis)
+{
+    int size;
+
+    if (!m_sym[axis] || m_proj == NULL)
+        return -1;
+    size = axis == 0 ? m_proj->GetWidth() : m_proj->GetHeight();
+    return m_symat[axis] < 0 ? size - 1 : min(m_symat[axis], 2 * size - 2);
+}
+
+/* The lines in a bitmap of w x h whose top left is ox, oy of the icon as
+   large as in the view. The dashes go by the icon, so a part drawn again
+   fits. ends: also what sticks out, with a square to drag it. */
+void CGUI :: DrawSymLines(struct BitMap *bm, int32 ox, int32 oy, int32 w, int32 h, BOOL ends)
+{
+    struct RastPort rp;
+    int axis, pass, e;
+
+    if (m_proj == NULL || (!m_sym[0] && !m_sym[1]))
+        return;
+    IGraphics->InitRastPort(&rp);
+    rp.BitMap = bm;
+    for (axis = 0; axis < 2; axis++)
+    {
+        /* As if it were upright: along is down the line. */
+        int32 len = (axis == 0 ? m_proj->GetHeight() : m_proj->GetWidth()) * m_scale;
+        int32 thick = m_scale >= 4 ? 2 : 1, out = ends ? SYM_OUT : 0;
+        int32 at = (SymSum(axis) + 1) * m_scale / 2 - thick / 2 - (axis == 0 ? ox : oy);
+        int32 o = axis == 0 ? oy : ox, across = axis == 0 ? w : h, along = axis == 0 ? h : w;
+        int32 from = max(-out, o), to = min(len + out, o + along) - 1, a, b, k;
+
+        if (SymSum(axis) < 0)
+            continue;
+        if (at + thick > 0 && at < across)
+            for (pass = 0; pass < 2; pass++)
+            {
+                IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, pass ? 0xFFFFFFFF : 0xFF000000, TAG_DONE);
+                for (k = floordiv(from, 4); k * 4 <= to; k++)
+                {
+                    if ((k & 1) != pass)
+                        continue;
+                    a = max(k * 4, from) - o;
+                    b = min(k * 4 + 3, to) - o;
+                    if (axis == 0)
+                        IGraphics->RectFill(&rp, max(at, 0), a, min(at + thick, w) - 1, b);
+                    else
+                        IGraphics->RectFill(&rp, a, max(at, 0), b, min(at + thick, h) - 1);
+                }
+            }
+        for (e = 0; ends && e < 2; e++)
+            for (pass = 0; pass < 2; pass++)
+            {
+                /* The square, black with a colour in it. */
+                int32 r = SYM_GRIP - pass, mid = at + thick / 2;
+                int32 c = (e ? len + SYM_OUT + SYM_GRIP : -SYM_OUT - SYM_GRIP - 1) - o;
+                int32 x0 = (axis == 0 ? mid : c) - r, y0 = (axis == 0 ? c : mid) - r;
+                int32 x1 = x0 + 2 * r, y1 = y0 + 2 * r;
+
+                x0 = max(x0, 0); y0 = max(y0, 0);
+                x1 = min(x1, w - 1); y1 = min(y1, h - 1);
+                if (x0 > x1 || y0 > y1)
+                    continue;
+                IGraphics->SetRPAttrs(&rp, RPTAG_APenColor, pass ? 0xFF5A9BFF : 0xFF000000, TAG_DONE);
+                IGraphics->RectFill(&rp, x0, y0, x1, y1);
+            }
+    }
+}
+
+/* Pressed at mx, my in the view: 1 or 2 when that is on the end of a
+   line, outside the icon. A double-click puts it in the middle (3). */
+int CGUI :: SymHit(int32 mx, int32 my)
+{
+    int32 px, py;
+    uint32 secs, micros;
+    int axis;
+
+    if (m_proj == NULL || m_proj->IsImage())
+        return 0;
+    GetOffsets(&m_xoffset, &m_yoffset);
+    px = mx + m_xoffset * m_scale;
+    py = my + m_yoffset * m_scale;
+    for (axis = 0; axis < 2; axis++)
+    {
+        int32 at = (SymSum(axis) + 1) * m_scale / 2, len = (axis == 0 ? m_proj->GetHeight() : m_proj->GetWidth()) * m_scale;
+        int32 across = axis == 0 ? px : py, along = axis == 0 ? py : px, reach = SYM_OUT + 2 * SYM_GRIP + 4;
+
+        if (SymSum(axis) < 0 || abs(across - at) > SYM_CATCH ||
+            !((along < 0 && along >= -reach) || (along >= len && along < len + reach)))
+            continue;
+        BrushPreview(FALSE, 0, 0);
+        m_symgrab = at - across;
+        IIntuition->CurrentTime(&secs, &micros);
+        if (m_symlast == axis + 1 && IIntuition->DoubleClick(m_symsecs, m_symmicros, secs, micros))
+        {
+            m_symat[axis] = -1;
+            m_symlast = 0;
+            if (PolyTool() && m_begin)
+                PolygonShow(FALSE);
+            PostRedraw();
+            return 3;       /* held, but not dragged */
+        }
+        else
+        {
+            m_symlast = axis + 1;
+            m_symsecs = secs;
+            m_symmicros = micros;
+        }
+        return axis + 1;
+    }
+    return 0;
+}
+
+/* The line held follows the pointer, half a pixel at a time. */
+void CGUI :: SymDrag(int32 mx, int32 my)
+{
+    int axis = m_symdrag - 1, size, at;
+    int32 p;
+
+    if (axis > 1)
+        return;
+    GetOffsets(&m_xoffset, &m_yoffset);
+    size = axis == 0 ? m_proj->GetWidth() : m_proj->GetHeight();
+    p = (axis == 0 ? mx + m_xoffset * m_scale : my + m_yoffset * m_scale) + m_symgrab;
+    at = MirrorAt(floordiv(2 * p + m_scale / 2, m_scale), size);
+    if (at == SymSum(axis))
+        return;
+    m_symlast = 0;
+    /* In the middle it stays there when the size changes. */
+    m_symat[axis] = at == size - 1 ? -1 : at;
+    /* A polygon begun is drawn anew with it. */
+    if (PolyTool() && m_begin)
+        PolygonShow(FALSE);
+    PostRedraw();
+}
+
+/* Switched on or off. */
+void CGUI :: SymChanged()
+{
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    BrushPreview(FALSE, 0, 0);
+    if (PolyTool() && m_begin)
+        PolygonShow(FALSE);
+    PostRedraw();
 }
 
 /* The polygon as far as it is drawn, in place of what was shown of it
@@ -1141,6 +1455,7 @@ void CGUI :: PolygonShow(BOOL done)
         pen.type = PEN_PEN;
         pen.size = 1;
     }
+    m_polyshown = TRUE;
     BrushPreview(FALSE, 0, 0);
     IGraphics->BltBitMap(m_tempbm, 0, 0, m_alphamode ? m_proj->GetAlphaBitMap(m_state) : m_proj->GetBitMap(m_state),
         0, 0, SIZE, SIZE, 0xC0, 0xFF, NULL);
@@ -1151,7 +1466,7 @@ void CGUI :: PolygonShow(BOOL done)
     StrokeBegin();
     if (m_stroking)
     {
-        if (filled)
+        if (filled && done)
         {
             int x[POLYPOINTS], y[POLYPOINTS], a[4];
 
@@ -1170,7 +1485,7 @@ void CGUI :: PolygonShow(BOOL done)
         if (done)
             Segment(m_smask, iw, ih, m_polyx[n], m_polyy[n], m_polyx[0], m_polyy[0], &pen, &b);
         if (b.x0 <= b.x1)
-            StrokeShow(b.x0, b.y0, b.x1, b.y1);
+            MaskShow(b.x0, b.y0, b.x1, b.y1);
         if (done)
             StrokeEnd();
         else
@@ -1221,6 +1536,15 @@ void CGUI :: BuildCoordText()
         shape = m_stroking && (m_mode == GADID_LINE || m_mode == GADID_RECTANGLE ||
             m_mode == GADID_FILLED_RECTANGLE || m_mode == GADID_ELLIPSE ||
             m_mode == GADID_FILLED_ELLIPSE || m_mode == GADID_GRADTOOL);
+        if (m_symdrag == 1 || m_symdrag == 2)
+        {
+            /* Where the mirror line is, from the icon's edge. */
+            int at = SymSum(m_symdrag - 1) + 1;
+
+            snprintf(text, size, "Mirror line: %ld%s of %ld", (long)(at / 2), at & 1 ? ".5" : "",
+                (long)(m_symdrag == 1 ? iw : ih));
+            return;
+        }
         if (m_mode == GADID_SELECT && m_selecting && (m_seltype == SEL_RECT || m_seltype == SEL_ELLIPSE))
         {
             /* A selection stays on the icon. */
@@ -1956,7 +2280,7 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
         IP96->p96WritePixelArray(&ri, 0, 0, win->RPort, m_bpx, m_bpy, m_bpw, m_bph);
         m_bpvalid = FALSE;
     }
-    if (!show || !PreviewTool() || m_proj == NULL || m_stroking)
+    if (!show || !PreviewTool() || m_proj == NULL || m_stroking || m_symdrag)
         return;
     IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
     if (wx < box->Left || wy < box->Top || wx >= box->Left + box->Width || wy >= box->Top + box->Height)
@@ -2232,6 +2556,11 @@ void CGUI :: CropToSelection()
     m_proj->SetWidth(w);
     m_proj->SetHeight(h);
     m_proj->KeepSharedPlaces(ow, oh, -x0, -y0);
+    /* A mirror line that was moved stays on the picture. */
+    if (m_symat[0] >= 0)
+        m_symat[0] = max(0, m_symat[0] - 2 * (int)x0);
+    if (m_symat[1] >= 0)
+        m_symat[1] = max(0, m_symat[1] - 2 * (int)y0);
     if (m_proj->HasShared())
     {
         char dir[1024];

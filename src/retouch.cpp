@@ -161,6 +161,15 @@ uint32_t RetouchMix(uint32_t pixel, uint32_t full, int coverage, int alpha)
 /* The pen's top left pixel and width with its middle at x, y. */
 static int Corner(int at, int size) { return at - (size - 1) / 2; }
 
+/* The k-th of the steps from a to b. Half a pixel goes on, whichever way
+   the path goes, so that a mirrored path is the same one mirrored. */
+static int Step(int a, int b, int k, int steps)
+{
+    int d = (int)floor((double)abs(b - a) * k / steps + 0.5);
+
+    return b < a ? a - d : a + d;
+}
+
 void SmudgeStart(struct Smudge *s, const uint32_t *image, int stride, int w, int h, int size, int x, int y)
 {
     int i, j, n = clamp(size, 1, SMUDGE_MAX), l = Corner(x, n), t = Corner(y, n);
@@ -169,6 +178,29 @@ void SmudgeStart(struct Smudge *s, const uint32_t *image, int stride, int w, int
     for (j = 0; j < n; j++)
         for (i = 0; i < n; i++)
             Split(image[clamp(t + j, 0, h - 1) * stride + clamp(l + i, 0, w - 1)], s->px[j * SMUDGE_MAX + i]);
+}
+
+void SmudgeFlip(struct Smudge *to, const struct Smudge *from, int size, int leftright)
+{
+    int i, j, c, n = clamp(size, 1, SMUDGE_MAX);
+
+    for (j = 0; j < n; j++)
+        for (i = 0; i < n; i++)
+            for (c = 0; c < 4; c++)
+                to->px[j * SMUDGE_MAX + i][c] =
+                    from->px[(leftright ? j : n - 1 - j) * SMUDGE_MAX + (leftright ? n - 1 - i : i)][c];
+}
+
+void SmudgeEven(struct Smudge *s, int size, int leftright)
+{
+    static struct Smudge other;
+    int i, j, c, n = clamp(size, 1, SMUDGE_MAX);
+
+    SmudgeFlip(&other, s, n, leftright);
+    for (j = 0; j < n; j++)
+        for (i = 0; i < n; i++)
+            for (c = 0; c < 4; c++)
+                s->px[j * SMUDGE_MAX + i][c] = (s->px[j * SMUDGE_MAX + i][c] + other.px[j * SMUDGE_MAX + i][c]) / 2.0f;
 }
 
 int SmudgeMove(struct Smudge *s, uint32_t *image, int stride, int w, int h, int size, int strength,
@@ -184,8 +216,8 @@ int SmudgeMove(struct Smudge *s, uint32_t *image, int stride, int w, int h, int 
     box[3] = clamp(Corner(hy, n) + n - 1, -1, h - 1);
     for (k = 1; k <= steps; k++)
     {
-        int l = Corner(x0 + (int)floor((double)(x1 - x0) * k / steps + 0.5), n);
-        int t = Corner(y0 + (int)floor((double)(y1 - y0) * k / steps + 0.5), n);
+        int l = Corner(Step(x0, x1, k, steps), n);
+        int t = Corner(Step(y0, y1, k, steps), n);
 
         for (j = 0; j < n; j++)
             for (i = 0; i < n; i++)

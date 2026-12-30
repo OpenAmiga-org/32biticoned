@@ -1,5 +1,5 @@
 CXXFLAGS = -O2
-objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o gradient.o shapes.o pens.o retouch.o select.o
+objects = gui.o main.o project.o paint.o file.o config.o effects.o effectswin.o transformwin.o tools.o layers.o workspace.o explorer.o projectexplorer.o transpwin.o newfrompic.o build.o thumbs.o icondata.o settingswin.o symbols.o batch.o text.o textwin.o flood.o gradient.o shapes.o pens.o retouch.o select.o mirror.o
 
 # FreeType (in the SDK's local libraries) draws the text layers; its
 # headers are in freetype2/ beside the SDK's other local headers (where
@@ -52,6 +52,8 @@ shapes.o : shapes.cpp shapes.h
 	$(CXX) shapes.cpp -c $(CXXFLAGS)
 pens.o : pens.cpp pens.h
 	$(CXX) pens.cpp -c $(CXXFLAGS)
+mirror.o : mirror.cpp mirror.h
+	$(CXX) mirror.cpp -c $(CXXFLAGS)
 select.o : select.cpp select.h
 	$(CXX) select.cpp -c $(CXXFLAGS)
 retouch.o : retouch.cpp retouch.h select.h
@@ -60,7 +62,7 @@ retouch.o : retouch.cpp retouch.h select.h
 gradient.o : gradient.cpp gradient.h
 	$(CXX) gradient.cpp -c $(CXXFLAGS)
 
-tools.o : tools.cpp gui.h pens.h retouch.h select.h project.h text.h effects.h flood.h gradient.h shapes.h
+tools.o : tools.cpp gui.h pens.h retouch.h select.h project.h text.h effects.h flood.h gradient.h shapes.h mirror.h
 	$(CXX) tools.cpp -c $(CXXFLAGS)
 
 layers.o : layers.cpp gui.h pens.h retouch.h select.h project.h text.h effects.h
@@ -103,6 +105,8 @@ selecttest : selecttest.cpp select.cpp select.h shapes.cpp shapes.h
 	$(CXX) selecttest.cpp select.cpp shapes.cpp -lm -o selecttest
 retouchtest : retouchtest.cpp retouch.cpp retouch.h select.h
 	$(CXX) retouchtest.cpp retouch.cpp -lm -o retouchtest
+mirrortest : mirrortest.cpp mirror.cpp mirror.h retouch.cpp retouch.h select.cpp select.h
+	$(CXX) -O2 -Wall mirrortest.cpp mirror.cpp retouch.cpp select.cpp -o mirrortest
 pentest : pentest.cpp pens.cpp pens.h shapes.cpp shapes.h
 	$(CXX) pentest.cpp pens.cpp shapes.cpp -lm -o pentest
 

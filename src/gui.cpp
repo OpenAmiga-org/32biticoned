@@ -659,6 +659,8 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
             IGraphics->Draw(&rp, (width * m_scale) - 1, ((y + 1) * m_scale) - 1);
         }
     }
+    if (!m_proj->IsImage())
+        DrawSymLines(bm2, x1 * m_scale, y1 * m_scale, width * m_scale, height * m_scale, FALSE);
     /* Only what is in the view. */
     left_src = top_src = 0;
     left_dest = x1 - m_xoffset;
@@ -861,6 +863,8 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
             SetDrPt(&rp, 0xFFFF);
         }
     }
+    if (!proj->IsImage())
+        gui->DrawSymLines(bm, xoffset * scale, yoffset * scale, box->Width, box->Height, TRUE);
     IGraphics->BltBitMapTags(
         BLITA_SrcX, 0,
         BLITA_SrcY, 0,
@@ -1246,6 +1250,8 @@ void CGUI :: StoreDoc()
     d->currentop[1] = m_currentop[1];
     d->changed = m_changed;
     d->scale = m_scale;
+    d->symat[0] = m_symat[0];
+    d->symat[1] = m_symat[1];
 }
 
 void CGUI :: FetchDoc(int i)
@@ -1262,6 +1268,8 @@ void CGUI :: FetchDoc(int i)
     m_currentop[0] = d->currentop[0];
     m_currentop[1] = d->currentop[1];
     m_changed = d->changed;
+    m_symat[0] = d->symat[0];
+    m_symat[1] = d->symat[1];
     if (d->scale > 0)
         m_scale = d->scale;
     m_begin = FALSE;
@@ -1337,6 +1345,7 @@ BOOL CGUI :: AddDoc(CProject *proj)
     IExec->NewList(&m_undobuffer[1]);
     m_currentop[0] = m_currentop[1] = NULL;
     m_changed = FALSE;
+    m_symat[0] = m_symat[1] = -1;
     m_begin = FALSE;
     CopyARGBToAlpha();
     CopyBuffer(0);
@@ -1411,6 +1420,8 @@ BOOL CGUI :: CloseDoc(BOOL ask)
         m_currentop[0] = m_currentop[1] = NULL;
         m_changed = FALSE;
         m_flooddown = FALSE;
+        m_viewdown = FALSE;
+        m_symdrag = 0;
         m_begin = FALSE;
         ClearSelection();
     }
@@ -1657,7 +1668,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE,
         GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN,
-        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS, GADID_TRANSFORM,
+        GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_SYMX, GADID_SYMY, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_EFFECTS, GADID_TRANSFORM,
         GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_ICONSIZE
     };
     static const uint32 menus[] =
@@ -2442,6 +2453,11 @@ int CGUI :: Handle()
             case GADID_GRID:
                 m_grid = code;
                 IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+                break;
+            case GADID_SYMX:
+            case GADID_SYMY:
+                m_sym[(result & WMHI_GADGETMASK) == GADID_SYMY ? 1 : 0] = code != 0;
+                SymChanged();
                 break;
             case GADID_ARROWUP:
                 if (MoveShared(0, -1) || MoveText(0, -1))
@@ -3332,7 +3348,9 @@ void CGUI :: PenGadget(int id)
 }
 
 /* The main toolbar at the top: the icon file, then the view, then moving
-   the image. */
+   the image. The gaps are small, as the brush's fields need their
+   room too: the bar sets the window's smallest width, which
+   has to stay below 1280. */
 Object *CGUI :: CreateToolbar()
 {
         return HGroupObject,
@@ -3343,7 +3361,7 @@ Object *CGUI :: CreateToolbar()
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_BUILD, "build", "Build the project (Amiga+B)", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 4, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_NEW, "new", "New icon", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
@@ -3353,13 +3371,13 @@ Object *CGUI :: CreateToolbar()
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_SAVEAS, "saveas", "Save icon as...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 4, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_SAVELAYERS, "savelayers", "Save with layers (.iced)", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_SAVELAYERSAS, "savelayersas", "Save with layers as...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 4, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ZOOMIN, "zoom_in", "Zoom in", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
@@ -3374,11 +3392,11 @@ Object *CGUI :: CreateToolbar()
                 LAYOUT_AddChild, ImageButton(GADID_PALTRANSP, "palettetransparency",
                     "Transparent colours of a palette picture...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 4, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ICONSIZE, "iconsize", "Icon size...", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 4, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ARROWUP, "arrowup", "Move image up", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
@@ -3388,13 +3406,17 @@ Object *CGUI :: CreateToolbar()
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_ARROWRIGHT, "arrowright", "Move image right", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 12, EndObject,
+                LAYOUT_AddChild, ImageButton(GADID_SYMX, "symleftright", "Symmetry: paint on the left and the right side", TRUE, m_sym[0]),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, ImageButton(GADID_SYMY, "symupdown", "Symmetry: paint above and below", TRUE, m_sym[1]),
+                CHILD_WeightedWidth, 0,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 4, EndObject,
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_COPY, "copy", "Copy (the selection or the whole image)", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PASTE, "paste", "Paste", FALSE, FALSE),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 24, EndObject,
+                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
                 CHILD_WeightedWidth, 0,
                 /* The brush: shown with the Brush tool (UpdatePenPanel). */
                 LAYOUT_AddChild, m_brushpage = (struct Gadget *)PageObject,
@@ -3410,7 +3432,7 @@ Object *CGUI :: CreateToolbar()
                                 CHILD_WeightedWidth, 0,
                                 LAYOUT_AddChild, ImageButton(GADID_BRUSHFLIPY, "flipy", "Flip the brush upside down (Y)", FALSE, FALSE),
                                 CHILD_WeightedWidth, 0,
-                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 3, EndObject,
                                 CHILD_WeightedWidth, 0,
                                 LAYOUT_AddChild, m_gad[GADID_BRUSHMODE] = (struct Gadget *)ChooserObject,
                                         GA_ID, GADID_BRUSHMODE,
@@ -3420,7 +3442,7 @@ Object *CGUI :: CreateToolbar()
                                         CHOOSER_Selected, m_brushmode,
                                 EndObject,
                                 CHILD_WeightedWidth, 0,
-                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 3, EndObject,
                                 CHILD_WeightedWidth, 0,
                                 LAYOUT_AddChild, m_gad[GADID_BRUSHANGLE] = (struct Gadget *)IntegerObject,
                                         GA_ID, GADID_BRUSHANGLE,
@@ -3433,7 +3455,7 @@ Object *CGUI :: CreateToolbar()
                                 EndObject,
                                 CHILD_Label, LabelObject, LABEL_Text, "Angle", LabelEnd,
                                 CHILD_WeightedWidth, 0,
-                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 6, EndObject,
+                                LAYOUT_AddChild, SpaceObject, SPACE_MinWidth, 3, EndObject,
                                 CHILD_WeightedWidth, 0,
                                 LAYOUT_AddChild, m_gad[GADID_BRUSHSIZE] = (struct Gadget *)IntegerObject,
                                         GA_ID, GADID_BRUSHSIZE,

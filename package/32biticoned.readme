@@ -55,6 +55,8 @@ The source code, test versions and bug reports are at
   modes; crop to the selection or make a new icon from it.
 - Selections: rectangle, ellipse, freehand and magic wand; all tools
   stay inside them.
+- Symmetry: paint on one side and the other side is painted too, left
+  to right, up to down or both, around a line you can move.
 - Pictures (any datatype picture) open in tabs to copy from, and make
   icons: one at a time or a whole selection at once.
 - Edits the 32-bit image, or only its alpha channel as an 8-bit
@@ -155,7 +157,18 @@ draw (Free) or, with Magic wand and its Tolerance, an area of one
 colour. Shift adds to the selection, Ctrl takes away from it, and a
 click without dragging removes it (Clear selection does with the Magic
 wand, where a click selects). All tools paint inside the selection
-only. Copy (Ctrl+C) copies the selection, or the whole image
+only.
+
+The two Symmetry buttons beside the arrow buttons mirror what you paint:
+on the left and the right side, above and below, or, with both on, in
+all four quarters. A dashed line shows where the mirror is; it is never
+part of the icon. It starts in the middle; drag the small square at its
+end, outside the icon, to move it, and double-click the square to put
+the line back in the middle. It works with all paint tools but Gradient
+and Text, one Undo takes back both sides, and what is on the layer
+already is not changed.
+
+Copy (Ctrl+C) copies the selection, or the whole image
 without one; Paste (Ctrl+V) puts the copy in place of the pixels at the
 selection, or where it was copied from, in the image you edit (only the
 alpha channel while you edit the alpha channel). The copy is kept when
@@ -354,6 +367,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Select tool: ellipse, free shape and magic wand beside the rectangle;
   Shift adds and Ctrl takes away. Copy, Del and New icon from selection
   follow the shape, and all paint tools stay inside the selection.
+- Symmetry: two buttons in the toolbar mirror what you paint, left to
+  right, up to down or both. The mirror line can be moved.
 - Retouch tool: smudge, blur, sharpen, lighten or darken what is on the
   layer, with a pen size and a strength; in the alpha channel it changes
   the transparency.

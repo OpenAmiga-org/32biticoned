@@ -105,7 +105,7 @@ uint32 HeldKeys();
 /* Whether a screen's background is dark (explorer.cpp). */
 BOOL DarkBackground(struct Screen *s);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON, GADID_RETOUCH, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON, GADID_RETOUCH, GADID_SYMX, GADID_SYMY, GADID_NUMGADS};
 
 /* How the brush paints (Brush tool, the mode in the toolbar). */
 enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
@@ -251,6 +251,7 @@ struct Document
     struct Operation *currentop[2];
     BOOL changed;
     int scale;                  /* its zoom */
+    int symat[2];               /* its mirror lines */
 };
 
 /* The gadgets of the small dialogs (CGUI::RunDialog). */
@@ -306,6 +307,7 @@ private:
         int32   m_polyx[POLYPOINTS], m_polyy[POLYPOINTS];
         int     m_polycount;
         BOOL    m_polydone, m_polyclick;
+        BOOL    m_polyshown;            /* PolygonShow drew some of it */
         struct BitMap *m_tempbm, *m_undobm[2];
         BOOL    m_begin;
         uint32  m_color;
@@ -372,6 +374,23 @@ private:
         int32   m_dx0, m_dy0, m_dx1, m_dy1;     /* changed by the stroke */
         int32   m_px0, m_py0, m_px1, m_py1;     /* last shape (line, ...) */
         BOOL    m_hassel, m_selecting;
+        /* Symmetry (mirror.h): left to right and up to down on, where the
+           icon's lines are (-1: in the middle), those of the stroke being
+           painted, and the line being dragged (0: none, 1, 2;
+           3: none, but the button is still held after a double-click). */
+        BOOL    m_sym[2];
+        int     m_symat[2], m_strokesym[2];
+        int     m_symdrag;
+        int32   m_symgrab;              /* from the pointer to the line */
+        uint32  m_symsecs, m_symmicros; /* the last press on a line, */
+        int     m_symlast;              /* and which: for a double-click */
+        BOOL    m_viewdown;             /* the button is held in the view */
+        int     SymSum(int axis);
+        int     SymHit(int32 mx, int32 my);
+        void    SymDrag(int32 mx, int32 my);
+        void    SymChanged();
+        void    ShowBoxes(int box[][4], int n);
+        void    MaskShow(int32 x0, int32 y0, int32 x1, int32 y1);
         uint32  *m_bpsave;                      /* pixels under the brush */
         int32   m_bpx, m_bpy, m_bpw, m_bph;
         BOOL    m_bpvalid;
@@ -409,6 +428,7 @@ private:
         BOOL    StoreRegion(const uint32 *buf, int stride, int32 x, int32 y, int32 w, int32 h, BOOL shown = FALSE);
         void    PostRedraw();
 public:
+        void    DrawSymLines(struct BitMap *bm, int32 ox, int32 oy, int32 w, int32 h, BOOL ends);
         void    CancelStroke();
         /* layers.cpp */
         void    SetupLayers();
@@ -841,7 +861,7 @@ public:
                 m_startx = m_starty = m_endx = m_endy = 0;
                 m_polycount = 0;
                 m_begin = FALSE;
-                m_polydone = FALSE;
+                m_polydone = m_polyshown = FALSE;
                 m_polyclick = FALSE;
                 m_red = m_green = m_blue = 0;
                 m_alpha = 255;
@@ -944,6 +964,9 @@ public:
                 m_cropgad[0] = m_cropgad[1] = m_seltypegad[0] = m_seltypegad[1] = m_wandtolgad = NULL;
                 m_seltype = SEL_RECT;
                 m_wandtol = 0;
+                m_sym[0] = m_sym[1] = m_viewdown = FALSE;
+                m_symat[0] = m_symat[1] = m_strokesym[0] = m_strokesym[1] = -1;
+                m_symdrag = m_symlast = 0;
                 SelNone(&m_sel);
                 SelNone(&m_selbase);
                 m_selx = m_sely = NULL;

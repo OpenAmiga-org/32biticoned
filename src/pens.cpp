@@ -50,10 +50,21 @@ static double Fade(double d, double r, double soft)
     return t + soft * (t * t * (3.0 - 2.0 * t) - t);
 }
 
+/* Whether the Dither pen leaves a pixel out: every other one, counted from
+   the same side of a mirror line on both sides of it. */
+static int DitherGap(const struct Pen *pen, int x, int y)
+{
+    if (pen->mirx > 0 && pen->mirx - 1 - x < x)
+        x = pen->mirx - 1 - x;
+    if (pen->miry > 0 && pen->miry - 1 - y < y)
+        y = pen->miry - 1 - y;
+    return (x + y) & 1;
+}
+
 /* One pixel wide, the same pixels as graphics.library's Draw(). dither:
    only those of the checkerboard. */
 static int Thin(unsigned char *mask, int stride, int w, int h, double ax, double ay, double bx, double by,
-    int dither, int box[4])
+    const struct Pen *dither, int box[4])
 {
     int px = (int)floor(ax + 0.5), py = (int)floor(ay + 0.5);
     int qx = (int)floor(bx + 0.5), qy = (int)floor(by + 0.5);
@@ -64,7 +75,7 @@ static int Thin(unsigned char *mask, int stride, int w, int h, double ax, double
         return 0;
     for (;;)
     {
-        if (px >= 0 && py >= 0 && px < w && py < h && !(dither && ((px + py) & 1)))
+        if (px >= 0 && py >= 0 && px < w && py < h && !(dither != NULL && DitherGap(dither, px, py)))
             mask[py * stride + px] = 255;
         if (px == qx && py == qy)
             break;
@@ -126,7 +137,7 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
 
     if (pen->size == 1 && (pen->type == PEN_DITHER ||
         ((pen->type == PEN_PEN || pen->type == PEN_CALLIGRAPHY) && !pen->aa)))
-        return Thin(mask, stride, w, h, ax, ay, bx, by, pen->type == PEN_DITHER, box);
+        return Thin(mask, stride, w, h, ax, ay, bx, by, pen->type == PEN_DITHER ? pen : NULL, box);
     ax += o; ay += o; bx += o; by += o;
     if (pen->type == PEN_CALLIGRAPHY)
         return Flat(mask, stride, w, h, pen, ax, ay, bx, by, box);
@@ -162,7 +173,7 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
                 c = lesser(greater(r + 0.5 - d, 0.0), 1.0) * pen->value / 100.0;
                 break;
             case PEN_DITHER:
-                c = d <= r + 1e-6 && !((x + y) & 1) ? 1.0 : 0.0;
+                c = d <= r + 1e-6 && !DitherGap(pen, x, y) ? 1.0 : 0.0;
                 break;
             default:
                 c = pen->aa ? r + 0.5 - d : (d <= r + 1e-6 ? 1.0 : 0.0);

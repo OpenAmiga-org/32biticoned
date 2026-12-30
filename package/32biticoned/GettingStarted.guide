@@ -26,6 +26,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Gradient           " LINK Gradient}  From one colour to another
    @{" Retouch            " LINK Retouch}  Smudge, blur, sharpen, lighten,
                            darken
+   @{" Symmetry           " LINK Symmetry}  Painting both sides at once
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
    @{" The view           " LINK View}  Zoom, grid, scrolling, moving
    @{" Icon size          " LINK IconSize}  The icon's width and height
@@ -86,7 +87,7 @@ iconed opens one window on Workbench, or on a screen of its own (see
 @{"Settings" LINK Settings}). The window has:
 
    @{b}Top@{ub}      The @{"main toolbar" LINK Toolbar}: files, layers,
-            zoom, image, alpha, grid, moving, copy, paste.
+            zoom, image, alpha, grid, moving, symmetry, copy, paste.
             Below it, one tab per open icon (see @{"Icons and tabs" LINK Tabs}).
 
    @{b}Left@{ub}     The @{"paint tools" LINK Tools}, then Undo, Redo
@@ -158,6 +159,9 @@ From left to right:
                        the new edge is transparent. On a shared
                        layer they move the layer on the icon
                        instead (see @{"Shared layers" LINK Shared}).
+   @{b}Symmetry@{ub}            Two buttons: what you paint is mirrored
+                       left to right, up to down, or both (see
+                       @{"Symmetry" LINK Symmetry}).
 
    @{b}Copy, Paste@{ub}         See @{"Select and copy" LINK Copy}.
 
@@ -451,6 +455,38 @@ it more opaque and Darken more transparent.
 
 @ENDNODE
 
+@NODE Symmetry "Symmetry"
+
+@{b}Symmetry@{ub}
+
+The two Symmetry buttons, beside the arrow buttons in the
+@{"main toolbar" LINK Toolbar}, mirror what you paint:
+
+   @{b}Left and right@{ub}     What you paint on one side comes on the other
+                      side too.
+   @{b}Above and below@{ub}    The same, upside down.
+
+With both on you paint in all four quarters at once. The buttons stay on
+when you change tools or tabs.
+
+A dashed line shows where the mirror is. It is only on the screen, never
+part of the icon. It starts in the middle of the icon. To move it, drag
+the small square at its end, outside the icon: it moves half a pixel at
+a time, so it can be between two pixels or on one, and the
+@{"coordinates" LINK View} show where it is. Double-click the square to
+put the line back in the middle. Every icon has its own lines until its
+tab is closed; scroll the view to see the square at the other end.
+
+It works with the pens, the Eraser, the lines and shapes, the polygons,
+@{"Fill" LINK Fill}, @{"Retouch" LINK Retouch} and the brush, but not with Gradient or
+Text. Fill fills from the pixel you click and from the mirrored one.
+
+Only what you paint while a button is on is mirrored: what is on the
+layer already stays as it is. One Undo takes back both sides, and with a
+selection both sides stay inside it.
+
+@ENDNODE
+
 @NODE Fill "Fill"
 
 @{b}Fill@{ub}
@@ -633,6 +669,8 @@ The middle of the window shows the image you edit, zoomed.
    - @{b}Moving the image@{ub}: the arrow buttons in the toolbar move
      the image itself one pixel at a time (see
      @{"The main toolbar" LINK Toolbar}).
+   - @{b}Symmetry@{ub}: the dashed lines show where what you paint is
+     mirrored (see @{"Symmetry" LINK Symmetry}).
    - @{b}Size@{ub}: the Icon size button sets the width and height of
      the icon (16 to 256 pixels; see @{"Icon size" LINK IconSize}).
    - @{b}Coordinates@{ub}: the view's bottom left corner shows the
@@ -1828,6 +1866,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Make pixels       " LINK Text}
    @{"Marker            " LINK Pen}
    @{"Menus             " LINK Menus}
+   @{"Mirror            " LINK Symmetry}
    @{"Normal image      " LINK Images}
    @{"Opacity           " LINK Effects}
    @{"Outline           " LINK Effects}
@@ -1850,6 +1889,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Smudge            " LINK Retouch}
    @{"Soft pen          " LINK Pen}
    @{"Start window      " LINK Projects}
+   @{"Symmetry          " LINK Symmetry}
    @{"Tabs              " LINK Tabs}
    @{"Text              " LINK Text}
    @{"Tint              " LINK Effects}

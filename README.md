@@ -129,6 +129,7 @@ The OpenAmiga.org project page described the goal like this:
   - Pens for the drawing tools and the Eraser, chosen below the previews: Pen, Soft pen, Airbrush (builds up while it is held), Marker, Calligraphy pen and Dither pen, each with a sample in the list. The Eraser remembers its own.
   - Pen sizes up to 32 (16 before).
   - Select tool: ellipse, free shape and magic wand beside the rectangle; Shift adds and Ctrl takes away. Copy, Del and New icon from selection follow the shape, and all paint tools stay inside the selection.
+  - Symmetry: two buttons in the toolbar mirror what you paint, left to right, up to down or both. The mirror line can be moved.
   - Retouch tool: smudge, blur, sharpen, lighten or darken what is on the layer, with a pen size and a strength; in the alpha channel it changes the transparency.
   - Tabs and windows show the underscores in the names of icons, pictures, layers and fonts.
   - The buttons that move a layer up and down are in the row with the other layer buttons, which leaves more room for the list.

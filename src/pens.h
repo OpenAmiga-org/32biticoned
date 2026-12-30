@@ -25,6 +25,8 @@ struct Pen
     int value;      /* Soft pen: softness, 0 - 100; Airbrush, Marker:
                        strength, 1 - 100; Calligraphy pen: the tip's
                        angle in degrees, 0 lying, 90 standing */
+    int mirx, miry; /* Dither pen with Symmetry: the lines' sums (mirror.h)
+                       + 1, so its pattern is mirrored too; 0: none */
 };
 
 /* A line from ax, ay to bx, by; a dot when they are the same. The

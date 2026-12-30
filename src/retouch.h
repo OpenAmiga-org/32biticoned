@@ -32,6 +32,13 @@ struct Smudge
 /* The pen is put down at x, y. */
 void SmudgeStart(struct Smudge *s, const uint32_t *image, int stride, int w, int h, int size, int x, int y);
 
+/* What a mirrored pen carries when it was at the same place as the other:
+   the same, flipped left to right (or up to down). */
+void SmudgeFlip(struct Smudge *to, const struct Smudge *from, int size, int leftright);
+
+/* A pen on the line itself carries the same on both of its halves. */
+void SmudgeEven(struct Smudge *s, int size, int leftright);
+
 /* It moves from x0, y0 to x1, y1 in the image. strength 1 - 100: how far
    it drags the colours. box gets the part looked at, inclusive; 0 when
    none of it is in the image. sel: only what is selected changes (NULL:

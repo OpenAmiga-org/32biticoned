@@ -948,8 +948,15 @@ Each step is useful on its own.
         selection takes the rectangle around it; New icon from selection
         and Copy leave out what is around the shape. The wand looks at
         the current layer only, as Fill does. Works in picture tabs too.
-      - Symmetry: what is painted on one half is mirrored on the other
-        (left-right, up-down, or both).
+      - (Done 2026-12-30, as decided by the user) Symmetry: what is
+        painted on one half is mirrored on the other (left-right,
+        up-down, or both). Two switches in the main toolbar, in the same
+        group as the arrows that move the image. The line starts in the
+        middle of the icon and can be dragged, by its ends outside the
+        icon's area, half a pixel at a time; a double-click there puts it
+        back. Each tab has its own lines (not saved). Works with every
+        tool that paints but Gradient and Text. The toolbar's gaps became
+        smaller to make room for the two buttons.
     - 14b. Live effects (per layer, switchable, with Undo, as Brightness,
       Glow and Shadow; also in Batch > Effects):
       - ★ Outline: a 1-3 pixel border around the shape in a chosen

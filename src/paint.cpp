@@ -632,14 +632,11 @@ void CGUI :: RestoreTemp()
         else
             curbm = m_proj->GetAlphaBitMap(m_state);
         IGraphics->BltBitMap(m_tempbm, 0, 0, curbm, 0, 0, 256, 256, 0xC0, 0xFF, NULL);
-        /* The Polygon tool wrote both, the colours and the alpha. */
-        if (m_mode == GADID_POLYGON)
-        {
-            if (m_alphamode)
-                CopyAlphaToARGB();
-            else
-                CopyARGBToAlpha();
-        }
+        /* PolygonShow wrote both, the colours and the alpha. */
+        if (m_alphamode)
+            CopyAlphaToARGB();
+        else
+            CopyARGBToAlpha();
         m_proj->FxDirty(m_proj->GetCurLayer());
         m_begin = FALSE;
         /* Off the screen too, whoever dropped it. */
@@ -716,6 +713,22 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     /* A click in the view: keys are for it again, not the explorer. */
     if (selected)
         SetExpFocus(FALSE);
+    /* A mirror line, held where it sticks out of the icon. */
+    if (selected && !m_viewdown)
+    {
+        m_viewdown = TRUE;
+        m_symdrag = SymHit(mx, my);
+    }
+    else if (m_symdrag && selected)
+        SymDrag(mx, my);
+    if (!selected)
+        m_viewdown = FALSE;
+    if (m_symdrag)
+    {
+        if (!selected)
+            m_symdrag = 0;
+        return;
+    }
     /* The Text tool: a click on the icon opens the Text window, after
        this message (not from within the view's input). */
     if (m_mode == GADID_TEXT)
@@ -922,14 +935,14 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                 {
                     StoreTemp();
                     m_begin = TRUE;
-                    m_polydone = FALSE;
+                    m_polydone = m_polyshown = FALSE;
                     m_polyclick = FALSE;
                     m_startx = mx;
                     m_starty = my;
                     m_polyx[0] = m_startx;
                     m_polyy[0] = m_starty;
                     m_polycount = 0;
-                    if (m_mode == GADID_POLYGON)
+                    if (m_mode == GADID_POLYGON || m_polyshown || m_sym[0] || m_sym[1])
                         PolygonShow(FALSE);
                     else
                     {
@@ -970,7 +983,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
                                 m_begin = FALSE;
                                 m_polydone = TRUE;
                             }
-                            if (m_mode == GADID_POLYGON)
+                            if (m_mode == GADID_POLYGON || m_polyshown || m_sym[0] || m_sym[1])
                             {
                                 if (!m_polydone)
                                     PolygonShow(FALSE);
@@ -991,7 +1004,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     }
     else if (!PolyTool())
         m_begin = FALSE;
-    if (PolyTool() && m_polydone && (m_mode == GADID_POLYGON || m_antialias || m_hassel))
+    if (PolyTool() && m_polydone && (m_mode == GADID_POLYGON || m_antialias || m_hassel || m_polyshown || m_sym[0] || m_sym[1]))
     {
         m_polydone = FALSE;
         m_begin = FALSE;
