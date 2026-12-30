@@ -1511,6 +1511,7 @@ void CGUI :: Copy()
     /* Not the outline of a polygon being drawn. */
     if (PolyTool() && !m_proj->IsImage())
         RestoreTemp();
+    SelectPending();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
         x0 = y0 = 0;
@@ -1576,6 +1577,7 @@ void CGUI :: CopyMerged()
     }
     if (PolyTool())
         RestoreTemp();
+    SelectPending();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
         x0 = y0 = 0;
@@ -1613,6 +1615,7 @@ void CGUI :: Paste()
         RestoreTemp();
     iw = m_proj->GetWidth();
     ih = m_proj->GetHeight();
+    SelectPending();
     if (GetSelection(&x0, &y0, &x1, &y1))
     {
         /* The copy as it was at the selection's top left; a turned or
@@ -2128,6 +2131,7 @@ void CGUI :: CropToSelection()
 
     if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj))
         return;
+    SelectPending();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
         Ask(MainWindow(), "Select a part of the icon first.", "OK", NULL);
@@ -2145,11 +2149,11 @@ void CGUI :: CropToSelection()
     if (w == ow && h == oh)
         return;
     snprintf(text, sizeof(text), "Crop the icon to %ld x %ld?\n"
-        "What is outside %s is lost, in every\n"
+        "What is outside %s, in every\n"
         "layer and in both images. Undo takes each layer\n"
         "back, but not the size nor where the shared\n"
         "layers are.", (long)w, (long)h,
-        m_sel.mask != NULL ? "the rectangle around the\nselection" : "the selection");
+        m_sel.mask != NULL ? "the rectangle around\nthe selection is lost" : "the selection is lost");
     if (Ask(MainWindow(), "%s", "Crop|Cancel", text) == 0)
         return;
     if ((src = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL || (dst = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
@@ -2271,6 +2275,7 @@ void CGUI :: NewIconFromSelection()
             "use Copy merged and paste it into an icon.", "OK", NULL);
         return;
     }
+    SelectPending();
     if (!GetSelection(&x0, &y0, &x1, &y1))
     {
         Ask(MainWindow(), "Select a part of the icon first.", "OK", NULL);
@@ -2349,6 +2354,7 @@ void CGUI :: DeleteSelected()
     int32 x0, y0, x1, y1, w, h, i, j;
     uint32 *cur, *out;
 
+    SelectPending();
     if (m_proj == NULL || m_proj->IsImage() || !GetSelection(&x0, &y0, &x1, &y1) || LockedNote())
         return;
     if (PolyTool())

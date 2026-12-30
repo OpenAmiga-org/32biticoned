@@ -154,7 +154,8 @@ tool marks a part of the image: a rectangle, an ellipse, a shape you
 draw (Free) or, with Magic wand and its Tolerance, an area of one
 colour. Shift adds to the selection, Ctrl takes away from it, and a
 click without dragging removes it (Clear selection does with the Magic
-wand, where a click selects). All tools paint inside the selection only. Copy (Ctrl+C) copies the selection, or the whole image
+wand, where a click selects). All tools paint inside the selection
+only. Copy (Ctrl+C) copies the selection, or the whole image
 without one; Paste (Ctrl+V) puts the copy in place of the pixels at the
 selection, or where it was copied from, in the image you edit (only the
 alpha channel while you edit the alpha channel). The copy is kept when

@@ -1410,6 +1410,7 @@ BOOL CGUI :: CloseDoc(BOOL ask)
         m_undobm[0] = m_undobm[1] = NULL;
         m_currentop[0] = m_currentop[1] = NULL;
         m_changed = FALSE;
+        m_flooddown = FALSE;
         m_begin = FALSE;
         ClearSelection();
     }
