@@ -459,32 +459,47 @@ static Object *FxPreviewSpace(Object **gad, int id, struct Hook *renderhook, int
     EndObject;
 }
 
-Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv, BOOL below)
+Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv, Object *beside)
 {
-    if (below)
-        return VGroupObject,
-            LAYOUT_AddChild, FxPreviewSpace(gad, FXPV_ZOOMED, renderhook, pv->w * pv->zoom, pv->h * pv->zoom),
-            CHILD_WeightedHeight, 0,
-            LAYOUT_AddChild, HGroupObject,
-                LAYOUT_AddChild, FxPreviewSpace(gad, FXPV_NATURAL, renderhook, pv->w + 16, pv->h + 16),
-                CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, EndObject,
-            EndObject,
-            CHILD_WeightedHeight, 0,
-            LAYOUT_AddChild, SpaceObject, EndObject,
-        EndObject;
-    return HGroupObject,
+    return VGroupObject,
         LAYOUT_AddChild, FxPreviewSpace(gad, FXPV_ZOOMED, renderhook, pv->w * pv->zoom, pv->h * pv->zoom),
-        CHILD_WeightedWidth, 0,
         CHILD_WeightedHeight, 0,
-        LAYOUT_AddChild, VGroupObject,
+        LAYOUT_AddChild, HGroupObject,
             LAYOUT_AddChild, FxPreviewSpace(gad, FXPV_NATURAL, renderhook, pv->w + 16, pv->h + 16),
             CHILD_WeightedWidth, 0,
-            CHILD_WeightedHeight, 0,
-            LAYOUT_AddChild, SpaceObject, EndObject,
+            LAYOUT_AddChild, beside != NULL ? beside : SpaceObject, EndObject,
         EndObject,
-        CHILD_WeightedWidth, 0,
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, SpaceObject, EndObject,
     EndObject;
+}
+
+int FxZoom(const struct FxPreview *pv, const struct Screen *s, int minw, int *listw)
+{
+    int zoom = FX_VIEW / (pv->w > pv->h ? pv->w : pv->h);
+
+    /* A smaller view when the window would not fit on the screen: the
+       other preview is under it, the rows beside it. */
+    while (zoom > 1 && (pv->h * (zoom + 1) + 90 + 2 * s->RastPort.TxHeight > s->Height ||
+        pv->w * zoom + minw + 40 > s->Width))
+        zoom--;
+    if (zoom < 1)
+        zoom = 1;
+    /* Longer sliders where there is room. */
+    *listw = s->Width - 40 - pv->w * zoom;
+    if (*listw > minw + 90)
+        *listw = minw + 90;
+    if (*listw < minw)
+        *listw = minw;
+    return zoom;
+}
+
+void FxSwap(Object *row, struct Window *win, Object *out, Object *in)
+{
+    static struct TagItem keep[] = {{CHILD_NoDispose, TRUE}, {TAG_DONE, 0}};
+
+    IIntuition->IDoMethod(row, LM_REMOVECHILD, win, out);
+    IIntuition->IDoMethod(row, LM_ADDCHILD, win, in, keep);
 }
 
 static BOOL FxChecked(Object *gad)
@@ -594,12 +609,9 @@ static void FxPen(struct FxState *fx, Object **gad, struct Window *win, int whic
 /* Puts an effect's values (open) or its note into its row. */
 static void FxRow(struct FxState *fx, struct Window *win, int k, BOOL open)
 {
-    static struct TagItem keep[] = {{CHILD_NoDispose, TRUE}, {TAG_DONE, 0}};
-
     if (fx->open[k] == open)
         return;
-    IIntuition->IDoMethod(fx->row[k], LM_REMOVECHILD, win, open ? fx->note[k] : fx->opt[k]);
-    IIntuition->IDoMethod(fx->row[k], LM_ADDCHILD, win, open ? fx->opt[k] : fx->note[k], keep);
+    FxSwap(fx->row[k], win, open ? fx->note[k] : fx->opt[k], open ? fx->opt[k] : fx->note[k]);
     fx->open[k] = open;
 }
 
@@ -819,7 +831,7 @@ static Object *FxOneSlider(Object **gad, Object *slider, int def, const char *te
     EndObject;
 }
 
-static Object *FxBar(void)
+Object *FxBar(void)
 {
     return BevelObject, BEVEL_Style, BVS_SBAR_VERT, EndImage;
 }
@@ -1174,20 +1186,7 @@ void CGUI :: Effects()
     ILayout->LayoutLimits((struct Gadget *)list, &lim, m_s->RastPort.Font, m_s);
     for (i = 0; i < FXK_NUM; i++)
         FxRow(fx, NULL, i, FALSE);
-    fx->pv.zoom = FX_VIEW / (fx->pv.w > fx->pv.h ? fx->pv.w : fx->pv.h);
-    /* A smaller view when the window would not fit on the screen: the
-       other preview is under it, the effects beside it. */
-    while (fx->pv.zoom > 1 && (fx->pv.h * (fx->pv.zoom + 1) + 90 + 2 * m_s->RastPort.TxHeight > m_s->Height ||
-        fx->pv.w * fx->pv.zoom + lim.MinWidth + 40 > m_s->Width))
-        fx->pv.zoom--;
-    if (fx->pv.zoom < 1)
-        fx->pv.zoom = 1;
-    /* Longer sliders where there is room. */
-    listw = m_s->Width - 40 - fx->pv.w * fx->pv.zoom;
-    if (listw > lim.MinWidth + 90)
-        listw = lim.MinWidth + 90;
-    if (listw < lim.MinWidth)
-        listw = lim.MinWidth;
+    fx->pv.zoom = FxZoom(&fx->pv, m_s, lim.MinWidth, &listw);
 
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&mainwin);
     fxwin = WindowObject,
@@ -1229,7 +1228,7 @@ void CGUI :: Effects()
                     EndObject,
                     CHILD_WeightedHeight, 0,
                 EndObject,
-                LAYOUT_AddChild, FxPreviewGroup(gad, &renderhook, &fx->pv, TRUE),
+                LAYOUT_AddChild, FxPreviewGroup(gad, &renderhook, &fx->pv),
                 CHILD_WeightedWidth, 0,
             EndObject,
             LAYOUT_AddImage, FxBar(),

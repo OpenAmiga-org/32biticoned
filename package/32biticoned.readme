@@ -42,7 +42,8 @@ The source code, test versions and bug reports are at
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
 - Live effects per layer (colours, tint, brightness, bevel, inner
-  shadow, gloss, outline, glow, shadow, opacity, blend modes) and a Transform window (size, rotation, flips, moves).
+  shadow, gloss, outline, glow, shadow, opacity, blend modes) and a Transform
+  window (size, rotation, flips, skew, perspective, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -284,7 +285,7 @@ left out: they are not shown, offered or changed.
   shadow off.
 - Opacity: how solid the layer is, from 100% to 0%, for badges and
   overlays. The layer fades as one, with its outline, glow and shadow.
-  Blend, on the same line, is how the layer's colours mix with the
+  Blend, under it, is how the layer's colours mix with the
   layers below: Normal, Multiply (darker, as ink), Screen (lighter, as
   light) or Overlay (more contrast, for patterns).
 
@@ -303,10 +304,12 @@ copies the effects along with the pixels.
 The Transform button, next to Effects, opens the Transform window: the
 size (50% to 150%, with a Default button that makes room for the
 glow), rotation (any angle, and buttons for exact quarter and half
-turns), flips and moves (arrow buttons) of the
-layers, with the same Layer chooser, previews, Undo, Redo and Reset.
-A marker in the zoomed view shows the centre for the size, rotation
-and flips; drag it to move the centre, the centre button puts it back
+turns), flips, skew (slanted sideways or up and down), perspective
+(one side smaller than the other) and moves (arrow buttons) of the
+layers, each with its own switch, with the same Layer chooser,
+previews, Undo, Redo and Reset.
+A marker in the zoomed view shows the centre for all of these but the
+moves; drag it to move the centre, the centre button puts it back
 in the middle. Use asks whether you are
 sure, then writes the changes into the layers' pixels (one step of the
 main Undo for each layer). The icon keeps its size: what moves past
@@ -379,6 +382,9 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Bevel effect: a light and a dark edge that make a layer look raised
   or pressed in, with a size, a strength and the light's angle (also
   in Batch > Effects).
+- Transform window: skew and perspective, also in Batch > Transform.
+  The window is laid out as the Effects window: a switch for each
+  kind of change, the preview beside them.
 - Blend modes: a layer can multiply, screen or overlay the layers below
   (with the Opacity effect, also in Batch > Effects).
 - Gloss effect: a white shine over the upper part of a layer, with a
@@ -426,8 +432,8 @@ FreeType Project (https://freetype.org). All rights reserved.
   shows it as you type. The text is drawn from the font's outlines
   (FreeType) with smooth edges at its exact place, so it is sharp at
   any angle, and stays text in the .iced file. A click on a text
-  changes it again; Transform, crop and the batch actions keep it
-  text. Make pixels (right-click the layer list) turns it into an
+  changes it again; Transform (without skew and perspective), crop
+  and the batch actions keep it text. Make pixels (right-click the layer list) turns it into an
   ordinary layer. Shift+click always adds a new text. A text layer is
   named after its text.
 - Layers panel: Add opens a menu (Layer, Text layer, Shared layer...),
@@ -560,7 +566,8 @@ FreeType Project (https://freetype.org). All rights reserved.
   its icons): Export, Make layered, add or remove a shared layer, icon
   data (only the ticked fields, tool types set or removed one by one),
   icon size (centred or from the top left), live effects on one layer
-  and Transform (size, rotation, flips, move of whole icons). Over
+  and Transform (size, rotation, flips, skew, perspective, move of
+  whole icons). Over
   pictures: new icons from pictures, saved beside them.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed

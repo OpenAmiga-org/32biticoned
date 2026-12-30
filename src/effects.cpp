@@ -141,11 +141,138 @@ void FxXformReset(struct FxXform *t)
     t->cy2 = FX_MIDDLE;
     t->dx = 0;
     t->dy = 0;
+    t->skewx = 0;
+    t->skewy = 0;
+    t->perspx = 0;
+    t->perspy = 0;
 }
 
 int FxXformChanges(const struct FxXform *t)
 {
-    return t->size != 100 || t->angle != 0 || t->flipx || t->flipy || t->dx != 0 || t->dy != 0;
+    return t->size != 100 || t->angle != 0 || t->flipx || t->flipy || t->dx != 0 || t->dy != 0 ||
+        FxXformWarps(t);
+}
+
+int FxXformWarps(const struct FxXform *t)
+{
+    return t->skewx != 0 || t->skewy != 0 || t->perspx != 0 || t->perspy != 0;
+}
+
+/* 3 x 3 matrices, by rows, on (x, y, 1): m = a after m. */
+static void after(double m[9], const double a[9])
+{
+    double o[9];
+    int i, j;
+
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            o[i * 3 + j] = a[i * 3] * m[j] + a[i * 3 + 1] * m[3 + j] + a[i * 3 + 2] * m[6 + j];
+    memcpy(m, o, sizeof(o));
+}
+
+/* A perspective along one axis, about 0: the side `narrow` pixels away
+   shrinks to 1 - p of the other one, `wide` pixels away the other way,
+   which keeps its size. A point d toward the narrow side is scaled by
+   s / (1 + g * d). */
+static void perspective(double p, double narrow, double wide, double *s, double *g)
+{
+    if (narrow < 0.0) narrow = 0.0;     /* the centre is outside */
+    if (wide < 0.0) wide = 0.0;
+    *g = p / (wide + (1.0 - p) * narrow);
+    *s = 1.0 - *g * wide;
+}
+
+/* All of a change as the matrix from the picture made to its source
+   (homogeneous: a point with a last part of 0 or less has none). */
+static void backwards(const struct FxXform *t, double cx, double cy, int w, int h, double inv[9])
+{
+    double k = t->size / 100.0, a = t->angle * M_PI / 180.0, s, g, det;
+    double ca = k * cos(a), sa = k * sin(a), fx = t->flipx ? -1.0 : 1.0, fy = t->flipy ? -1.0 : 1.0;
+    double m[9] = {1, 0, -cx, 0, 1, -cy, 0, 0, 1};
+    double turn[9] = {ca * fx, -sa * fy, 0, sa * fx, ca * fy, 0, 0, 0, 1};
+    double skewx[9] = {1, -tan(t->skewx * M_PI / 180.0), 0, 0, 1, 0, 0, 0, 1};
+    double skewy[9] = {1, 0, 0, -tan(t->skewy * M_PI / 180.0), 1, 0, 0, 0, 1};
+    double place[9] = {1, 0, cx + t->dx, 0, 1, cy + t->dy, 0, 0, 1};
+    int i;
+
+    after(m, turn);
+    after(m, skewx);
+    after(m, skewy);
+    if (t->perspx != 0)
+    {
+        int right = t->perspx > 0;
+
+        perspective(abs(t->perspx) / 100.0, right ? w - cx : cx, right ? cx : w - cx, &s, &g);
+        double px[9] = {s, 0, 0, 0, s, 0, right ? g : -g, 0, 1};
+        after(m, px);
+    }
+    if (t->perspy != 0)
+    {
+        int top = t->perspy > 0;
+
+        perspective(abs(t->perspy) / 100.0, top ? cy : h - cy, top ? h - cy : cy, &s, &g);
+        double py[9] = {s, 0, 0, 0, s, 0, 0, top ? -g : g, 1};
+        after(m, py);
+    }
+    after(m, place);
+    inv[0] = m[4] * m[8] - m[5] * m[7];
+    inv[1] = m[2] * m[7] - m[1] * m[8];
+    inv[2] = m[1] * m[5] - m[2] * m[4];
+    inv[3] = m[5] * m[6] - m[3] * m[8];
+    inv[4] = m[0] * m[8] - m[2] * m[6];
+    inv[5] = m[2] * m[3] - m[0] * m[5];
+    inv[6] = m[3] * m[7] - m[4] * m[6];
+    inv[7] = m[1] * m[6] - m[0] * m[7];
+    inv[8] = m[0] * m[4] - m[1] * m[3];
+    det = m[0] * inv[0] + m[1] * inv[3] + m[2] * inv[6];
+    for (i = 0; i < 9; i++)
+        inv[i] /= det;
+}
+
+static uint32_t unpremul(const double acc[4], double total);
+
+/* FxTransform with a skew or a perspective: one resample, with more
+   samples for a pixel where the picture gets smaller. */
+static void warp(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t,
+    double cx, double cy)
+{
+    double m[9];
+    int x, y, i, j;
+
+    backwards(t, cx, cy, w, h, m);
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            double px = x + 0.5, py = y + 0.5, d = m[6] * px + m[7] * py + m[8];
+            double acc[4] = {0, 0, 0, 0}, sx, sy, ax, ay, bx, by, len;
+            int n = 1;
+
+            dst[y * stride + x] = 0;
+            if (d <= 0.0)
+                continue;
+            sx = (m[0] * px + m[1] * py + m[2]) / d;
+            sy = (m[3] * px + m[4] * py + m[5]) / d;
+            /* How far apart in the source its neighbours are. */
+            ax = (m[0] - sx * m[6]) / d;
+            ay = (m[3] - sy * m[6]) / d;
+            bx = (m[1] - sx * m[7]) / d;
+            by = (m[4] - sy * m[7]) / d;
+            len = sqrt(ax * ax + ay * ay > bx * bx + by * by ? ax * ax + ay * ay : bx * bx + by * by);
+            if (sx < -2.0 - 2.0 * len || sy < -2.0 - 2.0 * len || sx > w + 2.0 + 2.0 * len || sy > h + 2.0 + 2.0 * len)
+                continue;
+            if (len > 1.0001)
+                n = len > 7.0 ? 8 : (int)ceil(len) + 1;
+            for (j = 0; j < n; j++)
+                for (i = 0; i < n; i++)
+                {
+                    double qx = x + (i + 0.5) / n, qy = y + (j + 0.5) / n;
+
+                    if ((d = m[6] * qx + m[7] * qy + m[8]) > 0.0)
+                        sample(src, w, h, stride, (m[0] * qx + m[1] * qy + m[2]) / d - 0.5,
+                            (m[3] * qx + m[4] * qy + m[5]) / d - 0.5, acc);
+                }
+            dst[y * stride + x] = unpremul(acc, n * n);
+        }
 }
 
 /* v / 2, rounded down (toward the top left) also for odd negative v. */
@@ -160,7 +287,9 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
     /* The centre, doubled so that a pixel edge or middle is whole. */
     int c2x = t->cx2 == FX_MIDDLE ? w : t->cx2, c2y = t->cy2 == FX_MIDDLE ? h : t->cy2;
 
-    if (t->size == 100 && t->angle % 90 == 0)
+    if (FxXformWarps(t))
+        warp(src, dst, w, h, stride, t, c2x / 2.0, c2y / 2.0);
+    else if (t->size == 100 && t->angle % 90 == 0)
     {
         /* Exact: every pixel comes from one pixel. Offsets of pixel
            middles from the centre are doubled so that they stay whole

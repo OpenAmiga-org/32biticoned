@@ -45,7 +45,7 @@ enum
     BID_FXCOLOURSM, BID_FXHUE, BID_FXSATURATION, BID_FXCONTRAST,
     BID_FXINNERM, BID_FXINNER, BID_FXIX, BID_FXIY, BID_FXISOFT, BID_FXICOLOUR,
     BID_FXGLOSSM, BID_FXGLOSS, BID_FXGSIZE, BID_FXGCURVE, BID_FXBLEND,
-    BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFIMAGE,
+    BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFSKEWX, BID_XFSKEWY, BID_XFPERSPX, BID_XFPERSPY, BID_XFIMAGE,
     BID_NUM
 };
 
@@ -2057,6 +2057,20 @@ BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
                 EndGroup,
                 CHILD_Label, LabelObject, LABEL_Text, "Flip", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxInt(g, BID_XFSKEWX, -FX_SKEW_MAX, FX_SKEW_MAX, bx->t.skewx),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Horizontal", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_XFSKEWY, -FX_SKEW_MAX, FX_SKEW_MAX, bx->t.skewy),
+                    CHILD_Label, LabelObject, LABEL_Text, "V_ertical", LabelEnd,
+                EndGroup,
+                CHILD_Label, LabelObject, LABEL_Text, "Skew (degrees)", LabelEnd,
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxInt(g, BID_XFPERSPX, -FX_PERSP_MAX, FX_PERSP_MAX, bx->t.perspx),
+                    CHILD_Label, LabelObject, LABEL_Text, "Hor_izontal", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_XFPERSPY, -FX_PERSP_MAX, FX_PERSP_MAX, bx->t.perspy),
+                    CHILD_Label, LabelObject, LABEL_Text, "Ver_tical", LabelEnd,
+                EndGroup,
+                CHILD_Label, LabelObject, LABEL_Text, "Perspective (%)", LabelEnd,
+                LAYOUT_AddChild, HGroupObject,
                     LAYOUT_AddChild, FxInt(g, BID_XFDX, -256, 256, bx->t.dx),
                     CHILD_Label, LabelObject, LABEL_Text, "_X", LabelEnd,
                     LAYOUT_AddChild, FxInt(g, BID_XFDY, -256, 256, bx->t.dy),
@@ -2064,7 +2078,10 @@ BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
                 EndGroup,
                 CHILD_Label, LabelObject, LABEL_Text, "Move (pixels)", LabelEnd,
                 LAYOUT_AddImage, LabelObject, LABEL_Text,
-                    "About the middle of each icon; positive angles\nturn clockwise, X moves right and Y down.", LabelEnd,
+                    "About the middle of each icon; positive angles\nturn clockwise, X moves right and Y down.\n"
+                    "Skew leans the top to the right and lifts the right\n"
+                    "side; Perspective makes the right side and the top\n"
+                    "smaller. Negative: the other way.", LabelEnd,
             EndGroup,
             LAYOUT_AddChild, g[BID_XFIMAGE] = (struct Gadget *)ChooserObject,
                 GA_ID, BID_XFIMAGE, GA_RelVerify, TRUE,
@@ -2090,6 +2107,10 @@ BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
         bx->t.angle = (int)(int32)GetG(g[BID_XFANGLE], INTEGER_Number);
         bx->t.flipx = GetG(g[BID_XFFLIPX], GA_Selected) != 0;
         bx->t.flipy = GetG(g[BID_XFFLIPY], GA_Selected) != 0;
+        bx->t.skewx = (int)(int32)GetG(g[BID_XFSKEWX], INTEGER_Number);
+        bx->t.skewy = (int)(int32)GetG(g[BID_XFSKEWY], INTEGER_Number);
+        bx->t.perspx = (int)(int32)GetG(g[BID_XFPERSPX], INTEGER_Number);
+        bx->t.perspy = (int)(int32)GetG(g[BID_XFPERSPY], INTEGER_Number);
         bx->t.dx = (int)(int32)GetG(g[BID_XFDX], INTEGER_Number);
         bx->t.dy = (int)(int32)GetG(g[BID_XFDY], INTEGER_Number);
         bx->image = (int)GetG(g[BID_XFIMAGE], CHOOSER_Selected);
@@ -2098,7 +2119,7 @@ BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
     return ok;
 }
 
-/* Size, rotation, flips and a move for all the own layers of many icons
+/* Size, rotation, flips, skew, perspective and a move for all the own layers of many icons
    (hidden ones too), about each icon's middle, on the image(s) chosen.
    Shared layers stay as they are. As Icon size: icons with a .iced file
    get it there (Export afterwards), icons with only a .info get the
@@ -2108,7 +2129,7 @@ void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
     static struct BatchXf bx = {{100, 0, 0, 0, FX_MIDDLE, FX_MIDDLE, 0, 0}, FXI_BOTH};
     struct BatchNotes bn = {"", 0, 0};
     struct BatchIcon bi;
-    char text[300], what[160], shared[1024];
+    char text[500], what[260], shared[1024];
     BOOL haveshared = SharedDir(shared, sizeof(shared));
     int i, todo = 0, done = 0;
     CProject *p;
@@ -2127,7 +2148,7 @@ void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
     bx.t.cx2 = bx.t.cy2 = FX_MIDDLE;
     if (!FxXformChanges(&bx.t))
     {
-        Ask(MainWindow(), "Size 100%%, no rotation, flip or move: nothing changes.", "OK", NULL);
+        Ask(MainWindow(), "Size 100%%, no rotation, flip, skew, perspective\nor move: nothing changes.", "OK", NULL);
         return;
     }
     what[0] = '\0';
@@ -2139,11 +2160,15 @@ void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
         snprintf(what + strlen(what), sizeof(what) - strlen(what), ", flipped horizontally");
     if (bx.t.flipy)
         snprintf(what + strlen(what), sizeof(what) - strlen(what), ", flipped vertically");
+    if (bx.t.skewx != 0 || bx.t.skewy != 0)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", skewed %ld, %ld degrees", (long)bx.t.skewx, (long)bx.t.skewy);
+    if (bx.t.perspx != 0 || bx.t.perspy != 0)
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", perspective %ld%%, %ld%%", (long)bx.t.perspx, (long)bx.t.perspy);
     if (bx.t.dx != 0 || bx.t.dy != 0)
         snprintf(what + strlen(what), sizeof(what) - strlen(what), ", moved %ld, %ld", (long)bx.t.dx, (long)bx.t.dy);
-    snprintf(text, sizeof(text), "Transform %ld icon(s) (%s)%s?\nPixels moved outside an icon are lost.",
+    snprintf(text, sizeof(text), "Transform %ld icon(s) (%s)%s?\nPixels moved outside an icon are lost.%s",
         (long)todo, bx.image == FXI_BOTH ? "both images" : bx.image == FXI_NORMAL ? "normal image" : "selected image",
-        what);
+        what, FxXformWarps(&bx.t) ? "\nText layers become pixels: their text can then not be edited." : "");
     if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
         return;
     Busy(m_win, TRUE);
@@ -2180,7 +2205,10 @@ void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
                         {
                             /* A text stays text: drawn again with the
                                change (without its font, it is left as
-                               it was, as in the Transform window). */
+                               it was, as in the Transform window). With a
+                               skew or a perspective it becomes pixels. */
+                            if (FxXformWarps(&bx.t))
+                                p->SetLayerText(j, st, NULL);
                             if (p->IsText(j, st))
                             {
                                 struct TextParams *tp = p->GetLayer(j)->text[st], old = *tp;

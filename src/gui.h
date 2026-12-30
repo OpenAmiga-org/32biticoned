@@ -798,8 +798,9 @@ public:
         void    UndoBaseEffects();
         /* The current layer's text in an image (NULL: pixels), drawn, as
            one undo step there: 0, 1 the font could not be opened, 2 out
-           of memory (then nothing changed). */
-        int     StoreText(int state, const struct TextParams *t);
+           of memory (then nothing changed). step FALSE: the step goes on
+           with what is stored next, or StoreCheckpoint ends it. */
+        int     StoreText(int state, const struct TextParams *t, BOOL step = TRUE);
         void    UndoBaseText();
         /* Strokes on a layer with effects: the part of the view still to
            be shown with them, and when they were last worked out. */

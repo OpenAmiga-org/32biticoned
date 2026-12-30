@@ -1033,7 +1033,14 @@ Each step is useful on its own.
         so setting an opacity leaves the blend modes, and the reverse. The Transform window's preview has no effects, so no
         blend mode either.
     - 14d. Transformations:
-      - Skew and perspective, in the Transform window.
+      - Skew and perspective, in the Transform window. (Done 2026-12-30:
+        sliders, horizontal and vertical, for each; also in Batch >
+        Transform. In one resample with the other changes, after the
+        turn, so the directions are the screen's. A text layer becomes
+        pixels by it, after a question. The window got the Effects
+        window's layout at the same time (user): rows with a switch
+        that show their values while on, the preview at the right;
+        the keys of the turn and flip buttons switch their rows on.)
       - Trim: crop to the content (transparent edges off), and centre
         the content in the icon.
       - Cursor keys for the toolbar's arrow buttons, which already move

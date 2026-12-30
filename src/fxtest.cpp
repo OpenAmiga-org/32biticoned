@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "effects.h"
 
 static int failures = 0;
@@ -718,6 +719,150 @@ int main()
         LayerFxFill(&f, &file);
         CHECK(f.on == LFX_SHADOW && f.p.shadowx == 1 && f.p.outline == 2 && f.p.outlinecolor == 0x0000FF &&
             f.p.glow == 0 && f.p.brightness == 0, "fill: the file's, none for what is off there");
+    }
+
+    /* Skew and perspective: where a small block goes, against where its
+       middle should be, and the shape of a full picture. */
+    {
+        static uint32_t src[64 * 64], dst[64 * 64], dst2[64 * 64];
+        struct FxXform t;
+        int bad = 0, i, x, y, n;
+
+        FxXformReset(&t);
+        CHECK(!FxXformWarps(&t) && !FxXformChanges(&t), "reset: no skew");
+        for (n = 0; n < 4000; n++)
+        {
+            double cx, cy, u, v, a, k, s, g, r, wx, wy, sum = 0, mx = 0, my = 0;
+            int bx = 8 + rnd() % 46, by = 8 + rnd() % 46;
+
+            FxXformReset(&t);
+            t.size = 70 + rnd() % 81;
+            t.angle = rnd() % 4 == 0 ? (int)(rnd() % 360) - 179 : 0;
+            t.flipx = rnd() % 5 == 0;
+            t.flipy = rnd() % 5 == 0;
+            if (rnd() % 3)
+                t.skewx = (int)(rnd() % 81) - 40;
+            if (rnd() % 3)
+                t.skewy = (int)(rnd() % 81) - 40;
+            if (rnd() % 3)
+                t.perspx = (int)(rnd() % 121) - 60;
+            if (rnd() % 3)
+                t.perspy = (int)(rnd() % 121) - 60;
+            t.dx = (int)(rnd() % 9) - 4;
+            t.dy = (int)(rnd() % 9) - 4;
+            if (!FxXformWarps(&t))
+                continue;
+            if (rnd() % 2)
+            {
+                t.cx2 = rnd() % 129;
+                t.cy2 = rnd() % 129;
+            }
+            cx = t.cx2 == FX_MIDDLE ? 32 : t.cx2 / 2.0;
+            cy = t.cy2 == FX_MIDDLE ? 32 : t.cy2 / 2.0;
+            memset(src, 0, sizeof(src));
+            for (y = -1; y < 2; y++)
+                for (x = -1; x < 2; x++)
+                    src[(by + y) * 64 + bx + x] = 0xFF3366CC;
+            /* One step after the other. */
+            u = bx + 0.5 - cx;
+            v = by + 0.5 - cy;
+            if (t.flipx) u = -u;
+            if (t.flipy) v = -v;
+            a = t.angle * M_PI / 180;
+            k = t.size / 100.0;
+            r = k * (u * cos(a) - v * sin(a));
+            v = k * (u * sin(a) + v * cos(a));
+            u = r - v * tan(t.skewx * M_PI / 180);
+            v -= u * tan(t.skewy * M_PI / 180);
+            /* The ends' widths are 1 to 1 - p. */
+            r = 1 - abs(t.perspx) / 100.0;
+            wx = t.perspx > 0 ? 64 - cx : cx;
+            g = (1 - r) / (64 - wx + r * wx);
+            s = 1 - g * (64 - wx);
+            wy = 1 + g * (t.perspx > 0 ? u : -u);
+            if (wy < 0.3)
+                continue;
+            u = u * s / wy;
+            v = v * s / wy;
+            r = 1 - abs(t.perspy) / 100.0;
+            wx = t.perspy > 0 ? cy : 64 - cy;
+            g = (1 - r) / (64 - wx + r * wx);
+            s = 1 - g * (64 - wx);
+            wy = 1 + g * (t.perspy > 0 ? -v : v);
+            if (wy < 0.3)
+                continue;
+            u = u * s / wy + cx + t.dx;
+            v = v * s / wy + cy + t.dy;
+            if (u < 12 || v < 12 || u > 52 || v > 52)
+                continue;
+            FxTransform(src, dst, 64, 64, 64, &t);
+            for (i = 0; i < 64 * 64; i++)
+            {
+                int al = dst[i] >> 24;
+
+                sum += al;
+                mx += al * (i % 64 + 0.5);
+                my += al * (i / 64 + 0.5);
+                if (al == 0 ? dst[i] != 0 : (dst[i] & 0xFFFFFF) != 0x3366CC)
+                    bad |= 1;       /* one colour stays that colour */
+            }
+            if (sum <= 0 || fabs(mx / sum - u) > 0.6 || fabs(my / sum - v) > 0.6)
+                bad += 2;
+        }
+        CHECK(bad == 0, "skew and perspective: a block goes where it should");
+
+        for (i = 0; i < 64 * 64; i++)
+            src[i] = 0xFF102030;
+        FxXformReset(&t);
+        t.perspy = 40;
+        FxTransform(src, dst, 64, 64, 64, &t);
+        {
+            double width[64], lost = 0;
+
+            for (y = 0; y < 64; y++)
+                for (x = 0, width[y] = 0; x < 64; x++)
+                {
+                    width[y] += (dst[y * 64 + x] >> 24) / 255.0;
+                    lost += dst[y * 64 + x] != dst[y * 64 + 63 - x];
+                }
+            /* From 38.4 (60%) at the top edge, moved down, to 64. */
+            for (y = 0; y < 64 && width[y] < 30; y++)
+                ;
+            CHECK(y > 9 && y < 16 && width[y + 1] > 37 && width[y + 1] < 41, "the top is 60% as wide");
+            CHECK(width[62] > 62 && width[62] <= 64 && width[63] > 0, "the bottom keeps its width");
+            CHECK(lost == 0, "and it is the same on both sides");
+        }
+        /* The four ways are each other, turned. */
+        t.angle = 0;
+        FxTransform(src, dst, 64, 64, 64, &t);
+        t.perspy = -40;
+        FxTransform(src, dst2, 64, 64, 64, &t);
+        for (i = bad = 0; i < 64 * 64; i++)
+            bad += abs((int)(dst[i] >> 24) - (int)(dst2[(63 - i / 64) * 64 + i % 64] >> 24)) > 1;
+        CHECK(bad == 0, "negative: the bottom");
+        t.perspy = 0;
+        t.perspx = 40;
+        FxTransform(src, dst2, 64, 64, 64, &t);
+        for (i = bad = 0; i < 64 * 64; i++)
+            bad += abs((int)(dst[i] >> 24) - (int)(dst2[i % 64 * 64 + 63 - i / 64] >> 24)) > 1;
+        CHECK(bad == 0, "horizontal: the right side");
+        /* Everything at its largest, any centre: no crash, no colour lost. */
+        for (n = 0; n < 300; n++)
+        {
+            FxXformReset(&t);
+            t.size = n % 2 ? 150 : 50;
+            t.angle = (int)(rnd() % 360) - 179;
+            t.skewx = n % 4 < 2 ? 60 : -60;
+            t.skewy = n % 8 < 4 ? 60 : -60;
+            t.perspx = n % 16 < 8 ? 60 : -60;
+            t.perspy = n % 32 < 16 ? 60 : -60;
+            t.cx2 = (int)(rnd() % 200) - 30;
+            t.cy2 = (int)(rnd() % 200) - 30;
+            FxTransform(src, dst, 64, 64, 64, &t);
+            for (i = 0; i < 64 * 64; i++)
+                bad += dst[i] != 0 && (dst[i] & 0xFFFFFF) != 0x102030;
+        }
+        CHECK(bad == 0, "the largest values");
     }
 
     printf("%s (%d failures)\n", failures ? "FAILED" : "ok", failures);

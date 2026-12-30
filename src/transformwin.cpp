@@ -1,7 +1,8 @@
-/* The Transform window: size, rotation, flips and moves of the layers of
-   the image you edit, about a centre shown as a marker that can be
-   dragged, shown live, with its own undo/redo. Modal to the main
-   window. Unlike the effects, these are written into the pixels on Use,
+/* The Transform window: size, rotation, flips, skew, perspective and
+   moves of the layers of the image you edit, about a centre shown as a
+   marker that can be dragged, shown live, with its own undo/redo. Each
+   change is a row with a switch, laid out as the Effects window's: its
+   values are in the window while it is on. Modal to the main window. Unlike the effects, these are written into the pixels on Use,
    after an "are you sure". A chooser picks the layer (only the visible
    ones); each keeps its own settings and undo while the window is open.
    "Apply to: Whole icon" instead turns all the icon's own layers together
@@ -19,6 +20,7 @@
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
+#include <proto/layout.h>
 #include <proto/Picasso96API.h>
 #include "gui.h"
 #include "project.h"
@@ -30,7 +32,21 @@ enum
 {
     TFID_SIZE = FXPV_NATURAL + 1, TFID_SIZEDEF, TFID_ANGLE, TFID_LEFT, TFID_RIGHT, TFID_HALF,
     TFID_FLIPX, TFID_FLIPY, TFID_UP, TFID_DOWN, TFID_MOVELEFT, TFID_MOVERIGHT, TFID_CENTRE, TFID_UNDO, TFID_REDO, TFID_RESET, TFID_USE, TFID_CANCEL, TFID_LAYER, TFID_SCOPE, TFID_BOTH,
-    TFID_COUNT
+    TFID_ANGLEDEF, TFID_SKEWX, TFID_SKEWY, TFID_SKEWDEF, TFID_PERSPX, TFID_PERSPY, TFID_PERSPDEF,
+    TFID_ON,                /* the rows' switches: TFID_ON + TFK_... */
+    TFID_COUNT = TFID_ON + 6
+};
+
+/* The rows, in the window's order. */
+enum {TFK_SIZE, TFK_ROTATE, TFK_FLIP, TFK_SKEW, TFK_PERSP, TFK_MOVE, TFK_NUM};
+static const char *const tfname[TFK_NUM] = {"Size (%)", "Rotate", "Flip", "Skew", "Perspective", "Move"};
+
+/* The settings: all the rows' values and which rows are on (bits
+   1 << TFK_...). One that is off keeps its values. */
+struct TfXf
+{
+    struct FxXform v;
+    int on;
 };
 
 #define TF_HISTORY 64
@@ -39,7 +55,7 @@ struct TfLayer
 {
     uint32_t *src;          /* the layer as it is, 256 pixels per row */
     uint32_t *dst;          /* transformed; NULL until it has a change */
-    struct FxXform hist[TF_HISTORY];
+    struct TfXf hist[TF_HISTORY];
     int pos, top;           /* current entry, last entry */
     BOOL hidden;            /* left out of the picture, never changed */
     BOOL locked;            /* a shared layer: shown, never changed */
@@ -59,12 +75,16 @@ struct TfState
     int nvis, vis[MAXLAYERS];   /* the visible layers, the top one first */
     uint32_t *below, *above;    /* the visible layers under and over the
                                chosen one */
-    struct FxXform cur;     /* the chosen layer's settings: the gadgets'
+    struct TfXf cur;        /* the chosen layer's settings: the gadgets'
                                values and the centre and move */
     BOOL whole;             /* Whole icon: every own layer with `all` */
     struct TfLayer all;     /* the whole icon's settings and undo (no pixels) */
     uint32_t *flat;         /* the own layers as they are (hidden ones too),
                                together: Default for the whole icon */
+    /* Each row: its switch, and beside it its values (on) or nothing
+       (off); the two are not disposed with the row. */
+    Object *root, *row[TFK_NUM], *opt[TFK_NUM], *none[TFK_NUM];
+    BOOL open[TFK_NUM];     /* the values are in the row */
 };
 
 /* The settings and undo the gadgets show: the chosen layer's, or the
@@ -74,9 +94,61 @@ static struct TfLayer *TfHist(struct TfState *tf)
     return tf->whole ? &tf->all : &tf->layer[tf->sel];
 }
 
-static BOOL TfChanged(const struct FxXform *t)
+/* The change that settings make: that of the rows that are on. */
+static struct FxXform TfDone(const struct TfXf *s)
 {
-    return FxXformChanges(t) != 0;
+    struct FxXform t, o = s->v;
+
+    FxXformReset(&t);
+    t.cx2 = o.cx2;
+    t.cy2 = o.cy2;
+    if (s->on & 1 << TFK_SIZE)
+        t.size = o.size;
+    if (s->on & 1 << TFK_ROTATE)
+        t.angle = o.angle;
+    if (s->on & 1 << TFK_FLIP)
+    {
+        t.flipx = o.flipx;
+        t.flipy = o.flipy;
+    }
+    if (s->on & 1 << TFK_SKEW)
+    {
+        t.skewx = o.skewx;
+        t.skewy = o.skewy;
+    }
+    if (s->on & 1 << TFK_PERSP)
+    {
+        t.perspx = o.perspx;
+        t.perspy = o.perspy;
+    }
+    if (s->on & 1 << TFK_MOVE)
+    {
+        t.dx = o.dx;
+        t.dy = o.dy;
+    }
+    return t;
+}
+
+static void TfReset(struct TfXf *s)
+{
+    memset(s, 0, sizeof(*s));
+    FxXformReset(&s->v);
+}
+
+static BOOL TfChanged(const struct TfXf *s)
+{
+    struct FxXform t = TfDone(s);
+
+    return FxXformChanges(&t) != 0;
+}
+
+/* A text layer that these settings leave as text (else its pixels are
+   changed, and it is no text any more). */
+static BOOL TfAsText(const struct TfLayer *l, const struct TfXf *s)
+{
+    struct FxXform t = TfDone(s);
+
+    return l->text != NULL && !FxXformWarps(&t);
 }
 
 static inline uint32_t TfPixel(const struct TfLayer *l, int k)
@@ -158,10 +230,12 @@ static void TfFree(struct TfState *tf)
 }
 
 /* Works out a layer's change into its dst: FALSE when out of memory. */
-static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct FxXform *t)
+static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct TfXf *s)
 {
+    struct FxXform t = TfDone(s);
+
     l->shown = FALSE;
-    if (!TfChanged(t))
+    if (!FxXformChanges(&t))
         return TRUE;
     if (l->dst == NULL && (l->dst = (uint32_t *)calloc(256 * 256, 4)) == NULL)
         return FALSE;
@@ -169,11 +243,12 @@ static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct FxXform *t
        stay as they are: only w x h is transformed. */
     memcpy(l->dst, l->src, 256 * 256 * 4);
     /* A text is drawn again with the change: sharp at any angle.
-       Without its font it stays as it is (Use leaves it so). */
-    if (l->text != NULL)
+       Without its font it stays as it is (Use leaves it so). A skew or
+       a perspective changes its pixels instead. */
+    if (l->text != NULL && !FxXformWarps(&t))
     {
         *l->tout = *l->text;
-        TextXformFx(l->tout, t, tf->pv.w, tf->pv.h);
+        TextXformFx(l->tout, &t, tf->pv.w, tf->pv.h);
         int err = TextRender(l->tout, l->dst, 256, 256, 256);
 
         if (err == 0)
@@ -185,41 +260,102 @@ static BOOL TfRun(struct TfState *tf, struct TfLayer *l, const struct FxXform *t
         memcpy(l->dst, l->src, 256 * 256 * 4);
         return l->shown = TRUE;
     }
-    FxTransform(l->src, l->dst, tf->pv.w, tf->pv.h, 256, t);
+    FxTransform(l->src, l->dst, tf->pv.w, tf->pv.h, 256, &t);
     return l->shown = TRUE;
 }
 
-/* The chosen layer's settings: the centre and move, and the gadgets. */
-static void TfGet(struct TfState *tf, Object **gad, struct FxXform *t)
+static int TfLevel(Object *gad)
 {
-    uint32 v;
+    uint32 v = 0;
 
+    IIntuition->GetAttr(SLIDER_Level, gad, &v);
+    return (int32)v;
+}
+
+static BOOL TfChecked(Object *gad)
+{
+    uint32 v = 0;
+
+    IIntuition->GetAttr(GA_Selected, gad, &v);
+    return v != 0;
+}
+
+/* The chosen layer's settings: the centre and move, and the gadgets. */
+static void TfGet(struct TfState *tf, Object **gad, struct TfXf *t)
+{
     *t = tf->cur;
-    IIntuition->GetAttr(SLIDER_Level, gad[TFID_SIZE], &v);
-    t->size = (int32)v;
-    IIntuition->GetAttr(SLIDER_Level, gad[TFID_ANGLE], &v);
-    t->angle = (int32)v;
-    IIntuition->GetAttr(GA_Selected, gad[TFID_FLIPX], &v);
-    t->flipx = v != 0;
-    IIntuition->GetAttr(GA_Selected, gad[TFID_FLIPY], &v);
-    t->flipy = v != 0;
+    t->v.size = TfLevel(gad[TFID_SIZE]);
+    t->v.angle = TfLevel(gad[TFID_ANGLE]);
+    t->v.flipx = TfChecked(gad[TFID_FLIPX]);
+    t->v.flipy = TfChecked(gad[TFID_FLIPY]);
+    t->v.skewx = TfLevel(gad[TFID_SKEWX]);
+    t->v.skewy = TfLevel(gad[TFID_SKEWY]);
+    t->v.perspx = TfLevel(gad[TFID_PERSPX]);
+    t->v.perspy = TfLevel(gad[TFID_PERSPY]);
+    t->on = 0;
+    for (int k = 0; k < TFK_NUM; k++)
+        if (TfChecked(gad[TFID_ON + k]))
+            t->on |= 1 << k;
 }
 
 /* The marker where the centre is after the move: the point that stays. */
 static void TfMarker(struct TfState *tf)
 {
-    tf->pv.markx2 = (tf->cur.cx2 == FX_MIDDLE ? tf->pv.w : tf->cur.cx2) + 2 * tf->cur.dx;
-    tf->pv.marky2 = (tf->cur.cy2 == FX_MIDDLE ? tf->pv.h : tf->cur.cy2) + 2 * tf->cur.dy;
+    struct FxXform t = TfDone(&tf->cur);
+
+    tf->pv.markx2 = (t.cx2 == FX_MIDDLE ? tf->pv.w : t.cx2) + 2 * t.dx;
+    tf->pv.marky2 = (t.cy2 == FX_MIDDLE ? tf->pv.h : t.cy2) + 2 * t.dy;
 }
 
-static void TfSet(struct TfState *tf, Object **gad, struct Window *win, const struct FxXform *t)
+/* Changes a gadget among a row's values: drawn only while they are in
+   the window. */
+static void TfAttr(struct TfState *tf, Object *gad, struct Window *win, int kind, uint32 tag, uint32 value)
+{
+    if (tf->open[kind])
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad, win, NULL, tag, value, TAG_DONE);
+    else
+        IIntuition->SetAttrs(gad, tag, value, TAG_DONE);
+}
+
+static void TfRow(struct TfState *tf, struct Window *win, int k, BOOL open)
+{
+    if (tf->open[k] == open)
+        return;
+    FxSwap(tf->row[k], win, open ? tf->none[k] : tf->opt[k], open ? tf->opt[k] : tf->none[k]);
+    tf->open[k] = open;
+}
+
+/* The values of the rows that are on into the window. */
+static void TfRows(struct TfState *tf, struct Window *win, int on)
+{
+    BOOL changed = FALSE;
+
+    for (int k = 0; k < TFK_NUM; k++)
+        if (((on & 1 << k) != 0) != (tf->open[k] != FALSE))
+        {
+            TfRow(tf, win, k, (on & 1 << k) != 0);
+            changed = TRUE;
+        }
+    if (changed)
+        ILayout->RethinkLayout((struct Gadget *)tf->root, win, NULL, TRUE);
+}
+
+static void TfSet(struct TfState *tf, Object **gad, struct Window *win, const struct TfXf *t)
 {
     tf->cur = *t;
     TfMarker(tf);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_SIZE], win, NULL, SLIDER_Level, t->size, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_ANGLE], win, NULL, SLIDER_Level, t->angle, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_FLIPX], win, NULL, GA_Selected, t->flipx, TAG_DONE);
-    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_FLIPY], win, NULL, GA_Selected, t->flipy, TAG_DONE);
+    TfAttr(tf, gad[TFID_SIZE], win, TFK_SIZE, SLIDER_Level, t->v.size);
+    TfAttr(tf, gad[TFID_ANGLE], win, TFK_ROTATE, SLIDER_Level, t->v.angle);
+    TfAttr(tf, gad[TFID_FLIPX], win, TFK_FLIP, GA_Selected, t->v.flipx);
+    TfAttr(tf, gad[TFID_FLIPY], win, TFK_FLIP, GA_Selected, t->v.flipy);
+    TfAttr(tf, gad[TFID_SKEWX], win, TFK_SKEW, SLIDER_Level, t->v.skewx);
+    TfAttr(tf, gad[TFID_SKEWY], win, TFK_SKEW, SLIDER_Level, t->v.skewy);
+    TfAttr(tf, gad[TFID_PERSPX], win, TFK_PERSP, SLIDER_Level, t->v.perspx);
+    TfAttr(tf, gad[TFID_PERSPY], win, TFK_PERSP, SLIDER_Level, t->v.perspy);
+    for (int k = 0; k < TFK_NUM; k++)
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_ON + k], win, NULL,
+            GA_Selected, (t->on & 1 << k) != 0, TAG_DONE);
+    TfRows(tf, win, t->on);
 }
 
 /* The chosen layer with the gadgets' values (unchanged when out of
@@ -227,7 +363,7 @@ static void TfSet(struct TfState *tf, Object **gad, struct Window *win, const st
    picture. */
 static void TfShow(struct TfState *tf, Object **gad, struct Window *win)
 {
-    struct FxXform t;
+    struct TfXf t;
     int i;
 
     TfGet(tf, gad, &t);
@@ -248,7 +384,7 @@ static void TfShow(struct TfState *tf, Object **gad, struct Window *win)
 static void TfPush(struct TfState *tf, Object **gad)
 {
     struct TfLayer *l = TfHist(tf);
-    struct FxXform t;
+    struct TfXf t;
 
     TfGet(tf, gad, &t);
     if (memcmp(&t, &l->hist[l->pos], sizeof(t)) == 0)
@@ -281,14 +417,85 @@ static int TfTurn(int angle, int by)
     return angle;
 }
 
-static Object *TfCheckBox(Object **gad, int id, const char *text)
+/* One row: its switch and its values. */
+static Object *TfRowGroup(struct TfState *tf, Object **gad, int k, int switchw, Object *opt)
 {
-    return gad[id] = CheckBoxObject,
-        GA_ID, id,
-        GA_RelVerify, TRUE,
-        GA_Text, text,
-        GA_Selected, FALSE,
+    tf->opt[k] = opt;
+    tf->none[k] = SpaceObject,
+        GA_ReadOnly, TRUE,
     EndObject;
+    tf->open[k] = TRUE;
+    if (opt == NULL || tf->none[k] == NULL)
+        return NULL;
+    return tf->row[k] = HGroupObject,
+        LAYOUT_AddChild, FxCheckBox(gad, TFID_ON + k, tfname[k]),
+        CHILD_WeightedWidth, 0,
+        CHILD_WeightedHeight, 0,
+        CHILD_MinWidth, switchw,
+        LAYOUT_AddChild, opt,
+        CHILD_NoDispose, TRUE,
+    EndObject;
+}
+
+/* A row's values with a Default button beside them. */
+static Object *TfWithDefault(Object **gad, Object *values, int def, const char *text)
+{
+    return HGroupObject,
+        LAYOUT_AddChild, values,
+        LAYOUT_AddChild, FxButton(gad, def, text),
+        CHILD_WeightedWidth, 0,
+        CHILD_WeightedHeight, 0,
+    EndObject;
+}
+
+/* Two sliders, horizontal and vertical. */
+static Object *TfTwo(Object **gad, int idx, int idy, int max)
+{
+    return VGroupObject,
+        LAYOUT_AddChild, FxSlider(gad, idx, -max, max, 0),
+        CHILD_Label, LabelObject, LABEL_Text, "Horizontal", LabelEnd,
+        LAYOUT_AddChild, FxSlider(gad, idy, -max, max, 0),
+        CHILD_Label, LabelObject, LABEL_Text, "Vertical", LabelEnd,
+    EndObject;
+}
+
+/* The objects that no layout disposes. */
+static void TfLoose(struct TfState *tf)
+{
+    for (int k = 0; k < TFK_NUM; k++)
+    {
+        if (tf->opt[k] != NULL)
+            IIntuition->DisposeObject(tf->opt[k]);
+        if (tf->none[k] != NULL)
+            IIntuition->DisposeObject(tf->none[k]);
+    }
+}
+
+/* A key of a button in a row that is closed: the row opens with that
+   change alone. FALSE: not one of them (an open row's buttons take
+   their keys themselves). */
+static BOOL TfKey(struct TfState *tf, int key, struct TfXf *t)
+{
+    switch (key)
+    {
+    case 'l': case 'L':
+    case 'i': case 'I':
+    case 'h': case 'H':
+        if (tf->open[TFK_ROTATE])
+            return FALSE;
+        t->v.angle = (key | 32) == 'l' ? -90 : ((key | 32) == 'i' ? 90 : 180);
+        t->on |= 1 << TFK_ROTATE;
+        return TRUE;
+    case 'z': case 'Z':
+    case 'v': case 'V':
+        if (tf->open[TFK_FLIP])
+            return FALSE;
+        t->v.flipx = (key | 32) == 'z';
+        t->v.flipy = (key | 32) == 'v';
+        t->on |= 1 << TFK_FLIP;
+        return TRUE;
+    }
+    return FALSE;
 }
 
 void CGUI :: Transform()
@@ -299,8 +506,10 @@ void CGUI :: Transform()
     struct RastPort rp;
     struct TfState *tf;
     struct Window *mainwin, *win;
-    Object *gad[TFID_COUNT], *tfwin;
-    struct FxXform t;
+    Object *gad[TFID_COUNT], *tfwin, *list;
+    struct LayoutLimits lim;
+    int switchw = 0, listw;
+    struct TfXf t;
     uint32 sigmask, result, use = FALSE;
     uint16 code;
     BOOL done = FALSE;
@@ -378,12 +587,12 @@ void CGUI :: Transform()
             else
                 *l->text = *m_proj->GetLayer(i)->text[m_state];
         }
-        FxXformReset(&l->hist[0]);
+        TfReset(&l->hist[0]);
         if (!l->locked)
             for (int k = 0; k < 256 * 256; k++)
                 tf->flat[k] = OverPixel(tf->flat[k], l->src[k]);
     }
-    FxXformReset(&tf->all.hist[0]);
+    TfReset(&tf->all.hist[0]);
     /* The chooser: the visible layers, the top one first, starting at the
        current layer or the top visible one when that is hidden. */
     for (i = tf->n - 1; i >= 0; i--)
@@ -406,17 +615,90 @@ void CGUI :: Transform()
     }
     else if (tf->layer[tf->sel].hidden || tf->layer[tf->sel].locked)
         tf->sel = tf->vis[0];
-    FxXformReset(&tf->cur);
+    TfReset(&tf->cur);
     tf->pv.marker = TRUE;
     TfMarker(tf);
     TfStack(tf);
     TfCompose(tf);
-    tf->pv.zoom = FX_VIEW / (tf->pv.w > tf->pv.h ? tf->pv.w : tf->pv.h);
-    if (tf->pv.zoom < 1)
-        tf->pv.zoom = 1;
     renderhook.h_Data = tf;
     idcmphook.h_Data = tf;
     memset(gad, 0, sizeof(gad));
+    /* The rows, each with its values: so the list is as large as it can
+       get, and the window keeps that size (as in the Effects window). */
+    for (i = 0; i < TFK_NUM; i++)
+    {
+        int tw = (int)IGraphics->TextLength(&m_s->RastPort, tfname[i], strlen(tfname[i]));
+
+        if (tw > switchw)
+            switchw = tw;
+    }
+    switchw += m_s->RastPort.TxHeight + 24;
+    list = VGroupObject,
+        LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_SIZE, switchw, TfWithDefault(gad,
+            FxSlider(gad, TFID_SIZE, FX_SIZE_MIN, FX_SIZE_MAX, 100), TFID_SIZEDEF, "_Default")),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_ROTATE, switchw, TfWithDefault(gad, VGroupObject,
+            LAYOUT_AddChild, FxSlider(gad, TFID_ANGLE, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX, 0),
+            LAYOUT_AddChild, HGroupObject,
+                LAYOUT_EvenSize, TRUE,
+                LAYOUT_AddChild, FxImageButton(gad, TFID_LEFT, ToolbarImage(6), "_Left", "l"),
+                LAYOUT_AddChild, FxImageButton(gad, TFID_RIGHT, ToolbarImage(7), "R_ight", "i"),
+                LAYOUT_AddChild, FxImageButton(gad, TFID_HALF, ToolbarImage(8), "_Half turn", "h"),
+            EndObject,
+        EndObject, TFID_ANGLEDEF, "D_efault")),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_FLIP, switchw, HGroupObject,
+            LAYOUT_AddChild, FxCheckBox(gad, TFID_FLIPX, "Hori_zontally"),
+            LAYOUT_AddChild, FxCheckBox(gad, TFID_FLIPY, "_Vertically"),
+        EndObject),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_SKEW, switchw, TfWithDefault(gad,
+            TfTwo(gad, TFID_SKEWX, TFID_SKEWY, FX_SKEW_MAX), TFID_SKEWDEF, "De_fault")),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_PERSP, switchw, TfWithDefault(gad,
+            TfTwo(gad, TFID_PERSPX, TFID_PERSPY, FX_PERSP_MAX), TFID_PERSPDEF, "Def_ault")),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_MOVE, switchw, HGroupObject,
+            LAYOUT_AddChild, FxImageButton(gad, TFID_UP, ToolbarImage(2), "Up", NULL),
+            CHILD_WeightedWidth, 0,
+            LAYOUT_AddChild, FxImageButton(gad, TFID_DOWN, ToolbarImage(3), "Down", NULL),
+            CHILD_WeightedWidth, 0,
+            LAYOUT_AddChild, FxImageButton(gad, TFID_MOVELEFT, ToolbarImage(4), "Left", NULL),
+            CHILD_WeightedWidth, 0,
+            LAYOUT_AddChild, FxImageButton(gad, TFID_MOVERIGHT, ToolbarImage(5), "Right", NULL),
+            CHILD_WeightedWidth, 0,
+            LAYOUT_AddChild, SpaceObject, EndObject,
+        EndObject),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddChild, SpaceObject, EndObject,
+    EndObject;
+    if (list == NULL)
+    {
+        TfLoose(tf);
+        TfFree(tf);
+        return;
+    }
+    memset(&lim, 0, sizeof(lim));
+    ILayout->LayoutLimits((struct Gadget *)list, &lim, m_s->RastPort.Font, m_s);
+    for (i = 0; i < TFK_NUM; i++)
+        TfRow(tf, NULL, i, FALSE);
+    tf->pv.zoom = FxZoom(&tf->pv, m_s, lim.MinWidth, &listw);
 
     tfwin = WindowObject,
         WA_Title, "Transform",
@@ -426,88 +708,79 @@ void CGUI :: Transform()
         WA_DepthGadget, TRUE,
         WA_DragBar, TRUE,
         WA_Activate, TRUE,
-        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_INACTIVEWINDOW,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_IDCMPUPDATE | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_INACTIVEWINDOW | IDCMP_VANILLAKEY,
         WA_ReportMouse, TRUE,
         WINDOW_IDCMPHook, &idcmphook,
         WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE,
         WINDOW_RefWindow, mainwin,
         WINDOW_Position, WPOS_CENTERWINDOW,
-        WINDOW_Layout, VGroupObject,
-            LAYOUT_AddChild, FxPreviewGroup(gad, &renderhook, &tf->pv),
-            LAYOUT_AddChild, VGroupObject,
-                LAYOUT_BevelStyle, BVS_GROUP,
-                LAYOUT_AddChild, HGroupObject,
-                    LAYOUT_AddChild, gad[TFID_SCOPE] = ChooserObject,
-                        GA_ID, TFID_SCOPE,
-                        GA_RelVerify, TRUE,
-                        GA_Disabled, tf->nvis == 0,
-                        CHOOSER_LabelArray, scopes,
-                        CHOOSER_Selected, tf->whole ? 1 : 0,
-                    EndObject,
-                    LAYOUT_AddChild, gad[TFID_BOTH] = CheckBoxObject,
-                        GA_ID, TFID_BOTH,
-                        GA_RelVerify, TRUE,
-                        GA_Text, "_Both images",
-                        GA_Selected, FALSE,
-                        GA_Disabled, !tf->whole || m_proj->IsImage(),
-                    EndObject,
-                    CHILD_WeightedWidth, 0,
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Apply to", LabelEnd,
-                LAYOUT_AddChild, gad[TFID_LAYER] = ChooserObject,
-                    GA_ID, TFID_LAYER,
-                    GA_RelVerify, TRUE,
-                    GA_Disabled, tf->nvis < 2 || tf->whole,
-                    GA_Underscore, 0,       /* a "_" in the name is just that */
-                    CHOOSER_LabelArray, layernames,
-                    CHOOSER_Selected, chosen,
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Layer", LabelEnd,
-                LAYOUT_AddChild, HGroupObject,
-                    LAYOUT_AddChild, FxSlider(gad, TFID_SIZE, FX_SIZE_MIN, FX_SIZE_MAX, 100),
-                    LAYOUT_AddChild, FxButton(gad, TFID_SIZEDEF, "_Default"),
-                    CHILD_WeightedWidth, 0,
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Size", LabelEnd,
-                LAYOUT_AddChild, VGroupObject,
-                    LAYOUT_AddChild, FxSlider(gad, TFID_ANGLE, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX, 0),
-                    LAYOUT_AddChild, HGroupObject,
-                        LAYOUT_EvenSize, TRUE,
-                        LAYOUT_AddChild, FxImageButton(gad, TFID_LEFT, ToolbarImage(6), "_Left", "l"),
-                        LAYOUT_AddChild, FxImageButton(gad, TFID_RIGHT, ToolbarImage(7), "R_ight", "i"),
-                        LAYOUT_AddChild, FxImageButton(gad, TFID_HALF, ToolbarImage(8), "_Half turn", "h"),
-                    EndObject,
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Rotate", LabelEnd,
-                LAYOUT_AddChild, HGroupObject,
-                    LAYOUT_AddChild, TfCheckBox(gad, TFID_FLIPX, "Hori_zontally"),
-                    LAYOUT_AddChild, TfCheckBox(gad, TFID_FLIPY, "_Vertically"),
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Flip", LabelEnd,
-                LAYOUT_AddChild, HGroupObject,
-                    LAYOUT_AddChild, FxImageButton(gad, TFID_UP, ToolbarImage(2), "Up", NULL),
-                    CHILD_WeightedWidth, 0,
-                    LAYOUT_AddChild, FxImageButton(gad, TFID_DOWN, ToolbarImage(3), "Down", NULL),
-                    CHILD_WeightedWidth, 0,
-                    LAYOUT_AddChild, FxImageButton(gad, TFID_MOVELEFT, ToolbarImage(4), "Left", NULL),
-                    CHILD_WeightedWidth, 0,
-                    LAYOUT_AddChild, FxImageButton(gad, TFID_MOVERIGHT, ToolbarImage(5), "Right", NULL),
-                    CHILD_WeightedWidth, 0,
-                    LAYOUT_AddChild, SpaceObject, EndObject,
-                    LAYOUT_AddChild, FxImageButton(gad, TFID_CENTRE, ToolbarImage(9), "Cen_tre", "t"),
-                    CHILD_WeightedWidth, 0,
-                EndObject,
-                CHILD_Label, LabelObject, LABEL_Text, "Move", LabelEnd,
-            EndObject,
-            CHILD_WeightedHeight, 0,
+        WINDOW_Layout, tf->root = VGroupObject,
             LAYOUT_AddChild, HGroupObject,
-                LAYOUT_AddChild, FxImageButton(gad, TFID_UNDO, ToolbarImage(0), "_Undo", "u"),
+                LAYOUT_AddChild, VGroupObject,
+                    LAYOUT_AddChild, VGroupObject,
+                        LAYOUT_AddChild, HGroupObject,
+                            LAYOUT_AddChild, gad[TFID_SCOPE] = ChooserObject,
+                                GA_ID, TFID_SCOPE,
+                                GA_RelVerify, TRUE,
+                                GA_Disabled, tf->nvis == 0,
+                                CHOOSER_LabelArray, scopes,
+                                CHOOSER_Selected, tf->whole ? 1 : 0,
+                            EndObject,
+                            LAYOUT_AddChild, gad[TFID_BOTH] = CheckBoxObject,
+                                GA_ID, TFID_BOTH,
+                                GA_RelVerify, TRUE,
+                                GA_Text, "_Both images",
+                                GA_Selected, FALSE,
+                                GA_Disabled, !tf->whole || m_proj->IsImage(),
+                            EndObject,
+                            CHILD_WeightedWidth, 0,
+                        EndObject,
+                        CHILD_Label, LabelObject, LABEL_Text, "Apply to", LabelEnd,
+                        LAYOUT_AddChild, gad[TFID_LAYER] = ChooserObject,
+                            GA_ID, TFID_LAYER,
+                            GA_RelVerify, TRUE,
+                            GA_Disabled, tf->nvis < 2 || tf->whole,
+                            GA_Underscore, 0,       /* a "_" in the name is just that */
+                            CHOOSER_LabelArray, layernames,
+                            CHOOSER_Selected, chosen,
+                        EndObject,
+                        CHILD_Label, LabelObject, LABEL_Text, "Layer", LabelEnd,
+                    EndObject,
+                    CHILD_WeightedHeight, 0,
+                    LAYOUT_AddImage, FxBar(),
+                    CHILD_WeightedHeight, 0,
+                    LAYOUT_AddChild, list,
+                    CHILD_MinWidth, listw,
+                    CHILD_MinHeight, lim.MinHeight,
+                    LAYOUT_AddChild, HGroupObject,
+                        LAYOUT_AddChild, FxImageButton(gad, TFID_UNDO, ToolbarImage(0), "_Undo", "u"),
+                        CHILD_WeightedWidth, 0,
+                        LAYOUT_AddChild, FxImageButton(gad, TFID_REDO, ToolbarImage(1), "Red_o", "o"),
+                        CHILD_WeightedWidth, 0,
+                        LAYOUT_AddChild, SpaceObject, EndObject,
+                        LAYOUT_AddChild, FxButton(gad, TFID_RESET, "_Reset"),
+                    EndObject,
+                    CHILD_WeightedHeight, 0,
+                EndObject,
+                LAYOUT_AddChild, FxPreviewGroup(gad, &renderhook, &tf->pv, VGroupObject,
+                    LAYOUT_AddChild, HGroupObject,
+                        LAYOUT_AddChild, FxImageButton(gad, TFID_CENTRE, ToolbarImage(9), "Cen_tre", "t"),
+                        CHILD_WeightedWidth, 0,
+                        LAYOUT_AddChild, VGroupObject,      /* the text beside the middle of the button */
+                            LAYOUT_AddChild, SpaceObject, EndObject,
+                            LAYOUT_AddImage, LabelObject, LABEL_Text, "Marker _to the middle", LabelEnd,
+                            CHILD_WeightedHeight, 0,
+                            LAYOUT_AddChild, SpaceObject, EndObject,
+                        EndObject,
+                        CHILD_WeightedWidth, 0,
+                        LAYOUT_AddChild, SpaceObject, EndObject,
+                    EndObject,
+                    CHILD_WeightedHeight, 0,
+                    LAYOUT_AddChild, SpaceObject, EndObject,
+                EndObject),
                 CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, FxImageButton(gad, TFID_REDO, ToolbarImage(1), "Red_o", "o"),
-                CHILD_WeightedWidth, 0,
-                LAYOUT_AddChild, SpaceObject, EndObject,
-                LAYOUT_AddChild, FxButton(gad, TFID_RESET, "_Reset"),
             EndObject,
+            LAYOUT_AddImage, FxBar(),
             CHILD_WeightedHeight, 0,
             LAYOUT_AddChild, HGroupObject,
                 LAYOUT_EvenSize, TRUE,
@@ -568,22 +841,67 @@ void CGUI :: Transform()
                     if (dragging && FxPreviewPoint(gad[FXPV_ZOOMED], &tf->pv, win->MouseX, win->MouseY, &x2, &y2))
                     {
                         /* The centre is where the marker is before the move. */
-                        int cx2 = x2 - 2 * tf->cur.dx, cy2 = y2 - 2 * tf->cur.dy;
+                        struct FxXform now = TfDone(&tf->cur);
+                        int cx2 = x2 - 2 * now.dx, cy2 = y2 - 2 * now.dy;
 
                         if (cx2 == tf->pv.w) cx2 = FX_MIDDLE;
                         if (cy2 == tf->pv.h) cy2 = FX_MIDDLE;
-                        if (cx2 != tf->cur.cx2 || cy2 != tf->cur.cy2)
+                        if (cx2 != tf->cur.v.cx2 || cy2 != tf->cur.v.cy2)
                         {
-                            tf->cur.cx2 = cx2;
-                            tf->cur.cy2 = cy2;
+                            tf->cur.v.cx2 = cx2;
+                            tf->cur.v.cy2 = cy2;
                             TfMarker(tf);
                             tf->pv.dirty = TRUE;
                         }
                     }
                     break;
+                case WMHI_VANILLAKEY:
+                    TfGet(tf, gad, &t);
+                    if (TfKey(tf, (int)(result & WMHI_KEYMASK), &t))
+                    {
+                        TfSet(tf, gad, win, &t);
+                        tf->pv.dirty = TRUE;
+                        TfPush(tf, gad);
+                        TfUndoButtons(tf, gad, win);
+                    }
+                    break;
                 case WMHI_GADGETUP:
                     switch (result & WMHI_GADGETMASK)
                     {
+                    case TFID_ON + TFK_SIZE:
+                    case TFID_ON + TFK_ROTATE:
+                    case TFID_ON + TFK_FLIP:
+                    case TFID_ON + TFK_SKEW:
+                    case TFID_ON + TFK_PERSP:
+                    case TFID_ON + TFK_MOVE:
+                        /* The marker goes back with a move that is off. */
+                        TfGet(tf, gad, &t);
+                        TfSet(tf, gad, win, &t);
+                        tf->pv.dirty = TRUE;
+                        TfPush(tf, gad);
+                        break;
+                    case TFID_ANGLEDEF:
+                    case TFID_SKEWDEF:
+                    case TFID_PERSPDEF:
+                        {
+                            uint32 id = result & WMHI_GADGETMASK;
+
+                            TfGet(tf, gad, &t);
+                            if (id == TFID_ANGLEDEF)
+                                t.v.angle = 0;
+                            else if (id == TFID_SKEWDEF)
+                                t.v.skewx = t.v.skewy = 0;
+                            else
+                                t.v.perspx = t.v.perspy = 0;
+                            TfSet(tf, gad, win, &t);
+                            tf->pv.dirty = TRUE;
+                            TfPush(tf, gad);
+                        }
+                        break;
+                    case TFID_SKEWX:
+                    case TFID_SKEWY:
+                    case TFID_PERSPX:
+                    case TFID_PERSPY:
                     case TFID_SIZE:
                     case TFID_ANGLE:
                     case TFID_FLIPX:
@@ -608,11 +926,11 @@ void CGUI :: Transform()
                                         room = lf->p.outline;
                                 }
                             TfGet(tf, gad, &t);
-                            t.size = FxDefaultSize(tf->whole ? tf->flat : l->src, tf->pv.w, tf->pv.h, 256,
+                            t.v.size = FxDefaultSize(tf->whole ? tf->flat : l->src, tf->pv.w, tf->pv.h, 256,
                                 fx_default_glow + room);
                         }
-                        if (t.size == 100)
-                            t.size = 90;
+                        if (t.v.size == 100)
+                            t.v.size = 90;
                         TfSet(tf, gad, win, &t);
                         tf->pv.dirty = TRUE;
                         TfPush(tf, gad);
@@ -624,7 +942,7 @@ void CGUI :: Transform()
                             uint32 id = result & WMHI_GADGETMASK;
 
                             TfGet(tf, gad, &t);
-                            t.angle = TfTurn(t.angle, id == TFID_LEFT ? -90 : (id == TFID_RIGHT ? 90 : 180));
+                            t.v.angle = TfTurn(t.v.angle, id == TFID_LEFT ? -90 : (id == TFID_RIGHT ? 90 : 180));
                             TfSet(tf, gad, win, &t);
                             tf->pv.dirty = TRUE;
                             TfPush(tf, gad);
@@ -639,11 +957,11 @@ void CGUI :: Transform()
                             uint32 id = result & WMHI_GADGETMASK;
 
                             TfGet(tf, gad, &t);
-                            if (id == TFID_UP) t.dy--;
-                            else if (id == TFID_DOWN) t.dy++;
-                            else if (id == TFID_MOVELEFT) t.dx--;
-                            else t.dx++;
-                            if (t.dx >= -tf->pv.w && t.dx <= tf->pv.w && t.dy >= -tf->pv.h && t.dy <= tf->pv.h)
+                            if (id == TFID_UP) t.v.dy--;
+                            else if (id == TFID_DOWN) t.v.dy++;
+                            else if (id == TFID_MOVELEFT) t.v.dx--;
+                            else t.v.dx++;
+                            if (t.v.dx >= -tf->pv.w && t.v.dx <= tf->pv.w && t.v.dy >= -tf->pv.h && t.v.dy <= tf->pv.h)
                             {
                                 TfSet(tf, gad, win, &t);
                                 tf->pv.dirty = TRUE;
@@ -654,8 +972,8 @@ void CGUI :: Transform()
                     case TFID_CENTRE:
                         /* The centre back in the middle of the icon. */
                         TfGet(tf, gad, &t);
-                        t.cx2 = FX_MIDDLE;
-                        t.cy2 = FX_MIDDLE;
+                        t.v.cx2 = FX_MIDDLE;
+                        t.v.cy2 = FX_MIDDLE;
                         TfSet(tf, gad, win, &t);
                         tf->pv.dirty = TRUE;
                         TfPush(tf, gad);
@@ -723,22 +1041,36 @@ void CGUI :: Transform()
                         }
                         break;
                     case TFID_RESET:
-                        FxXformReset(&t);
+                        TfReset(&t);
                         TfSet(tf, gad, win, &t);
                         tf->pv.dirty = TRUE;
                         TfPush(tf, gad);
                         break;
                     case TFID_USE:
                         {
-                            BOOL any = FALSE;
+                            BOOL any = FALSE, pixels = FALSE;    /* a text becomes pixels */
 
                             TfGet(tf, gad, &l->hist[l->pos]);
+                            both = tf->whole && TfChecked(gad[TFID_BOTH]) && !m_proj->IsImage();
                             if (tf->whole)
-                                any = TfChanged(&tf->all.hist[tf->all.pos]);
+                            {
+                                struct FxXform now = TfDone(&tf->all.hist[tf->all.pos]);
+
+                                any = FxXformChanges(&now) != 0;
+                                if (FxXformWarps(&now))
+                                    for (i = 0; i < tf->n; i++)
+                                        if (!tf->layer[i].locked &&
+                                            (m_proj->IsText(i, m_state) || (both && m_proj->IsText(i, m_state ^ 1))))
+                                            pixels = TRUE;
+                            }
                             else
                                 for (i = 0; i < tf->n; i++)
                                     if (!tf->layer[i].hidden && !tf->layer[i].locked && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))
+                                    {
                                         any = TRUE;
+                                        if (tf->layer[i].text != NULL && !TfAsText(&tf->layer[i], &tf->layer[i].hist[tf->layer[i].pos]))
+                                            pixels = TRUE;
+                                    }
                             if (any)
                             {
                                 struct EasyStruct es =
@@ -746,7 +1078,7 @@ void CGUI :: Transform()
                                     sizeof(struct EasyStruct), 0, "32BitIconEd",
                                     "Are you sure? This replaces the pixels of\n"
                                     "the layers; pixels moved outside the icon\n"
-                                    "are lost. Undo takes each layer back.", "Transform|Cancel"
+                                    "are lost. Undo takes each layer back.%s", "Transform|Cancel"
                                 };
                                 struct EasyStruct eswhole =
                                 {
@@ -754,18 +1086,18 @@ void CGUI :: Transform()
                                     "Are you sure? This replaces the pixels of\n"
                                     "every layer of the %s, hidden ones too%s.\n"
                                     "Pixels moved outside it are lost; Undo\n"
-                                    "takes each layer back.%s", "Transform|Cancel"
+                                    "takes each layer back.%s%s", "Transform|Cancel"
                                 };
-                                uint32 v = 0;
+                                const char *textnote = pixels ?
+                                    "\n\nSkew and perspective make a text layer pixels:\n"
+                                    "its text can then not be edited any more." : "";
 
-                                IIntuition->GetAttr(GA_Selected, gad[TFID_BOTH], &v);
-                                both = tf->whole && v != 0 && !m_proj->IsImage();
                                 if (tf->whole ? IIntuition->EasyRequest(win, &eswhole, 0,
                                         m_proj->IsImage() ? "picture" : "icon",
                                         m_proj->IsImage() ? "" : both ? ",\nin both images" :
                                         (m_state ? ",\nin the selected image" : ",\nin the normal image"),
-                                        anylocked ? "\nShared layers are left as they are." : "") == 0 :
-                                    IIntuition->EasyRequest(win, &es, 0) == 0)
+                                        anylocked ? "\nShared layers are left as they are." : "", textnote) == 0 :
+                                    IIntuition->EasyRequest(win, &es, 0, textnote) == 0)
                                     break;
                             }
                             use = any;
@@ -799,6 +1131,7 @@ void CGUI :: Transform()
     }
     if (tfwin != NULL)
         IIntuition->DisposeObject(tfwin);
+    TfLoose(tf);
     if (use)
     {
         /* Each changed layer in turn, as its own undo step; then the layer
@@ -809,9 +1142,13 @@ void CGUI :: Transform()
         for (i = 0; i < tf->n && ok; i++)
             if (!tf->layer[i].locked && (tf->whole || (!tf->layer[i].hidden && TfChanged(&tf->layer[i].hist[tf->layer[i].pos]))))
             {
+                const struct TfXf *s = tf->whole ? &tf->all.hist[tf->all.pos] : &tf->layer[i].hist[tf->layer[i].pos];
+                BOOL astext = TfAsText(&tf->layer[i], s);
+
                 SelectLayer(i);
-                /* A text layer keeps being text: its text changes. */
-                if (tf->layer[i].text != NULL && !tf->layer[i].nofont)
+                /* A text layer keeps being text: its text changes; but
+                   not with a skew or a perspective. */
+                if (astext && !tf->layer[i].nofont)
                 {
                     if (tf->layer[i].shown)
                     {
@@ -821,25 +1158,32 @@ void CGUI :: Transform()
                         nofont |= err == 1;
                     }
                 }
-                else if (tf->layer[i].text != NULL)
+                else if (astext)
                     nofont = TRUE;
-                else
+                else if (!m_proj->IsText(i, m_state))
                     ok = ApplyImage((const uint32 *)tf->layer[i].dst);
+                else if ((ok = StoreText(m_state, NULL, FALSE) == 0) &&     /* no text any more, in one step */
+                    !(ok = ApplyImage((const uint32 *)tf->layer[i].dst)))
+                {
+                    StoreCheckpoint();
+                    Undo();     /* text again */
+                }
             }
         if (ok && both)
         {
             /* The other image the same way, each layer as its own undo
                step there, written as Merge down does. */
             int other = m_state ^ 1, oldstate = m_state, oldalpha;
+            struct FxXform now = TfDone(&tf->all.hist[tf->all.pos]);
 
             IGraphics->InitRastPort(&rp);
             for (i = 0; i < tf->n && ok; i++)
-                if (!tf->layer[i].locked && m_proj->IsText(i, other))
+                if (!tf->layer[i].locked && m_proj->IsText(i, other) && !FxXformWarps(&now))
                 {
                     struct TextParams t2 = *m_proj->GetLayer(i)->text[other];
                     int err;
 
-                    TextXformFx(&t2, &tf->all.hist[tf->all.pos], tf->pv.w, tf->pv.h);
+                    TextXformFx(&t2, &now, tf->pv.w, tf->pv.h);
                     SelectLayer(i);
                     err = StoreText(other, &t2);
                     if (err == 2)
@@ -855,15 +1199,23 @@ void CGUI :: Transform()
                     ri.Memory = tf->layer[i].src;
                     IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, 256, 256);
                     memcpy(tf->layer[i].dst, tf->layer[i].src, 256 * 256 * 4);
-                    FxTransform(tf->layer[i].src, tf->layer[i].dst, tf->pv.w, tf->pv.h, 256, &tf->all.hist[tf->all.pos]);
+                    FxTransform(tf->layer[i].src, tf->layer[i].dst, tf->pv.w, tf->pv.h, 256, &now);
                     SelectLayer(i);
                     oldalpha = m_alphamode;
                     m_alphamode = 0;
                     m_state = other;
-                    if (StoreRegion((const uint32 *)tf->layer[i].dst, 256, 0, 0, 256, 256))
+                    BOOL wastext = m_proj->IsText(i, other);
+
+                    ok = !wastext || StoreText(other, NULL, FALSE) == 0;
+                    if (ok && StoreRegion((const uint32 *)tf->layer[i].dst, 256, 0, 0, 256, 256))
                         WriteRegion((const uint32 *)tf->layer[i].dst, 256, 0, 0, 256, 256);
                     else
                     {
+                        if (ok && wastext)
+                        {
+                            StoreCheckpoint();
+                            Undo();     /* text again */
+                        }
                         ok = FALSE;
                         otherfailed = TRUE;
                     }

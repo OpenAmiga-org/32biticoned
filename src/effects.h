@@ -92,9 +92,11 @@ int FxApplyRect(const uint32_t *src, uint32_t *dst, int w, int h, int stride, co
 int FxReach(const struct FxParams *p);
 
 /* The Transform window's changes, which are written into the pixels:
-   flips, then rotation and size, all about one centre (by default the
-   middle of the picture), then a move. */
+   flips, then rotation and size, then skew, then perspective, all about
+   one centre (by default the middle of the picture), then a move. */
 #define FX_ANGLE_MAX    180 /* degrees, -179 to 180, positive clockwise */
+#define FX_SKEW_MAX     60  /* degrees either way */
+#define FX_PERSP_MAX    60  /* percent either way */
 #define FX_MIDDLE       (-0x7FFF)   /* FxXform centre: the picture's middle */
 
 struct FxXform
@@ -106,18 +108,28 @@ struct FxXform
                        (pixel x's middle is 2x + 1), anywhere, also
                        outside the picture; FX_MIDDLE = the middle */
     int dx, dy;     /* then moved by whole pixels (right, down) */
+    int skewx, skewy;   /* degrees: the top leans to the right, the right
+                       side is lifted */
+    int perspx, perspy; /* percent the right side (the left one when
+                       negative) is shorter than the other, and the top
+                       (the bottom) narrower; the larger side keeps its
+                       size when the centre is inside the picture */
 };
 
 void FxXformReset(struct FxXform *t);
 /* TRUE when it changes the pixels (the centre alone does not). */
 int FxXformChanges(const struct FxXform *t);
+/* TRUE with a skew or a perspective, which a text layer cannot have as
+   text. */
+int FxXformWarps(const struct FxXform *t);
 
 /* src and dst are w x h with `stride` pixels per row and must not
    overlap; the picture keeps its size. Flips and quarter turns at 100%
    move pixels exactly (on a picture that is not square, or whose width
    and height differ in being odd or even, rounding toward the top
    left); any other angle or size resamples once. A centre on a pixel
-   edge or a pixel's middle keeps quarter turns exact too. Pixels moved outside
+   edge or a pixel's middle keeps quarter turns exact too. Skew and
+   perspective are part of that one resample. Pixels moved outside
    are lost; areas nothing reaches become transparent. */
 void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t);
 

@@ -458,7 +458,7 @@ static struct TextParams *CopyText(const struct TextParams *t, BOOL *ok)
     return c;
 }
 
-int CGUI :: StoreText(int state, const struct TextParams *t)
+int CGUI :: StoreText(int state, const struct TextParams *t, BOOL step)
 {
     struct Operation *op;
     int cur = m_proj->GetCurLayer(), oldstate = m_state, err;
@@ -488,7 +488,8 @@ int CGUI :: StoreText(int state, const struct TextParams *t)
     FlushTop();
     IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
     m_currentop[m_state] = op;
-    StoreCheckpoint();
+    if (step)
+        StoreCheckpoint();
     m_state = oldstate;
     return 0;
 }

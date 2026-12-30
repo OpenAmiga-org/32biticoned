@@ -40,9 +40,18 @@ Object *FxImageButton(Object **gad, int id, Object *image, const char *text, con
    preview `space`, in half pixels (0 to 2w, 0 to 2h), on the nearest
    pixel middle or pixel corner: FALSE when it is outside the picture. */
 BOOL FxPreviewPoint(Object *space, const struct FxPreview *pv, int mx, int my, int *x2, int *y2);
-/* The zoomed and natural-size previews side by side, or (below) the
-   natural-size one under the other. Clicks on them go
-   to the window (IDCMP_MOUSEBUTTONS), not to the gadgets. */
-Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv, BOOL below = FALSE);
+/* The zoomed preview, and the natural-size one under it with `beside`
+   (NULL: nothing) next to it. Clicks on them go to the window
+   (IDCMP_MOUSEBUTTONS), not to the gadgets. */
+Object *FxPreviewGroup(Object **gad, struct Hook *renderhook, struct FxPreview *pv, Object *beside = NULL);
+/* The line between two rows. */
+Object *FxBar(void);
+/* Puts `in` in the place of the last child, `out`, of a row; neither is
+   disposed with it. The layout is to be worked out again after it. */
+void FxSwap(Object *row, struct Window *win, Object *out, Object *in);
+/* The largest zoom (FX_VIEW) at which the window fits on the screen,
+   with rows at least minw wide beside the previews; *listw: how wide
+   to make them. */
+int FxZoom(const struct FxPreview *pv, const struct Screen *s, int minw, int *listw);
 
 #endif
