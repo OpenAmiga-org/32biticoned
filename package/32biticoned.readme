@@ -317,6 +317,9 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Gradient tool: drag a linear or radial gradient from the current
   colour to a second one over what is on the layer, inside the selection
   when there is one.
+- After a change between Workbench and iconed's own screen the toolbox
+  shows the tool in use as pressed (it always showed Freehand), and the
+  selected image, alpha channel and grid buttons show whether they are on.
 - Text tool: a click puts a text layer on the icon and opens the Text
   window (text in several lines, outline font, size in pixels, Bold,
   Italic, lines left, centred or right, colour, any angle); the view
