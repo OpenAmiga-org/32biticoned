@@ -175,6 +175,9 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
     return ok;
 }
 
+/* While MakeIconImage works: what is not in it is read as clear. */
+static const struct SelArea *partsel = NULL;
+
 /* Reads a part of a picture as ARGB: w x h from (x, y). */
 static BOOL ReadPart(struct BitMap *bm, int32 x, int32 y, int32 w, int32 h, uint32 *buf)
 {
@@ -189,6 +192,11 @@ static BOOL ReadPart(struct BitMap *bm, int32 x, int32 y, int32 w, int32 h, uint
         BLITA_Width, w,
         BLITA_Height, h,
     TAG_DONE);
+    if (partsel != NULL)
+        for (int32 j = 0; j < h; j++)
+            for (int32 i = 0; i < w; i++)
+                if (!SelHas(partsel, x + i, y + j))
+                    buf[j * w + i] = 0;
     return TRUE;
 }
 
@@ -259,8 +267,7 @@ static uint32 *ReadSource(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32
     return out;
 }
 
-/* Fills dst (w x h, cleared) from the picture's part (x0, y0, sw, sh). */
-BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
+static BOOL MakeImagePart(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
     uint32 *dst, int32 w, int32 h, int32 fit)
 {
     uint32 *src;
@@ -312,6 +319,19 @@ BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
     }
     free(src);
     return TRUE;
+}
+
+/* Fills dst (w x h, cleared) from the picture's part (x0, y0, sw, sh);
+   with sel only what is selected of it. */
+BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
+    uint32 *dst, int32 w, int32 h, int32 fit, const struct SelArea *sel)
+{
+    BOOL ok;
+
+    partsel = sel != NULL && sel->mask != NULL ? sel : NULL;
+    ok = MakeImagePart(bm, x0, y0, sw, sh, dst, w, h, fit);
+    partsel = NULL;
+    return ok;
 }
 
 /* The name a new icon from the picture at picpath starts with: the
@@ -430,7 +450,8 @@ void CGUI :: NewIconFromPicture(BOOL whole)
     if (fit & FIT_OWNSIZE)
         PictureIconSize(x1 - x0 + 1, y1 - y0 + 1, &w, &h);
     if ((img = (uint32 *)malloc(w * h * 4)) == NULL ||
-        !MakeIconImage(pic->GetPicture(), x0, y0, x1 - x0 + 1, y1 - y0 + 1, img, w, h, fit & FIT_MODE))
+        !MakeIconImage(pic->GetPicture(), x0, y0, x1 - x0 + 1, y1 - y0 + 1, img, w, h, fit & FIT_MODE,
+            whole || !m_hassel ? NULL : &m_sel))
     {
         free(img);
         Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);

@@ -454,6 +454,74 @@ static double FxNow()
     return tv.tv_sec * 1000.0 + tv.tv_usec / 1000.0;
 }
 
+/* A dashed line in the view, black and white; the dashes go by the
+   place, so that short pieces make one line. */
+static void DashLine(struct RastPort *rp, int32 x0, int32 y0, int32 x1, int32 y1, int32 maxx, int32 maxy)
+{
+    int32 pass, i, e, n, x, y;
+    BOOL across = y0 == y1;
+
+    x0 = max(x0, 0); y0 = max(y0, 0);
+    x1 = min(x1, maxx); y1 = min(y1, maxy);
+    if (x0 > x1 || y0 > y1)
+        return;
+    n = across ? x1 : y1;
+    for (pass = 0; pass < 2; pass++)
+    {
+        IGraphics->SetRPAttrs(rp, RPTAG_APenColor, pass ? 0xFFFFFFFF : 0xFF000000, TAG_DONE);
+        for (i = across ? x0 : y0; i <= n; i = e + 1)
+        {
+            x = across ? i : x0;
+            y = across ? y0 : i;
+            e = min(i + 3 - (x + y) % 4, n);
+            if (((x + y) / 4) % 2 == pass)
+                IGraphics->RectFill(rp, x, y, across ? e : x, across ? y : e);
+        }
+    }
+}
+
+/* The outline of a selection that is not a rectangle, along the pixels'
+   edges, for the pixels x0, y0 - x1, y1 of the image. */
+static void DrawSelEdge(struct RastPort *rp, const struct SelArea *a, int32 x0, int32 y0, int32 x1, int32 y1,
+    int32 xoffset, int32 yoffset, int32 scale, int32 maxx, int32 maxy)
+{
+    int32 x, y, side, from;
+
+    IGraphics->SetDrMd(rp, JAM1);
+    for (side = -1; side <= 1; side += 2)
+    {
+        /* Above and below, then left and right: whole runs at once. */
+        for (y = y0; y <= y1; y++)
+            for (x = x0, from = -1; x <= x1 + 1; x++)
+            {
+                BOOL edge = x <= x1 && SelHas(a, x, y) && !SelHas(a, x, y + side);
+                int32 v = (y - yoffset) * scale + (side > 0 ? scale - 1 : 0);
+
+                if (edge && from < 0)
+                    from = x;
+                else if (!edge && from >= 0)
+                {
+                    DashLine(rp, (from - xoffset) * scale, v, (x - xoffset) * scale - 1, v, maxx, maxy);
+                    from = -1;
+                }
+            }
+        for (x = x0; x <= x1; x++)
+            for (y = y0, from = -1; y <= y1 + 1; y++)
+            {
+                BOOL edge = y <= y1 && SelHas(a, x, y) && !SelHas(a, x + side, y);
+                int32 v = (x - xoffset) * scale + (side > 0 ? scale - 1 : 0);
+
+                if (edge && from < 0)
+                    from = y;
+                else if (!edge && from >= 0)
+                {
+                    DashLine(rp, v, (from - yoffset) * scale, v, (y - yoffset) * scale - 1, maxx, maxy);
+                    from = -1;
+                }
+            }
+    }
+}
+
 /* The part of the view a stroke left without its effects, shown with
    them (on release). */
 void CGUI :: FxFlush()
@@ -786,7 +854,15 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
     {
         /* The selection: a dashed frame around the selected pixels. */
         int32 sx0, sy0, sx1, sy1;
-        if (gui->GetSelection(&sx0, &sy0, &sx1, &sy1))
+        BOOL some = gui->GetSelection(&sx0, &sy0, &sx1, &sy1);
+        if (some && gui->GetSelArea()->mask != NULL)
+        {
+            rp.BitMap = bm;
+            DrawSelEdge(&rp, gui->GetSelArea(), max(sx0, (int32)xoffset), max(sy0, (int32)yoffset),
+                min(sx1, (int32)xoffset + box->Width / scale), min(sy1, (int32)yoffset + box->Height / scale),
+                xoffset, yoffset, scale, box->Width - 1, box->Height - 1);
+        }
+        else if (some)
         {
             int32 l = (sx0 - (int32)xoffset) * scale, t = (sy0 - (int32)yoffset) * scale;
             int32 r = (sx1 + 1 - (int32)xoffset) * scale - 1, b = (sy1 + 1 - (int32)yoffset) * scale - 1;
@@ -1634,12 +1710,13 @@ void CGUI :: UpdateGadgets()
 
     /* Crop to selection: icons, but not a shared layer's own file (its
        size would move it in every icon). */
-    if (m_cropgad != NULL)
-    {
-        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
-        IIntuition->SetGadgetAttrs(m_cropgad, win, NULL, GA_Disabled,
-            m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj), TAG_DONE);
-    }
+    for (i = 0; i < 2; i++)
+        if (m_cropgad[i] != NULL)
+        {
+            IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+            IIntuition->SetGadgetAttrs(m_cropgad[i], win, NULL, GA_Disabled,
+                m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj), TAG_DONE);
+        }
     if (state == m_gadsoff)
         return;
     m_gadsoff = state;
@@ -2519,6 +2596,25 @@ int CGUI :: Handle()
             case GADID_ANTIALIAS:
                 PenGadget(result & WMHI_GADGETMASK);
                 break;
+            case GADID_SELTYPE:
+                {
+                    uint32 v = 0;
+                    IIntuition->GetAttr(CHOOSER_Selected, (Object *)m_seltypegad[m_seltype == SEL_WAND ? 1 : 0], &v);
+                    if (v < SEL_NUM)
+                    {
+                        CancelStroke();
+                        m_seltype = (int)v;
+                    }
+                    UpdatePenPanel();
+                }
+                break;
+            case GADID_WANDTOL:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(SLIDER_Level, (Object *)m_wandtolgad, &v);
+                    m_wandtol = (int)v;
+                }
+                break;
             case GADID_TOLERANCE:
                 {
                     uint32 v;
@@ -2914,6 +3010,43 @@ Object *CGUI :: RetouchSample(int type)
     return SampleImage(argb);
 }
 
+/* As SEL_... (select.h). */
+static const char *seltypes[] = {"Rectangle", "Ellipse", "Free", "Magic wand"};
+
+/* The outline the Select tool draws, dashed, in the text's colour; the
+   Magic wand as a wand. */
+Object *CGUI :: SelectSample(int type)
+{
+    static const int fx[] = {8, 14, 21, 30, 33, 27, 20, 12, 6}, fy[] = {4, 1, 4, 2, 9, 14, 11, 14, 10};
+    static const signed char star[][2] = {{0, -4}, {0, -3}, {0, 3}, {0, 4}, {-4, 0}, {-3, 0}, {3, 0}, {4, 0},
+        {-2, -2}, {2, -2}, {2, 2}, {0, 0}, {0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+    uint32 argb[SAMPLE_W * SAMPLE_H], rgb[3], c;
+    struct SelArea a;
+    int x, y, i;
+
+    IGraphics->GetRGB32(m_s->ViewPort.ColorMap, UIPen(TEXTPEN), 1, rgb);
+    c = 0xFF000000 | ((rgb[0] >> 24) << 16) | ((rgb[1] >> 24) << 8) | (rgb[2] >> 24);
+    memset(argb, 0, sizeof(argb));
+    if (type == SEL_WAND)
+    {
+        for (i = 0; i < (int)(sizeof(star) / sizeof(star[0])); i++)
+            argb[(5 + star[i][1]) * SAMPLE_W + 22 + star[i][0]] = c;
+        for (i = 0; i < 9; i++)
+            argb[(7 + i) * SAMPLE_W + 20 - i] = argb[(7 + i) * SAMPLE_W + 19 - i] = c;
+        return SampleImage(argb);
+    }
+    if (!(type == SEL_RECT ? SelRect(&a, 5, 1, 34, 14) : type == SEL_ELLIPSE ? SelEllipse(&a, 5, 1, 34, 14) :
+        SelPath(&a, fx, fy, sizeof(fx) / sizeof(fx[0]))))
+        return NULL;
+    for (y = 0; y < SAMPLE_H; y++)
+        for (x = 0; x < SAMPLE_W; x++)
+            if (SelHas(&a, x, y) && ((x + y) / 2 % 2 == 0) &&
+                !(SelHas(&a, x - 1, y) && SelHas(&a, x + 1, y) && SelHas(&a, x, y - 1) && SelHas(&a, x, y + 1)))
+                argb[y * SAMPLE_W + x] = c;
+    SelFree(&a);
+    return SampleImage(argb);
+}
+
 /* The choosers' entries, all pages use them; made with each window, in
    its screen's colours. */
 void CGUI :: MakePenLabels()
@@ -2944,6 +3077,17 @@ void CGUI :: MakePenLabels()
             break;
         IExec->AddTail(&m_retlabels, node);
     }
+    for (i = 0; i < SEL_NUM; i++)
+    {
+        Object *img = SelectSample(i);
+
+        if ((node = IChooser->AllocChooserNode(
+            CNA_Text, seltypes[i],
+            img != NULL ? CNA_Image : TAG_IGNORE, img,
+        TAG_DONE)) == NULL)
+            break;
+        IExec->AddTail(&m_sellabels, node);
+    }
 }
 
 /* After the window object. */
@@ -2954,6 +3098,8 @@ void CGUI :: FreePenLabels()
     while ((node = IExec->RemHead(&m_penlabels)) != NULL)
         IChooser->FreeChooserNode(node);
     while ((node = IExec->RemHead(&m_retlabels)) != NULL)
+        IChooser->FreeChooserNode(node);
+    while ((node = IExec->RemHead(&m_sellabels)) != NULL)
         IChooser->FreeChooserNode(node);
 }
 
@@ -3055,6 +3201,49 @@ Object *CGUI :: PenPage(int page)
         none ? CHILD_WeightedHeight : TAG_IGNORE, 0,
         /* The rest of the page: the pages have different numbers of rows. */
         LAYOUT_AddChild, SpaceObject, EndObject,
+    EndObject;
+}
+
+/* The Select tool's page; page 1 the one for the Magic wand. */
+Object *CGUI :: SelectPage(int page)
+{
+    Object *tol = NULL;
+
+    if (page == 1)
+        tol = (Object *)(m_wandtolgad = (struct Gadget *)SliderObject,
+            GA_ID, GADID_WANDTOL,
+            GA_RelVerify, TRUE,
+            GA_HintInfo, "How different a colour may be to be selected too: 0 only the same colour, 100 any",
+            SLIDER_Min, 0,
+            SLIDER_Max, 100,
+            SLIDER_Level, m_wandtol,
+            SLIDER_Orientation, SORIENT_HORIZ,
+            SLIDER_LevelFormat, "%ld",
+            SLIDER_LevelPlace, PLACETEXT_RIGHT,
+            SLIDER_LevelMaxLen, 3,
+        EndObject);
+    return VGroupObject,
+        LAYOUT_BevelStyle, BVS_GROUP,
+        LAYOUT_VertAlignment, LALIGN_TOP,
+        LAYOUT_AddChild, m_seltypegad[page] = (struct Gadget *)ChooserObject,
+            GA_ID, GADID_SELTYPE,
+            GA_RelVerify, TRUE,
+            GA_HintInfo, "How you select; hold Shift to add to the selection, Ctrl to take away from it",
+            CHOOSER_Labels, &m_sellabels,
+            CHOOSER_Selected, m_seltype,
+        EndObject,
+        CHILD_WeightedHeight, 0,
+        tol != NULL ? LAYOUT_AddChild : TAG_IGNORE, tol,
+        tol != NULL ? CHILD_Label : TAG_IGNORE, tol != NULL ? LabelObject, LABEL_Text, "Tolerance", LabelEnd : NULL,
+        tol != NULL ? CHILD_WeightedHeight : TAG_IGNORE, 0,
+        /* A row of equal buttons, as the Layers panel's. */
+        LAYOUT_AddChild, HGroupObject,
+            LAYOUT_EvenSize, TRUE,
+            LAYOUT_AddChild, m_cropgad[page] = SelectButton(GADID_CROPSEL, "cropsel", "Crop to selection"),
+            LAYOUT_AddChild, SelectButton(GADID_ICONFROMSEL, "iconfromsel", "New icon from selection"),
+            LAYOUT_AddChild, SelectButton(GADID_SELCLEAR, "selclear", "Clear selection"),
+        EndGroup,
+        CHILD_WeightedHeight, 0,
     EndObject;
 }
 
@@ -3421,18 +3610,7 @@ Object *CGUI :: CreateView()
                                 GA_ID, GADID_PENPAGE,
                                 PAGE_Add, SpaceObject, EndObject,
                                 /* The Select tool's. */
-                                PAGE_Add, VGroupObject,
-                                        LAYOUT_BevelStyle, BVS_GROUP,
-                                        LAYOUT_VertAlignment, LALIGN_TOP,
-                                        /* A row of equal buttons, as the Layers panel's. */
-                                        LAYOUT_AddChild, HGroupObject,
-                                                LAYOUT_EvenSize, TRUE,
-                                                LAYOUT_AddChild, m_cropgad = SelectButton(GADID_CROPSEL, "cropsel", "Crop to selection"),
-                                                LAYOUT_AddChild, SelectButton(GADID_ICONFROMSEL, "iconfromsel", "New icon from selection"),
-                                                LAYOUT_AddChild, SelectButton(GADID_SELCLEAR, "selclear", "Clear selection"),
-                                        EndGroup,
-                                        CHILD_WeightedHeight, 0,
-                                EndObject,
+                                PAGE_Add, SelectPage(0),
                                 /* The Fill tool's. */
                                 PAGE_Add, VGroupObject,
                                         LAYOUT_BevelStyle, BVS_GROUP,
@@ -3492,6 +3670,7 @@ Object *CGUI :: CreateView()
                                 PAGE_Add, PenPage(12),
                                 PAGE_Add, PenPage(13),
                                 PAGE_Add, RetouchPage(),
+                                PAGE_Add, SelectPage(1),
                                 PAGE_Current, 0,
                         EndObject,
                         CHILD_WeightedHeight, 0,
@@ -4167,6 +4346,10 @@ void CGUI :: Shutdown()
         if (m_layercols != NULL)
             IListBrowser->FreeLBColumnInfo(m_layercols);
         m_layercols = NULL;
+        ClearSelection();
+        free(m_selx); free(m_sely);
+        m_selx = m_sely = NULL;
+        m_selmax = 0;
         free(m_sbase); free(m_sbuf); free(m_slayer); free(m_smask); free(m_air); free(m_bpsave);
         m_sbase = m_sbuf = m_slayer = NULL;
         m_smask = NULL;

@@ -53,6 +53,8 @@ The source code, test versions and bug reports are at
   blur, sharpen, lighten and darken.
 - Copy, paste and a brush that turns, flips, sizes and paints in five
   modes; crop to the selection or make a new icon from it.
+- Selections: rectangle, ellipse, freehand and magic wand; all tools
+  stay inside them.
 - Pictures (any datatype picture) open in tabs to copy from, and make
   icons: one at a time or a whole selection at once.
 - Edits the 32-bit image, or only its alpha channel as an 8-bit
@@ -148,8 +150,11 @@ The Eraser remembers a pen of its own. The pen is shown under the pointer
 in the pen colour (the Marker's as its ink will look there; the Eraser's
 pen inverts what is under it). The
 Eraser makes pixels transparent the way Freehand paints them. The Select
-tool marks a rectangle (drag over the image; a click without dragging
-removes it). Copy (Ctrl+C) copies the selection, or the whole image
+tool marks a part of the image: a rectangle, an ellipse, a shape you
+draw (Free) or, with Magic wand and its Tolerance, an area of one
+colour. Shift adds to the selection, Ctrl takes away from it, and a
+click without dragging removes it. All tools paint inside the selection
+only. Copy (Ctrl+C) copies the selection, or the whole image
 without one; Paste (Ctrl+V) puts the copy in place of the pixels at the
 selection, or where it was copied from, in the image you edit (only the
 alpha channel while you edit the alpha channel). The copy is kept when
@@ -345,6 +350,9 @@ FreeType Project (https://freetype.org). All rights reserved.
   Calligraphy pen and Dither pen, each with a sample in the list. The
   Eraser remembers its own.
 - Pen sizes up to 32 (16 before).
+- Select tool: ellipse, free shape and magic wand beside the rectangle;
+  Shift adds and Ctrl takes away. Copy, Del and New icon from selection
+  follow the shape, and all paint tools stay inside the selection.
 - Retouch tool: smudge, blur, sharpen, lighten or darken what is on the
   layer, with a pen size and a strength; in the alpha channel it changes
   the transparency.

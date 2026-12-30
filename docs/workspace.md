@@ -938,8 +938,16 @@ Each step is useful on its own.
         new one on top does more (not building up as the Airbrush);
         Smudge goes on while the mouse moves. Lighten and Darken keep
         the colour. In the alpha channel they change the transparency.
-      - Magic wand: select by colour (with the tolerance of the fill).
-      - Free and elliptic selection.
+      - (Done 2026-12-30, as decided by the user) Magic wand, free and
+        elliptic selection: a list with samples in the Select tool's
+        panel (Rectangle, Ellipse, Free, Magic wand with a Tolerance of
+        its own), no new toolbox buttons. Shift adds to the selection,
+        Ctrl takes away; keys only. Every tool that paints stays inside
+        the selection, however it was made, a plain rectangle too
+        (before: only Fill and Gradient). Edges are hard. Crop to
+        selection takes the rectangle around it; New icon from selection
+        and Copy leave out what is around the shape. The wand looks at
+        the current layer only, as Fill does. Works in picture tabs too.
       - Symmetry: what is painted on one half is mirrored on the other
         (left-right, up-down, or both).
     - 14b. Live effects (per layer, switchable, with Undo, as Brightness,

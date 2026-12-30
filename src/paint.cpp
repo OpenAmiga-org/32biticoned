@@ -675,17 +675,17 @@ void CGUI :: StoreCheckpoint()
     }
 }
 
-/* Shift held now, as input.device has it: the view's IDCMPUPDATE
-   message carries no qualifiers. */
-static BOOL ShiftHeld(void)
+/* The qualifier keys held now, as input.device has them: the view's
+   IDCMPUPDATE message carries none. */
+uint32 HeldKeys()
 {
     struct MsgPort *port;
     struct IORequest *io;
     struct InputIFace *iinput;
-    BOOL shift = FALSE;
+    uint32 keys = 0;
 
     if ((port = (struct MsgPort *)IExec->AllocSysObject(ASOT_PORT, NULL)) == NULL)
-        return FALSE;
+        return 0;
     if ((io = (struct IORequest *)IExec->AllocSysObjectTags(ASOT_IOREQUEST,
         ASOIOR_Size, sizeof(struct IOStdReq), ASOIOR_ReplyPort, port, TAG_DONE)) != NULL)
     {
@@ -694,7 +694,7 @@ static BOOL ShiftHeld(void)
             if ((iinput = (struct InputIFace *)IExec->GetInterface((struct Library *)io->io_Device,
                 "main", 1, NULL)) != NULL)
             {
-                shift = (iinput->PeekQualifier() & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
+                keys = iinput->PeekQualifier();
                 IExec->DropInterface((struct Interface *)iinput);
             }
             IExec->CloseDevice(io);
@@ -702,7 +702,7 @@ static BOOL ShiftHeld(void)
         IExec->FreeSysObject(ASOT_IOREQUEST, io);
     }
     IExec->FreeSysObject(ASOT_PORT, port);
-    return shift;
+    return keys;
 }
 
 void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
@@ -734,7 +734,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
             {
                 mymsg->type = MYMSG_TEXT;
                 mymsg->value = (int)((x & 0x7FFF) | (y << 16) |
-                    (ShiftHeld() ? TEXTMSG_SHIFT : 0));
+                    ((HeldKeys() & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? TEXTMSG_SHIFT : 0));
                 IExec->PutMsg(m_port, (struct Message *)mymsg);
             }
         }
@@ -991,7 +991,7 @@ void CGUI :: Paint(int32 mx, int32 my, int32 selected, struct IBox *box)
     }
     else if (!PolyTool())
         m_begin = FALSE;
-    if (PolyTool() && m_polydone && (m_mode == GADID_POLYGON || m_antialias))
+    if (PolyTool() && m_polydone && (m_mode == GADID_POLYGON || m_antialias || m_hassel))
     {
         m_polydone = FALSE;
         m_begin = FALSE;

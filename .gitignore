@@ -9,3 +9,4 @@ src/gradtest
 src/shapetest
 src/pentest
 src/retouchtest
+src/selecttest

@@ -128,6 +128,7 @@ The OpenAmiga.org project page described the goal like this:
   - Polygon tool: the outline of a polygon, with the pen size and anti-alias. The filled polygon can be smooth too, with Anti-alias.
   - Pens for the drawing tools and the Eraser, chosen below the previews: Pen, Soft pen, Airbrush (builds up while it is held), Marker, Calligraphy pen and Dither pen, each with a sample in the list. The Eraser remembers its own.
   - Pen sizes up to 32 (16 before).
+  - Select tool: ellipse, free shape and magic wand beside the rectangle; Shift adds and Ctrl takes away. Copy, Del and New icon from selection follow the shape, and all paint tools stay inside the selection.
   - Retouch tool: smudge, blur, sharpen, lighten or darken what is on the layer, with a pen size and a strength; in the alpha channel it changes the transparency.
   - The buttons that move a layer up and down are in the row with the other layer buttons, which leaves more room for the list.
   - Undo while a polygon is being drawn drops the polygon only (it undid the step before it).

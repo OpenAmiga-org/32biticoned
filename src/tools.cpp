@@ -43,6 +43,8 @@ static int32 g_clipw, g_cliph, g_clipx, g_clipy;
 static uint32 *g_orig;
 static int32 g_origw, g_origh, g_origx, g_origy;
 static struct FxXform g_bxf;    /* about the copy's middle, no move */
+static unsigned char *g_origcover;  /* which pixels of the copy were selected;
+                                       NULL: all */
 static unsigned char *g_cover;  /* which brush pixels the turned or sized
                                    copy covers (the rest is margin, left
                                    alone by Replace and Paste); NULL: all */
@@ -53,12 +55,16 @@ void FreeClipboard()
     g_clip = NULL;
     free(g_cover);
     g_cover = NULL;
+    free(g_origcover);
+    g_origcover = NULL;
     free(g_orig);
     g_orig = NULL;
 }
 
-/* A new copy (clip, w x h, from x, y): the brush starts as it is. */
-static void NewClip(uint32 *clip, int32 w, int32 h, int32 x, int32 y)
+/* A new copy (clip, w x h, from x, y): the brush starts as it is. sel:
+   only what is selected of it, moved by sx, sy in the clip. */
+static void NewClip(uint32 *clip, int32 w, int32 h, int32 x, int32 y,
+    const struct SelArea *sel = NULL, int32 sx = 0, int32 sy = 0)
 {
     FreeClipboard();
     FxXformReset(&g_bxf);
@@ -66,6 +72,21 @@ static void NewClip(uint32 *clip, int32 w, int32 h, int32 x, int32 y)
     {
         free(clip);
         return;
+    }
+    if (sel != NULL && sel->mask != NULL)
+    {
+        g_cover = (unsigned char *)malloc(w * h);
+        g_origcover = (unsigned char *)malloc(w * h);
+        if (g_cover == NULL || g_origcover == NULL)
+        {
+            FreeClipboard();
+            free(clip);
+            return;
+        }
+        for (int32 j = 0; j < h; j++)
+            for (int32 i = 0; i < w; i++)
+                if (!(g_cover[j * w + i] = g_origcover[j * w + i] = SelHas(sel, sx + i, sy + j) != 0))
+                    clip[j * w + i] = 0;
     }
     memcpy(g_clip, clip, w * h * 4);
     g_orig = clip;
@@ -96,6 +117,11 @@ static BOOL BuildBrush()
         nh = (q & 1) ? w : h;
         if ((out = (uint32 *)malloc(nw * nh * 4)) == NULL)
             return FALSE;
+        if (g_origcover != NULL && (cover = (unsigned char *)malloc(nw * nh)) == NULL)
+        {
+            free(out);
+            return FALSE;
+        }
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++)
             {
@@ -109,6 +135,8 @@ static BOOL BuildBrush()
                 default: tx = fx; ty = fy; break;
                 }
                 out[ty * nw + tx] = g_orig[y * w + x];
+                if (cover != NULL)
+                    cover[ty * nw + tx] = g_origcover[y * w + x];
             }
     }
     else
@@ -149,11 +177,12 @@ static BOOL BuildBrush()
         FxTransform((const uint32_t *)in, (uint32_t *)big, cw, ch, cw, t);
         for (y = 0; y < nh; y++)
             memcpy(out + y * nw, big + (y + (ch - nh) / 2) * cw + (cw - nw) / 2, nw * 4);
-        /* What the copy's rectangle covers: the same turn and size of
-           an opaque one; at least half covered counts. */
+        /* What the copy covers: the same turn and size of an opaque one;
+           at least half covered counts. */
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++)
-                in[(y + (ch - h) / 2) * cw + (cw - w) / 2 + x] = 0xFF000000;
+                in[(y + (ch - h) / 2) * cw + (cw - w) / 2 + x] =
+                    g_origcover == NULL || g_origcover[y * w + x] ? 0xFF000000 : 0;
         FxTransform((const uint32_t *)in, (uint32_t *)big, cw, ch, cw, t);
         for (y = 0; y < nh; y++)
             for (x = 0; x < nw; x++)
@@ -627,6 +656,15 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             uint32 b = m_sbase[y * SIZE + x], out;
             double ba = (b >> 24) / 255.0;
 
+            /* Nothing changes outside the selection; Smudge picks up what
+               is there as it was. */
+            if (!Selected(x, y))
+            {
+                m_sbuf[y * SIZE + x] = b;
+                if (m_mode == GADID_RETOUCH && m_rettype == RET_SMUDGE)
+                    m_slayer[y * SIZE + x] = b;
+                continue;
+            }
             /* The gradient's pixels are ready. */
             if (m_mode == GADID_GRADTOOL)
                 out = m_slayer[y * SIZE + x];
@@ -902,33 +940,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     {
         x = clampi(x, 0, iw - 1);
         y = clampi(y, 0, ih - 1);
-        if (selected)
-        {
-            if (!m_selecting)
-            {
-                m_selecting = TRUE;
-                m_hassel = FALSE;
-                m_startx = x;
-                m_starty = y;
-            }
-            else if (x != m_startx || y != m_starty || m_hassel)
-            {
-                int32 x0 = min(m_startx, x), y0 = min(m_starty, y), x1 = max(m_startx, x), y1 = max(m_starty, y);
-                if (m_hassel && x0 == m_selx0 && y0 == m_sely0 && x1 == m_selx1 && y1 == m_sely1)
-                    return;
-                m_hassel = TRUE;
-                m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
-            }
-            else
-                return;
-            PostRedraw();
-        }
-        else if (m_selecting)
-        {
-            /* A click without dragging removes the selection. */
-            m_selecting = FALSE;
-            PostRedraw();
-        }
+        SelectPaint(x, y, selected);
         return;
     }
 
@@ -990,8 +1002,24 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
                 x1 = iw - 1;
                 y1 = ih - 1;
             }
-            if (FloodMask((const uint32_t *)m_sbase, m_smask, SIZE, x0, y0, x1, y1, x, y, m_tolerance, m_alphamode, area) > 0)
-                BoxAdd(&b, area[0], area[1], area[2], area[3]);
+            /* What is not selected in the rectangle is marked while it
+               fills, so it does not go there. */
+            if (Selected(x, y))
+            {
+                int32 i, j;
+
+                if (m_hassel && m_sel.mask != NULL)
+                    for (j = y0; j <= y1; j++)
+                        for (i = x0; i <= x1; i++)
+                            m_smask[j * SIZE + i] = Selected(i, j) ? 0 : 1;
+                if (FloodMask((const uint32_t *)m_sbase, m_smask, SIZE, x0, y0, x1, y1, x, y, m_tolerance, m_alphamode, area) > 0)
+                    BoxAdd(&b, area[0], area[1], area[2], area[3]);
+                if (m_hassel && m_sel.mask != NULL)
+                    for (j = y0; j <= y1; j++)
+                        for (i = x0; i <= x1; i++)
+                            if (m_smask[j * SIZE + i] == 1)
+                                m_smask[j * SIZE + i] = 0;
+            }
         }
     }
     switch (m_mode)
@@ -1195,7 +1223,7 @@ void CGUI :: BuildCoordText()
         shape = m_stroking && (m_mode == GADID_LINE || m_mode == GADID_RECTANGLE ||
             m_mode == GADID_FILLED_RECTANGLE || m_mode == GADID_ELLIPSE ||
             m_mode == GADID_FILLED_ELLIPSE || m_mode == GADID_GRADTOOL);
-        if (m_mode == GADID_SELECT && m_selecting)
+        if (m_mode == GADID_SELECT && m_selecting && (m_seltype == SEL_RECT || m_seltype == SEL_ELLIPSE))
         {
             /* A selection stays on the icon. */
             x = clampi(x, 0, iw - 1);
@@ -1281,13 +1309,14 @@ void CGUI :: DrawCoords(struct RastPort *wrp, BOOL newview)
 
 /* ---- selection, copy and paste --------------------------------------- */
 
+/* The rectangle around what is selected (Selected() has its pixels). */
 BOOL CGUI :: GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1)
 {
     if (!m_hassel || m_proj == NULL)
         return FALSE;
-    *x0 = m_selx0; *y0 = m_sely0;
-    *x1 = min(m_selx1, (int32)m_proj->GetWidth() - 1);
-    *y1 = min(m_sely1, (int32)m_proj->GetHeight() - 1);
+    *x0 = m_sel.x0; *y0 = m_sel.y0;
+    *x1 = min(m_sel.x1, (int32)m_proj->GetWidth() - 1);
+    *y1 = min(m_sel.y1, (int32)m_proj->GetHeight() - 1);
     return *x0 <= *x1 && *y0 <= *y1;
 }
 
@@ -1295,6 +1324,164 @@ void CGUI :: ClearSelection()
 {
     m_hassel = FALSE;
     m_selecting = FALSE;
+    SelFree(&m_sel);
+    SelFree(&m_selbase);
+}
+
+/* area is the selection now (and is no longer the caller's). */
+void CGUI :: SetSelection(struct SelArea *area)
+{
+    SelFree(&m_sel);
+    m_sel = *area;
+    SelNone(area);
+    m_hassel = m_sel.x0 <= m_sel.x1;
+}
+
+/* The drag has made this shape so far: it, or what was selected before
+   with it added or taken away, is the selection. */
+void CGUI :: SelectShape(struct SelArea *area)
+{
+    struct SelArea all;
+
+    if (m_selop == SELOP_NEW)
+        SetSelection(area);
+    else if (SelCombine(&all, &m_selbase, area, m_selop))
+        SetSelection(&all);
+    else
+        IIntuition->DisplayBeep(NULL);
+    SelFree(area);
+    PostRedraw();
+}
+
+/* The Magic wand: the pixels connected to x, y with its colour or one
+   like it, in the current layer or the picture. */
+BOOL CGUI :: WandArea(int32 x, int32 y, struct SelArea *area)
+{
+    int32 w = m_proj->GetWidth(), h = m_proj->GetHeight(), stride = m_proj->IsImage() ? w : SIZE;
+    int32 rows = m_proj->IsImage() ? h : SIZE;
+    uint32 *buf = (uint32 *)malloc(stride * rows * 4);
+    unsigned char *mask = (unsigned char *)calloc(stride * rows, 1);
+    int box[4];
+    BOOL ok = buf != NULL && mask != NULL;
+
+    if (ok && m_proj->IsImage())
+        IGraphics->BltBitMapTags(
+            BLITA_Source, m_proj->GetPicture(),
+            BLITA_SrcType, BLITT_BITMAP,
+            BLITA_Dest, buf,
+            BLITA_DestType, BLITT_ARGB32,
+            BLITA_DestBytesPerRow, w * 4,
+            BLITA_Width, w,
+            BLITA_Height, h,
+        TAG_DONE);
+    else if (ok)
+        ok = ReadCurrent(buf);
+    ok = ok && FloodMask((const uint32_t *)buf, mask, stride, 0, 0, w - 1, h - 1, x, y, m_wandtol,
+        !m_proj->IsImage() && m_alphamode, box) > 0 && SelMask(area, mask, stride, box);
+    free(buf);
+    free(mask);
+    return ok;
+}
+
+/* The Select tool at x, y in the image: pressed, moved or released. */
+void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
+{
+    struct SelArea area;
+    BOOL ok = TRUE;
+
+    if (!selected)
+    {
+        /* A click without dragging removes the selection (with Shift or
+           Ctrl it stays). */
+        if (m_selecting)
+        {
+            m_selecting = FALSE;
+            SelFree(&m_selbase);
+            PostRedraw();
+        }
+        return;
+    }
+    SelNone(&area);
+    if (!m_selecting)
+    {
+        uint32 keys = HeldKeys();
+
+        m_selop = (keys & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? SELOP_ADD :
+            (keys & IEQUALIFIER_CONTROL) ? SELOP_TAKE : SELOP_NEW;
+        SelFree(&m_selbase);
+        if (m_selop == SELOP_NEW)
+        {
+            m_hassel = FALSE;
+            SelFree(&m_sel);
+        }
+        else if (m_hassel && !SelCopy(&m_selbase, &m_sel))
+        {
+            IIntuition->DisplayBeep(NULL);
+            return;
+        }
+        m_selecting = TRUE;
+        m_seldragged = FALSE;
+        m_startx = m_sellastx = x;
+        m_starty = m_sellasty = y;
+        m_seln = 0;
+        if (m_seltype == SEL_WAND)
+        {
+            if (WandArea(x, y, &area))
+                SelectShape(&area);
+            else
+                IIntuition->DisplayBeep(NULL);
+        }
+        if (m_seltype != SEL_FREE)
+            return;
+    }
+    else if (m_seltype == SEL_WAND || (x == m_sellastx && y == m_sellasty))
+        return;
+    else
+        m_seldragged = TRUE;
+    m_sellastx = x;
+    m_sellasty = y;
+    if (m_seltype == SEL_RECT)
+        ok = SelRect(&area, m_startx, m_starty, x, y);
+    else if (m_seltype == SEL_ELLIPSE)
+        ok = SelEllipse(&area, m_startx, m_starty, x, y);
+    else
+    {
+        if (m_seln >= m_selmax)
+        {
+            int n = m_selmax + 512, *px, *py;
+
+            if ((px = (int *)realloc(m_selx, n * sizeof(int))) != NULL)
+                m_selx = px;
+            if ((py = (int *)realloc(m_sely, n * sizeof(int))) != NULL)
+                m_sely = py;
+            if (px == NULL || py == NULL)
+            {
+                IIntuition->DisplayBeep(NULL);
+                return;
+            }
+            m_selmax = n;
+        }
+        m_selx[m_seln] = x;
+        m_sely[m_seln++] = y;
+        if (!m_seldragged)
+            return;
+        ok = SelPath(&area, m_selx, m_sely, m_seln);
+    }
+    if (ok)
+        SelectShape(&area);
+    else
+        IIntuition->DisplayBeep(NULL);
+}
+
+/* What is copied from x0, y0 - x1, y1 without what is not selected. */
+void CGUI :: MaskCopy(uint32 *clip, int32 x0, int32 y0, int32 x1, int32 y1)
+{
+    int32 x, y;
+
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++)
+            if (!Selected(x, y))
+                clip[(y - y0) * (x1 - x0 + 1) + x - x0] = 0;
 }
 
 /* Copies the selection, or the whole image. */
@@ -1330,7 +1517,8 @@ void CGUI :: Copy()
             BLITA_Width, x1 - x0 + 1,
             BLITA_Height, y1 - y0 + 1,
         TAG_DONE);
-        NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, 0, 0);    /* pasted into an icon: top left */
+        NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, 0, 0,     /* pasted into an icon: top left */
+            m_hassel ? &m_sel : NULL, x0, y0);
         UpdateClipGadgets();
         return;
     }
@@ -1350,7 +1538,7 @@ void CGUI :: Copy()
     for (j = y0; j <= y1; j++)
         memcpy(clip + (j - y0) * (x1 - x0 + 1), buf + j * SIZE + x0, (x1 - x0 + 1) * 4);
     free(buf);
-    NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, x0, y0);
+    NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, x0, y0, m_hassel ? &m_sel : NULL, x0, y0);
     UpdateClipGadgets();
 }
 
@@ -1393,7 +1581,7 @@ void CGUI :: CopyMerged()
     for (j = y0; j <= y1; j++)
         memcpy(clip + (j - y0) * (x1 - x0 + 1), buf + j * SIZE + x0, (x1 - x0 + 1) * 4);
     free(buf);
-    NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, x0, y0);
+    NewClip(clip, x1 - x0 + 1, y1 - y0 + 1, x0, y0, m_hassel ? &m_sel : NULL, x0, y0);
     UpdateClipGadgets();
 }
 
@@ -1447,7 +1635,8 @@ void CGUI :: Paste()
                 int32 k = (y0 - py + j) * g_clipw + (x0 - px + i);
                 uint32 c = g_clip[k];
 
-                /* The margin of a turned or sized brush: left as it is. */
+                /* What was not selected, and the margin of a turned or
+                   sized brush: left as it is. */
                 if (g_cover != NULL && !g_cover[k])
                     c = cur[(y0 + j) * SIZE + x0 + i];
                 else if (m_alphamode)
@@ -1459,8 +1648,20 @@ void CGUI :: Paste()
             WriteRegion(out, w, x0, y0, w, h);
         free(out);
     }
-    m_hassel = TRUE;
-    m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
+    {
+        /* What was pasted is selected, in its shape. */
+        struct SelArea area;
+        int inclip[4] = {(int)(x0 - px), (int)(y0 - py), (int)(x1 - px), (int)(y1 - py)};
+
+        if (g_cover == NULL || !SelMask(&area, g_cover, g_clipw, inclip))
+            SelRect(&area, x0, y0, x1, y1);
+        else if (area.x0 <= area.x1)
+        {
+            area.x0 += px; area.x1 += px;
+            area.y0 += py; area.y1 += py;
+        }
+        SetSelection(&area);
+    }
     ShowDoc();
 }
 
@@ -1633,7 +1834,7 @@ void CGUI :: UpdatePenPanel()
         m_penshown = PEN_NUM + 1 + PEN_NUM;
         break;
     case GADID_SELECT:
-        page = 1;
+        page = m_seltype == SEL_WAND ? WANDPAGE : 1;
         break;
     case GADID_FLOOD:
         page = 2;
@@ -1665,6 +1866,9 @@ void CGUI :: UpdatePenPanel()
         if (g->aa != NULL)
             IIntuition->SetGadgetAttrs(g->aa, win, NULL, GA_Selected, m_antialias, TAG_DONE);
     }
+    if (m_mode == GADID_SELECT && m_seltypegad[m_seltype == SEL_WAND ? 1 : 0] != NULL)
+        IIntuition->SetGadgetAttrs(m_seltypegad[m_seltype == SEL_WAND ? 1 : 0], win, NULL,
+            CHOOSER_Selected, m_seltype, TAG_DONE);
     IIntuition->SetGadgetAttrs(m_penpage, win, NULL, PAGE_Current, page, TAG_DONE);
     ILayout->RethinkLayout(m_penpage, win, NULL, TRUE);
     /* The brush buttons in the toolbar: with the Brush tool only. */
@@ -1872,6 +2076,9 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
                         }
                     }
                 }
+                /* Only where it paints; the Retouch pen is an outline. */
+                if (m_mode != GADID_RETOUCH && !Selected(px, py))
+                    a = 0;
                 for (k = 0; k < 24; k += 8)
                     out |= ((((c >> k) & 0xFF) * a + ((d >> k) & 0xFF) * (255 - a)) / 255) << k;
                 buf[j * w + i] = 0xFF000000 | out;
@@ -1922,10 +2129,11 @@ void CGUI :: CropToSelection()
     if (w == ow && h == oh)
         return;
     snprintf(text, sizeof(text), "Crop the icon to %ld x %ld?\n"
-        "What is outside the selection is lost, in every\n"
+        "What is outside %s is lost, in every\n"
         "layer and in both images. Undo takes each layer\n"
         "back, but not the size nor where the shared\n"
-        "layers are.", (long)w, (long)h);
+        "layers are.", (long)w, (long)h,
+        m_sel.mask != NULL ? "the rectangle around the\nselection" : "the selection");
     if (Ask(MainWindow(), "%s", "Crop|Cancel", text) == 0)
         return;
     if ((src = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL || (dst = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
@@ -2096,13 +2304,19 @@ void CGUI :: NewIconFromSelection()
             m_proj->Compose(s, 0, m_proj->GetNumLayers(), x0, y0, x1, y1, buf);
             for (j = y0; j <= y1; j++)
                 memcpy(img[s] + (j - y0) * w, buf + j * SIZE + x0, w * 4);
+            MaskCopy(img[s], x0, y0, x1, y1);
         }
         /* No new tab (too many): this one keeps its selection. */
-        if (!OpenNewIcon(img[0], img[1], w, h, path) && m_proj == src)
         {
-            m_hassel = TRUE;
-            m_selx0 = x0; m_sely0 = y0; m_selx1 = x1; m_sely1 = y1;
-            ShowDoc();
+            struct SelArea keep;
+
+            SelCopy(&keep, &m_sel);
+            if (!OpenNewIcon(img[0], img[1], w, h, path) && m_proj == src)
+            {
+                SetSelection(&keep);
+                ShowDoc();
+            }
+            SelFree(&keep);
         }
     }
     else
@@ -2136,7 +2350,11 @@ void CGUI :: DeleteSelected()
     }
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
-            out[j * w + i] = m_alphamode ? cur[(y0 + j) * SIZE + x0 + i] & 0x00FFFFFF : 0;
+        {
+            uint32 c = cur[(y0 + j) * SIZE + x0 + i];
+
+            out[j * w + i] = !Selected(x0 + i, y0 + j) ? c : m_alphamode ? c & 0x00FFFFFF : 0;
+        }
     free(cur);
     if (StoreRegion(out, w, x0, y0, w, h))
         WriteRegion(out, w, x0, y0, w, h);

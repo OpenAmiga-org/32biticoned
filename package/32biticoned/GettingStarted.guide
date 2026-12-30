@@ -321,8 +321,10 @@ The paint tools are on the left. Click one, then draw in the view with
 the left mouse button. They paint with the current colour (see
 @{"Colours" LINK Colours}).
 
-   @{b}Select@{ub}             Drag a rectangle over the image to select
-                      it; a click without dragging removes it. See
+   @{b}Select@{ub}             Selects a part of the image: a rectangle, an
+                      ellipse, any shape you draw, or an area of
+                      one colour. The paint tools stay inside it.
+                      See
                       @{"Select and copy" LINK Copy}.
    @{b}Freehand@{ub}           Draws a line where you move the mouse.
    @{b}Freehand dots@{ub}      Draws dots where you move the mouse.
@@ -509,14 +511,33 @@ out a picture and keep its colours, use the tool while you edit the
 
 @{b}Select, copy, paste and brush@{ub}
 
-   @{b}Select@{ub}   With the Select tool, drag a rectangle over the
-            image. A click without dragging removes the selection.
+   @{b}Select@{ub}   With the Select tool, drag over the image. A click
+            without dragging removes the selection. The list below
+            the previews says how it selects:
 
-   The Select tool's panel at the right has three buttons:
+     @{b}Rectangle@{ub}    From corner to corner.
+     @{b}Ellipse@{ub}      As large as fits between the two corners.
+     @{b}Free@{ub}         What you draw around; it is closed with a
+                  straight line from the end to the start.
+     @{b}Magic wand@{ub}   Click an area of one colour in the current
+                  layer. As with @{"Fill" LINK Fill}, Tolerance is how
+                  different a colour may be and still be selected;
+                  the wand has a Tolerance of its own.
+
+   Hold @{b}Shift@{ub} when you press the button to add to the selection, or
+   @{b}Ctrl@{ub} to take away from it, in any of the four ways. A dashed line
+   shows what is selected.
+
+   The paint tools, Fill, Gradient, Retouch and the brush change only
+   what is selected. If a tool does nothing, look for a selection
+   elsewhere on the icon.
+
+   The Select tool's panel has three buttons:
 
    @{b}Crop to selection@{ub} Makes the icon the size of the selection: every layer
             of its own, hidden ones too, is cut to it in both images
-            (it asks first). The selection must be 16 x 16 at
+            (it asks first). With another shape than a rectangle it
+            is cut to the rectangle around it. The selection must be 16 x 16 at
             least. Shared layers stay where they were on the
             picture. Undo takes each layer back, but not the size
             (Icon size... changes it) nor the shared layers' places.
@@ -526,7 +547,8 @@ out a picture and keep its colours, use the tool while you edit the
    @{b}New icon from selection@{ub} Makes a new icon, in a tab of its
             own, of what you see in the selection: all shown layers
             put together, in both images, at the selection's size
-            (16 x 16 at least). It asks the name and goes beside
+            (16 x 16 at least). What is around another shape than a
+            rectangle is clear. It asks the name and goes beside
             this icon. In a picture tab it is New Icon from Picture
             with the selection.
 
@@ -538,7 +560,8 @@ out a picture and keep its colours, use the tool while you edit the
             Undo takes it back.
 
    @{b}Copy@{ub}     The Copy button, Amiga+C or Ctrl+C copies the selection, or
-            the whole image when nothing is selected: the
+            the whole image when nothing is selected, in the
+            selection's shape: the
             pixels of the current layer, without its effects.
 
    @{b}Copy merged@{ub} Edit > Copy Merged, Amiga+M or Ctrl+Shift+C copies what
@@ -548,6 +571,7 @@ out a picture and keep its colours, use the tool while you edit the
 
    @{b}Paste@{ub}    The Paste button, Amiga+V or Ctrl+V puts the copy back: in
             place of the selection, or where it was copied from.
+            What was not in the copy's shape stays as it is.
             While you edit the @{"alpha channel" LINK Alpha} only the
             alpha is pasted.
 
@@ -1605,6 +1629,8 @@ explorer's entries after a click in the explorer, see
    Ctrl+Shift+C          Copy merged (all shown layers, with effects)
    Ctrl+V                Paste
    Ctrl + mouse wheel    Zoom in and out over the image
+   Shift, Ctrl           With the Select tool: add to the selection,
+                         take away from it
    Del                   Makes the selection transparent in the
                          current layer (see @{"Select and copy" LINK Copy})
 
@@ -1795,6 +1821,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Keyboard          " LINK Keys}
    @{"Layers            " LINK Layers}
    @{"Lighten           " LINK Retouch}
+   @{"Magic wand        " LINK Copy}
    @{"Main toolbar      " LINK Toolbar}
    @{"Make local        " LINK Shared}
    @{"Make pixels       " LINK Text}

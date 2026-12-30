@@ -10,6 +10,7 @@
 #include "config.h"
 #include "pens.h"
 #include "retouch.h"
+#include "select.h"
 #include "project.h"
 
 #define SUCCESS 0
@@ -58,6 +59,9 @@ enum { TEXTTOOL_CLICK, TEXTTOOL_NEW, TEXTTOOL_EDIT };
 #define GADID_ICONFROMSEL 120  /* ... New icon from selection */
 #define GADID_SELCLEAR   121   /* ... Clear selection (the outline only) */
 
+#define GADID_SELTYPE    128   /* ... what it draws (SEL_..., select.h) */
+#define GADID_WANDTOL    129   /* ... the Magic wand's tolerance */
+
 #define LAYERS_SUFFIX ".iced"            /* an icon with its layers */
 #define OLDLAYERS_SUFFIX ".iconproject"  /* the same, as saved by 2.0 beta 1 */
 #define PROJECT_SUFFIX ".icedp"          /* a project file */
@@ -78,6 +82,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
 #define PENPAGE_FIRST 4
 #define PENPAGES (2 * (PEN_NUM + 1))
 #define RETPAGE PENPAGES    /* and after them the Retouch tool's */
+#define WANDPAGE (PENPAGE_FIRST + PENPAGES + 1)     /* the Select tool's with the Magic wand */
 struct PenGads
 {
     struct Gadget *type, *size, *value, *corner, *aa;   /* NULL: not on this page */
@@ -94,6 +99,9 @@ struct PenGads
    what iconed draws itself; so it follows the screen's colours, dark
    ones too. */
 UWORD UIPen(int which);
+
+/* The qualifier keys held now (IEQUALIFIER_...). */
+uint32 HeldKeys();
 /* Whether a screen's background is dark (explorer.cpp). */
 BOOL DarkBackground(struct Screen *s);
 
@@ -191,7 +199,7 @@ enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_E
 enum {ANCHOR_CENTRE, ANCHOR_TOPLEFT};
 /* Fills dst (w x h) from a picture's part (newfrompic.cpp). */
 BOOL MakeIconImage(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh,
-    uint32 *dst, int32 w, int32 h, int32 fit);
+    uint32 *dst, int32 w, int32 h, int32 fit, const struct SelArea *sel = NULL);
 void FreeClipboard();
 void MoveList(struct List *from, struct List *to);
 class CProject;
@@ -338,13 +346,15 @@ private:
         uint32  m_gradend;
         struct Gadget *m_gradshapegad, *m_gradendgad;
         int16   m_gradpen;
-        struct Gadget *m_penpage, *m_cropgad;
+        struct Gadget *m_penpage;
+        struct Gadget *m_cropgad[2], *m_seltypegad[2], *m_wandtolgad;   /* on page 1 and WANDPAGE */
         int     m_corner;               /* the rectangle tools' corner radius, 0 - CORNER_MAX */
         struct PenGads m_pengads[PENPAGES + 1];
         struct List m_penlabels;        /* the pens' names, with samples */
         int     m_rettype;              /* RET_...: what the Retouch tool does */
         int     m_retvalue[RET_NUM];    /* and how strong each is */
         struct List m_retlabels;
+        struct List m_sellabels;
         int     m_penshown;             /* the page shown, or -1 */
         uint16_t *m_air;                /* 256 x 256: the Airbrush's coverage, finer than m_smask */
         double  m_airx, m_airy;         /* its last puff */
@@ -365,7 +375,19 @@ private:
         uint32  *m_bpsave;                      /* pixels under the brush */
         int32   m_bpx, m_bpy, m_bpw, m_bph;
         BOOL    m_bpvalid;
-        int32   m_selx0, m_sely0, m_selx1, m_sely1;
+        struct SelArea m_sel;                   /* what is selected (m_hassel) */
+        struct SelArea m_selbase;               /* and was before this drag */
+        int     m_seltype, m_selop;             /* SEL_..., SELOP_... */
+        int     m_wandtol;                      /* the Magic wand's, 0 - 100 */
+        int     *m_selx, *m_sely, m_seln, m_selmax;     /* Free: the way so far */
+        BOOL    m_seldragged;
+        int32   m_sellastx, m_sellasty;
+        void    SelectPaint(int32 x, int32 y, int32 selected);
+        void    SelectShape(struct SelArea *area);
+        BOOL    WandArea(int32 x, int32 y, struct SelArea *area);
+        void    SetSelection(struct SelArea *area);
+        void    MaskCopy(uint32 *clip, int32 x0, int32 y0, int32 x1, int32 y1);
+        BOOL    Selected(int32 x, int32 y) {return !m_hassel || SelHas(&m_sel, x, y);}
         BOOL    NewTool();
         void    PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box);
         int     PenType() {return m_pentype[m_mode == GADID_ERASER ? 1 : 0];}
@@ -710,6 +732,7 @@ public:
         void    DeleteSelected();
         struct Gadget *SelectButton(int id, const char *image, const char *hint);
         BOOL    GetSelection(int32 *x0, int32 *y0, int32 *x1, int32 *y1);
+        const struct SelArea *GetSelArea() {return &m_sel;}
 private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
         Object *MakeImage(const char *name, const char *selname);
@@ -718,6 +741,8 @@ private:
         Object *PenSample(int pen);
         Object *RetouchSample(int type);
         Object *RetouchPage();
+        Object *SelectSample(int type);
+        Object *SelectPage(int page);
         void    MakePenLabels();
         void    FreePenLabels();
         Object *ToolbarImage(int which);
@@ -914,7 +939,16 @@ public:
                 m_gradend = 0xFF000000;
                 m_gradshapegad = m_gradendgad = NULL;
                 m_gradpen = -1;
-                m_penpage = m_brushpage = m_cropgad = NULL;
+                m_penpage = m_brushpage = NULL;
+                m_cropgad[0] = m_cropgad[1] = m_seltypegad[0] = m_seltypegad[1] = m_wandtolgad = NULL;
+                m_seltype = SEL_RECT;
+                m_wandtol = 0;
+                SelNone(&m_sel);
+                SelNone(&m_selbase);
+                m_selx = m_sely = NULL;
+                m_seln = m_selmax = 0;
+                m_selop = SELOP_NEW;
+                m_seldragged = FALSE;
                 m_brushmode = BRUSHM_NORMAL;
                 m_layerlist = NULL;
                 memset(m_layergad, 0, sizeof(m_layergad));
@@ -933,6 +967,7 @@ public:
                 IExec->NewList(&m_statelabels);
                 IExec->NewList(&m_penlabels);
                 IExec->NewList(&m_retlabels);
+                IExec->NewList(&m_sellabels);
                 m_undobm[0] = m_undobm[1] = NULL;
                 IExec->NewList(&m_tablabels);
         }
