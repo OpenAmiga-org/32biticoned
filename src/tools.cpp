@@ -2439,18 +2439,10 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
 
 /* ---- Crop to selection (the Select tool's panel) ---------------------- */
 
-/* The icon becomes the selection: every layer of its own, hidden ones
-   too, in both images, each as its own undo step (the size stays when
-   they are undone; Icon size... changes it). Shared layers keep their
-   place on the picture. */
+/* The icon becomes the selection. */
 void CGUI :: CropToSelection()
 {
-    struct RenderInfo ri = {NULL, SIZE * 4, 0, RGBFB_A8R8G8B8};
-    struct RastPort rp;
-    uint32 *src, *dst;
-    int32 x0, y0, x1, y1, w, h, ow, oh, y;
-    int i, s, cur, oldstate = m_state, oldalpha = m_alphamode;
-    BOOL ok = TRUE, nofont = FALSE;
+    int32 x0, y0, x1, y1, w, h;
     char text[300];
 
     if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj))
@@ -2468,9 +2460,7 @@ void CGUI :: CropToSelection()
         Ask(MainWindow(), "An icon is 16 x 16 at least:\nselect a larger part.", "OK", NULL);
         return;
     }
-    ow = m_proj->GetWidth();
-    oh = m_proj->GetHeight();
-    if (w == ow && h == oh)
+    if (w == (int32)m_proj->GetWidth() && h == (int32)m_proj->GetHeight())
         return;
     snprintf(text, sizeof(text), "Crop the icon to %ld x %ld?\n"
         "What is outside %s, in every\n"
@@ -2480,11 +2470,27 @@ void CGUI :: CropToSelection()
         m_sel.mask != NULL ? "the rectangle around\nthe selection is lost" : "the selection is lost");
     if (Ask(MainWindow(), "%s", "Crop|Cancel", text) == 0)
         return;
+    CropIcon(x0, y0, w, h);
+}
+
+/* Every layer of the icon's own, hidden ones too, in both images, each as
+   its own undo step (the size stays when they are undone; Icon size...
+   changes it). Shared layers keep their place on the picture. What is
+   beyond the icon's edges is not taken in. */
+BOOL CGUI :: CropIcon(int32 x0, int32 y0, int32 w, int32 h)
+{
+    struct RenderInfo ri = {NULL, SIZE * 4, 0, RGBFB_A8R8G8B8};
+    struct RastPort rp;
+    uint32 *src, *dst;
+    int32 ow = m_proj->GetWidth(), oh = m_proj->GetHeight(), x, y;
+    int i, s, cur, oldstate = m_state, oldalpha = m_alphamode;
+    BOOL ok = TRUE, nofont = FALSE;
+
     if ((src = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL || (dst = (uint32 *)malloc(SIZE * SIZE * 4)) == NULL)
     {
         free(src);
-        Ask(MainWindow(), "Not enough memory to crop the icon.", "OK", NULL);
-        return;
+        Ask(MainWindow(), "Not enough memory to change the icon.", "OK", NULL);
+        return FALSE;
     }
     CancelStroke();
     EndPolygon();
@@ -2525,8 +2531,9 @@ void CGUI :: CropToSelection()
                 ri.Memory = src;
                 IP96->p96ReadPixelArray(&ri, 0, 0, &rp, 0, 0, SIZE, SIZE);
                 memset(dst, 0, SIZE * SIZE * 4);
-                for (y = 0; y < h; y++)
-                    memcpy(dst + y * SIZE, src + (y0 + y) * SIZE + x0, w * 4);
+                for (y = max(0, -y0); y < h && y0 + y < oh; y++)
+                    for (x = max(0, -x0); x < w && x0 + x < ow; x++)
+                        dst[y * SIZE + x] = src[(y0 + y) * SIZE + x0 + x];
                 SelectLayer(i);
                 m_state = s;
                 if (StoreRegion(dst, SIZE, 0, 0, SIZE, SIZE))
@@ -2545,11 +2552,11 @@ void CGUI :: CropToSelection()
         if (m_alphamode)
             CopyARGBToAlpha();
         LayersChanged();
-        Ask(MainWindow(), "Not enough memory to crop every layer: the icon\n"
-            "keeps its size, and the layers cropped so far\n"
+        Ask(MainWindow(), "Not enough memory to change every layer: the icon\n"
+            "keeps its size, and the layers changed so far\n"
             "are moved. Undo takes them back.%s", "OK",
             (APTR)(nofont ? "\nA text whose font is missing was made pixels." : ""));
-        return;
+        return FALSE;
     }
     /* A shared layer stays where it was on the picture: its place is
        from the centre, which moved. */
@@ -2575,8 +2582,107 @@ void CGUI :: CropToSelection()
     ShowDoc();
     if (nofont)
         Ask(MainWindow(), "A text's font is not on this Amiga: that text\n"
-            "layer was made pixels to crop it (two Undo steps\n"
+            "layer was made pixels to move it (two Undo steps\n"
             "take it back).", "OK", NULL);
+    return TRUE;
+}
+
+/* A shared layer whose file is missing is not seen, so Trim and Centre
+   cannot measure the icon: says so. */
+BOOL CGUI :: SharedMissing()
+{
+    int m = m_proj->FirstMissing();
+
+    if (m < 0)
+        return FALSE;
+    Ask(MainWindow(), "The shared layer \"%s\" is missing: without it\n"
+        "the drawing cannot be measured.", "OK", m_proj->GetLayer(m)->shared);
+    return TRUE;
+}
+
+/* The icon as small as what is seen of it: measured in both images
+   together, with the effects. */
+void CGUI :: Trim()
+{
+    int box[4], r[4], q[4], how;
+    int32 w, h;
+    char text[400], size[80];
+    BOOL plain, square;
+
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    if (IsSharedDoc(m_proj))
+    {
+        Ask(MainWindow(), "A shared layer is not trimmed: its size would\n"
+            "move it in every icon that has it.", "OK", NULL);
+        return;
+    }
+    if (SharedMissing())
+        return;
+    CancelStroke();
+    EndPolygon();
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    if (!m_proj->ContentBox(box))
+    {
+        Ask(MainWindow(), "There is nothing to see in this icon.", "OK", NULL);
+        return;
+    }
+    w = m_proj->GetWidth();
+    h = m_proj->GetHeight();
+    FxTrim(box, FALSE, r);
+    FxTrim(box, TRUE, q);
+    plain = r[2] != w || r[3] != h;
+    square = (q[2] != w || q[3] != h) && r[2] != r[3];
+    if (!plain && !square)
+    {
+        Ask(MainWindow(), "This icon has no empty edges to trim.", "OK", NULL);
+        return;
+    }
+    if (plain && square)
+        snprintf(size, sizeof(size), "%ld x %ld, or square to %ld x %ld", (long)r[2], (long)r[3], (long)q[2], (long)q[3]);
+    else if (plain)
+        snprintf(size, sizeof(size), "%ld x %ld", (long)r[2], (long)r[3]);
+    else
+        snprintf(size, sizeof(size), "%ld x %ld", (long)q[2], (long)q[3]);
+    snprintf(text, sizeof(text), "Trim the icon from %ld x %ld to %s?\n"
+        "This cuts every layer, in both images. Undo takes\n"
+        "each layer back, but not the size nor where the\n"
+        "shared layers are.", (long)w, (long)h, size);
+    how = Ask(MainWindow(), "%s", plain && square ? "Trim|Trim square|Cancel" : plain ? "Trim|Cancel" : "Trim square|Cancel", text);
+    if (how == 0)
+        return;
+    if (!plain || how == 2)
+        memcpy(r, q, sizeof(r));
+    CropIcon(r[0], r[1], r[2], r[3]);
+}
+
+/* What is seen of the icon to its middle, in both images by the same
+   way: every layer moves. */
+void CGUI :: Centre()
+{
+    int box[4], dx, dy;
+
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    if (SharedMissing())
+        return;
+    CancelStroke();
+    EndPolygon();
+    if (m_alphamode)
+        CopyAlphaToARGB();
+    if (!m_proj->ContentBox(box))
+    {
+        Ask(MainWindow(), "There is nothing to see in this icon.", "OK", NULL);
+        return;
+    }
+    FxCentre(box, m_proj->GetWidth(), m_proj->GetHeight(), &dx, &dy);
+    if (dx == 0 && dy == 0)
+    {
+        Ask(MainWindow(), "The drawing is in the middle already.", "OK", NULL);
+        return;
+    }
+    CropIcon(-dx, -dy, m_proj->GetWidth(), m_proj->GetHeight());
 }
 
 /* New icon from selection: what is seen in the selection (all shown

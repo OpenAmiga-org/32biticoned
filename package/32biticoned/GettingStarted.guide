@@ -206,6 +206,31 @@ without a project, at the size last chosen since you left one, or the
 default icon's size. New icon... in the explorer starts from it too,
 and sets it.
 
+@{b}Trim and Centre@{ub}
+
+Icon > @{b}Trim...@{ub} makes the icon as small as its drawing: the
+empty edges are cut off. It shows the new size and asks first, with a
+choice of @{b}Trim square@{ub}, as wide as it is high. The icon does
+not get smaller than 16 x 16.
+
+Icon > @{b}Centre@{ub} moves the drawing to the middle of the icon,
+which keeps its size.
+
+The drawing is all you see of the shown layers, with their
+@{"effects" LINK Effects}, such as a soft shadow. Both images count
+together and move the same way, so the icon does not jump when it is
+clicked. Hidden and shared layers come along, and text stays text.
+
+Undo takes each layer back, in each image, but not the icon's size nor
+where the shared layers are. A glow, shadow, text or shared layer
+that the edge of the icon cuts off is measured as you see it. It can
+be whole after Centre, which you can then choose once more. Neither
+works while the file of a shared layer is missing. A shared layer's own tab has no
+Trim, as its size would move it in every icon.
+
+Batch in the explorer's menu has both, for many icons (see
+@{"Projects" LINK Projects}).
+
 @ENDNODE
 
 @NODE IconData "Icon data"
@@ -1228,6 +1253,10 @@ what it did and names the icons it left out or could not change.
                     size, centred. An icon with a .iced file gets it
                     there; an icon with only a .info gets that .info
                     written anew.
+   Trim...          Cuts the empty edges off each icon, or makes each
+                    square (see @{"Icon size" LINK IconSize}). Each is
+                    measured on its own. It cannot be undone.
+   Centre...        Moves the drawing of each icon to the middle.
    Effects...       Live effects on one layer of each icon: the top
                     layer, the bottom layer, or Choose a layer...,
                     which lists the layers these icons have, with how
@@ -1686,7 +1715,7 @@ Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
 with the painting on that layer and image.
 
 Not undone: Add, Remove, Edit (the name), Move and Make local of
-layers, showing or hiding them, Icon Size, the size Crop to selection gives, and where a shared
+layers, showing or hiding them, Icon Size, the size Crop to selection and Trim give, and where a shared
 layer is placed. The arrow buttons (on a layer of the icon's own)
 start the undo of the image you edit afresh, and Copy to Normal or
 Selected image that of the image it copies to.
@@ -1731,6 +1760,8 @@ Selected image that of the image it copies to.
                                  (.info) of the current tab.
    Icon Size...        Amiga+K   Sets the width and height of the icon
                                  (see @{"Icon size" LINK IconSize}).
+   Trim...                       Cuts the empty edges off the icon.
+   Centre                        Moves the drawing to the middle.
    Edit Icon Data...   Amiga+I   Type, tool types, position and more
                                  (see @{"Icon data" LINK IconData}).
    Close Icon          Amiga+W   Closes the icon in the current tab.
@@ -1941,6 +1972,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Brush             " LINK Copy}
    @{"Build             " LINK Projects}
    @{"Calligraphy pen   " LINK Pen}
+   @{"Centre            " LINK IconSize}
    @{"Colours           " LINK Colours}
    @{"Contrast          " LINK Effects}
    @{"Copy and paste    " LINK Copy}
@@ -2009,6 +2041,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Toolbar images    " LINK TBImages}
    @{"Transform         " LINK Transform}
    @{"Transparency      " LINK Projects}
+   @{"Trim              " LINK IconSize}
    @{"Undo and redo     " LINK Undo}
    @{"Zoom              " LINK View}
 

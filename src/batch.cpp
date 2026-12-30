@@ -892,12 +892,13 @@ void CGUI :: BatchIconData(char (*rels)[EXP_RELLEN], int n)
 /* ---- 4. Icon size ------------------------------------------------------ */
 
 /* An image moved by dx, dy within its 256 x 256 bitmap: what goes over
-   the edge is lost, what comes in is transparent. */
-static BOOL ShiftBitMap(struct BitMap *bm, int dx, int dy)
+   the edge is lost, what comes in is transparent. Only its first w x h
+   pixels are taken (an icon's: not what is hidden beyond its size). */
+static BOOL ShiftBitMap(struct BitMap *bm, int dx, int dy, int w = 256, int h = 256)
 {
     uint32 *in, *out;
 
-    if (bm == NULL || (dx == 0 && dy == 0))
+    if (bm == NULL || (dx == 0 && dy == 0 && w == 256 && h == 256))
         return TRUE;
     in = (uint32 *)malloc(256 * 256 * 4);
     out = (uint32 *)calloc(256 * 256, 4);
@@ -914,13 +915,13 @@ static BOOL ShiftBitMap(struct BitMap *bm, int dx, int dy)
     {
         int sy = y - dy;
 
-        if (sy < 0 || sy >= 256)
+        if (sy < 0 || sy >= h)
             continue;
         for (int x = 0; x < 256; x++)
         {
             int sx = x - dx;
 
-            if (sx >= 0 && sx < 256)
+            if (sx >= 0 && sx < w)
                 out[y * 256 + x] = in[sy * 256 + sx];
         }
     }
@@ -935,9 +936,12 @@ static BOOL ShiftBitMap(struct BitMap *bm, int dx, int dy)
 /* One width and height for all: icons with a .iced file get it there
    (Export afterwards), icons with only a .info get the .info written
    anew. Centre keeps the pixels around the middle, Top left where they
-   are (as Icon Size); shared layers keep their own size, centred. */
-void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
+   are (as Icon Size); shared layers keep their own size, centred.
+   BATCH_TRIM: instead, each cut to what is seen of it, and BATCH_CENTRE:
+   that moved to its middle (as Icon > Trim and Centre). */
+void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n, int what)
 {
+    BOOL square = FALSE;
     static int32 w = 64, h = 64;
     static int anchor = ANCHOR_CENTRE;
     struct BatchNotes bn = {"", 0, 0};
@@ -956,13 +960,32 @@ void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
         Ask(MainWindow(), "All of these icons are open with changes that are not saved.", "OK", NULL);
         return;
     }
-    snprintf(text, sizeof(text), "The size of %ld icon(s):", (long)todo);
-    if (!AskSize("Icon size for many icons", text, &w, &h, NULL, &anchor))
-        return;
-    snprintf(text, sizeof(text), "Make %ld icon(s) %ld x %ld (%s)?", (long)todo, (long)w, (long)h,
-        anchor == ANCHOR_CENTRE ? "centred" : "from the top left");
-    if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
-        return;
+    if (what == BATCH_TRIM)
+    {
+        int how;
+
+        snprintf(text, sizeof(text), "Trim %ld icon(s), each to its own drawing?\n"
+            "Trim square makes each as wide as it is high.", (long)todo);
+        if ((how = Ask(MainWindow(), "%s\nThis cannot be undone.", "Trim|Trim square|Cancel", (APTR)text)) == 0)
+            return;
+        square = how == 2;
+    }
+    else if (what == BATCH_CENTRE)
+    {
+        snprintf(text, sizeof(text), "Move the drawing of each of %ld icon(s)\nto the middle of its icon?", (long)todo);
+        if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
+            return;
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "The size of %ld icon(s):", (long)todo);
+        if (!AskSize("Icon size for many icons", text, &w, &h, NULL, &anchor))
+            return;
+        snprintf(text, sizeof(text), "Make %ld icon(s) %ld x %ld (%s)?", (long)todo, (long)w, (long)h,
+            anchor == ANCHOR_CENTRE ? "centred" : "from the top left");
+        if (Ask(MainWindow(), "%s\nThis cannot be undone.", "Go ahead|Cancel", (APTR)text) == 0)
+            return;
+    }
     Busy(m_win, TRUE);
     for (i = 0; i < n; i++)
     {
@@ -982,32 +1005,71 @@ void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
             continue;
         }
         ok = FALSE;
-        if ((int32)p->GetWidth() == w && (int32)p->GetHeight() == h)
+        int32 ow = p->GetWidth(), oh = p->GetHeight(), nw = w, nh = h;
+        int dx = 0, dy = 0, box[4];
+
+        if (what == BATCH_SIZE && ow == w && oh == h)
             same++;
         else if (!p->InitLayers())
             Note(&bn, rels[i], "not enough memory");
+        else if (what != BATCH_SIZE && p->FirstMissing() >= 0)
+            Note(&bn, rels[i], "a shared layer is missing");    /* not seen: not measured */
+        else if (what != BATCH_SIZE && !p->ContentBox(box))
+            Note(&bn, rels[i], "nothing to see in it");
         else
         {
-            int dx = anchor == ANCHOR_CENTRE ? (w - (int32)p->GetWidth()) / 2 : 0;
-            int dy = anchor == ANCHOR_CENTRE ? (h - (int32)p->GetHeight()) / 2 : 0;
-            BOOL moved = TRUE;
+            BOOL moved = TRUE, own = what != BATCH_SIZE;
+
+            if (what == BATCH_TRIM)
+            {
+                int r[4];
+
+                FxTrim(box, square, r);
+                nw = r[2];
+                nh = r[3];
+                if (nw != ow || nh != oh)
+                {
+                    dx = -r[0];
+                    dy = -r[1];
+                }
+            }
+            else if (what == BATCH_CENTRE)
+            {
+                nw = ow;
+                nh = oh;
+                FxCentre(box, ow, oh, &dx, &dy);
+            }
+            else if (anchor == ANCHOR_CENTRE)
+            {
+                dx = (w - ow) / 2;
+                dy = (h - oh) / 2;
+            }
+            if (nw == ow && nh == oh && dx == 0 && dy == 0)
+            {
+                same++;
+                FreeLayersUndo(p);
+                p->FreeIcon();
+                delete p;
+                continue;
+            }
 
             for (int j = 0; j < p->GetNumLayers(); j++)
                 if (!p->IsShared(j))
                     for (int st = 0; st < 2; st++)
-                        if (!ShiftBitMap(p->LayerBitMap(j, st), dx, dy))
+                        if (!(own ? ShiftBitMap(p->LayerBitMap(j, st), dx, dy, ow, oh) :
+                            ShiftBitMap(p->LayerBitMap(j, st), dx, dy)))
                             moved = FALSE;
             /* The texts move with their pixels (whole pixels: the
                same as drawing them again there). */
             p->MoveTexts(dx, dy);
+            if (own)
+                p->RenderTexts();   /* also a part that was over the edge */
             if (!moved)
                 Note(&bn, rels[i], "not enough memory");
             else
             {
-                int32 ow = p->GetWidth(), oh = p->GetHeight();
-
-                p->SetWidth(w);
-                p->SetHeight(h);
+                p->SetWidth(nw);
+                p->SetHeight(nh);
                 /* Shared layers stay with the pixels on the picture. */
                 p->KeepSharedPlaces(ow, oh, dx, dy);
                 if (p->HasShared())
@@ -1031,7 +1093,9 @@ void CGUI :: BatchSize(char (*rels)[EXP_RELLEN], int n)
     }
     Busy(m_win, FALSE);
     BuildExplorer(NULL, -1);
-    snprintf(text, sizeof(text), "%ld icon(s) changed, %ld had that size already.", (long)done, (long)same);
+    snprintf(text, sizeof(text), what == BATCH_TRIM ? "%ld icon(s) trimmed, %ld had nothing to trim." :
+        what == BATCH_CENTRE ? "%ld icon(s) centred, %ld were centred already." :
+        "%ld icon(s) changed, %ld had that size already.", (long)done, (long)same);
     BatchReport(text, &bn);
 }
 
@@ -2456,7 +2520,9 @@ void CGUI :: Batch(struct ExpEntry *e, int what)
         BatchIconData(rels, n);
         break;
     case BATCH_SIZE:
-        BatchSize(rels, n);
+    case BATCH_TRIM:
+    case BATCH_CENTRE:
+        BatchSize(rels, n, what);
         break;
     case BATCH_EFFECTS:
         BatchEffects(rels, n);

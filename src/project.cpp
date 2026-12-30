@@ -1213,6 +1213,20 @@ struct BitMap *CProject :: GetViewBitMap(int state, int x0, int y0, int x1, int 
     return m_viewbm[state];
 }
 
+BOOL CProject :: ContentBox(int box[4])
+{
+    box[0] = box[1] = 1;
+    box[2] = box[3] = 0;
+    if (!Buffers())
+        return FALSE;
+    for (int s = 0; s < 2; s++)
+    {
+        Compose(s, 0, m_numlayers, 0, 0, m_width - 1, m_height - 1, m_viewbuf);
+        FxContent((const uint32_t *)m_viewbuf, m_width, m_height, LSIZE, box);
+    }
+    return box[0] <= box[2];
+}
+
 /* ---- icons with their layers (.iced) --------------------------------------
 
    An IFF file (EA IFF 85): chunks of a 4-character id, a 32-bit big

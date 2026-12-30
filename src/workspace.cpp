@@ -1114,6 +1114,8 @@ struct Menu *CGUI :: BuildMenus()
     ADDMENU(NM_ITEM, "Save with Layers as...", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Export Icon...", 0, NM_ITEMDISABLED, 0, 0);
     ADDMENU(NM_ITEM, "Icon Size...", "K", 0, 0, 0);
+    ADDMENU(NM_ITEM, "Trim...", 0, 0, 0, 0);
+    ADDMENU(NM_ITEM, "Centre", 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Edit Icon Data...", "I", 0, 0, 0);
     ADDMENU(NM_ITEM, NM_BARLABEL, 0, 0, 0, 0);
     ADDMENU(NM_ITEM, "Close Icon", "W", 0, 0, 0);

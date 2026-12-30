@@ -382,6 +382,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Bevel effect: a light and a dark edge that make a layer look raised
   or pressed in, with a size, a strength and the light's angle (also
   in Batch > Effects).
+- Icon > Trim cuts the empty edges off an icon (or makes it square),
+  Icon > Centre moves the drawing to its middle; both also in Batch.
 - Transform window: skew and perspective, also in Batch > Transform.
   The window is laid out as the Effects window: a switch for each
   kind of change, the preview beside them.
@@ -565,10 +567,10 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Batch actions in the explorer's menu, on the selection (a drawer: all
   its icons): Export, Make layered, add or remove a shared layer, icon
   data (only the ticked fields, tool types set or removed one by one),
-  icon size (centred or from the top left), live effects on one layer
-  and Transform (size, rotation, flips, skew, perspective, move of
-  whole icons). Over
-  pictures: new icons from pictures, saved beside them.
+  icon size (centred or from the top left), trim, centre, live effects
+  on one layer and Transform (size, rotation, flips, skew,
+  perspective, move of whole icons). Over pictures: new icons from
+  pictures, saved beside them.
 - iconed opens the files it is started on, from Workbench (as the
   default tool of an icon, or with shift-click) or the Shell (`iconed
   <file>`), with no start window. A project file (name.icedp) opens its

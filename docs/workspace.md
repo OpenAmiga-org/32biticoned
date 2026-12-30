@@ -1042,7 +1042,10 @@ Each step is useful on its own.
         that show their values while on, the preview at the right;
         the keys of the turn and flip buttons switch their rows on.)
       - Trim: crop to the content (transparent edges off), and centre
-        the content in the icon.
+        the content in the icon. (Done 2026-12-30: Icon > Trim... and
+        Centre, and in Batch. What is seen counts, effects included,
+        both images together. Trim asks, with Trim square as a choice;
+        16 x 16 at least. Not in the toolbar (user).)
       - Cursor keys for the toolbar's arrow buttons, which already move
         the image one pixel.
       - Scaling with a choice of filter: smooth, or nearest neighbour

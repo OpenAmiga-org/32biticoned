@@ -865,6 +865,58 @@ int main()
         CHECK(bad == 0, "the largest values");
     }
 
+    /* Trim and Centre. */
+    {
+        static uint32_t px[64 * 64];
+        int box[4] = {1, 1, 0, 0}, r[4], dx, dy, bad = 0, n;
+
+        FxContent(px, 64, 64, 64, box);
+        CHECK(box[0] > box[2], "nothing to see: empty");
+        px[5 * 64 + 7] = 0x03FFFFFF;
+        FxContent(px, 64, 64, 64, box);
+        CHECK(box[0] > box[2], "alpha 3 is not seen");
+        px[10 * 64 + 20] = 0x04000000;
+        FxContent(px, 64, 64, 64, box);
+        CHECK(box[0] == 20 && box[1] == 10 && box[2] == 20 && box[3] == 10, "one pixel");
+        px[30 * 64 + 2] = 0xFF000000;
+        px[12 * 64 + 41] = 0x80000000;
+        FxContent(px, 64, 64, 64, box);
+        CHECK(box[0] == 2 && box[1] == 10 && box[2] == 41 && box[3] == 30, "the box around them");
+        FxTrim(box, 0, r);
+        CHECK(r[0] == 2 && r[1] == 10 && r[2] == 40 && r[3] == 21, "trim");
+        FxTrim(box, 1, r);
+        CHECK(r[0] == 2 && r[1] == 1 && r[2] == 40 && r[3] == 40, "trim square");
+        for (n = 0; n < 20000; n++)
+        {
+            int w = 16 + rnd() % 241, h = 16 + rnd() % 241, sq = rnd() % 2, l, m;
+
+            box[0] = rnd() % w;
+            box[1] = rnd() % h;
+            box[2] = box[0] + rnd() % (w - box[0]);
+            box[3] = box[1] + rnd() % (h - box[1]);
+            FxTrim(box, sq, r);
+            /* All of it inside, in the middle, 16 to 256. */
+            l = box[0] - r[0];
+            m = r[0] + r[2] - 1 - box[2];
+            bad += l < 0 || m < 0 || abs(l - m) > 1 || r[2] < 16 || r[2] > 256;
+            l = box[1] - r[1];
+            m = r[1] + r[3] - 1 - box[3];
+            bad += l < 0 || m < 0 || abs(l - m) > 1 || r[3] < 16 || r[3] > 256 || (sq && r[2] != r[3]);
+            FxCentre(box, w, h, &dx, &dy);
+            l = box[0] + dx;
+            m = w - 1 - box[2] - dx;
+            bad += l < 0 || m < 0 || abs(l - m) > 1;
+            l = box[1] + dy;
+            m = h - 1 - box[3] - dy;
+            bad += l < 0 || m < 0 || abs(l - m) > 1;
+            /* Once more: nothing to do. */
+            box[0] += dx; box[2] += dx; box[1] += dy; box[3] += dy;
+            FxCentre(box, w, h, &dx, &dy);
+            bad += dx != 0 || dy != 0;
+        }
+        CHECK(bad == 0, "trim and centre keep it all, in the middle");
+    }
+
     printf("%s (%d failures)\n", failures ? "FAILED" : "ok", failures);
     return failures != 0;
 }

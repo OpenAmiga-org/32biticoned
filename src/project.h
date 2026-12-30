@@ -331,6 +331,9 @@ public:
         /* Reads shared layers from their files again: all, or those named
            only (NULL: all). TRUE when one was read. */
         BOOL ReloadShared(const char *shareddir, const char *only = NULL);
+        /* The box around what is seen in either image, effects included, for
+           FxTrim and FxCentre; FALSE: nothing is, or out of memory. */
+        BOOL ContentBox(int box[4]);
         /* The icon's size changed from ow x oh (already set) and its own
            pixels moved by dx, dy: the shared layers keep their place on
            the picture (call ReloadShared after). */

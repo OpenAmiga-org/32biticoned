@@ -133,6 +133,20 @@ int FxXformWarps(const struct FxXform *t);
    are lost; areas nothing reaches become transparent. */
 void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t);
 
+/* Trim and Centre: the box (left, top, right, bottom, inclusive; left
+   beyond right: empty) around what can be seen in a picture, made larger
+   to hold it too when it has something already. Alpha up to FX_UNSEEN
+   does not count: no eye finds it, but it would hold on to the edges of
+   a soft shadow. */
+#define FX_UNSEEN       3
+void FxContent(const uint32_t *px, int w, int h, int stride, int box[4]);
+/* The icon cut to that box: its left and top in the old one (negative:
+   outside it) and its size, 16 x 16 at least; square: as wide as high. */
+void FxTrim(const int box[4], int square, int rect[4]);
+/* How far to move a box to the middle of w x h; what is half a pixel
+   beside it stays. */
+void FxCentre(const int box[4], int w, int h, int *dx, int *dy);
+
 /* A layer's live effects for one image (normal or selected): drawn over
    the layer's own pixels, which they never change. Each effect has its
    own switch, so its values are kept while it is off. All zero (as a

@@ -365,6 +365,46 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
     }
 }
 
+void FxContent(const uint32_t *px, int w, int h, int stride, int box[4])
+{
+    int x, y;
+
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+            if (px[y * stride + x] >> 24 > FX_UNSEEN)
+            {
+                if (box[0] > box[2])
+                {
+                    box[0] = box[2] = x;
+                    box[1] = box[3] = y;
+                }
+                if (x < box[0]) box[0] = x;
+                if (x > box[2]) box[2] = x;
+                if (y > box[3]) box[3] = y;
+                if (y < box[1]) box[1] = y;
+            }
+}
+
+void FxTrim(const int box[4], int square, int rect[4])
+{
+    int cw = box[2] - box[0] + 1, ch = box[3] - box[1] + 1;
+    int w = cw < 16 ? 16 : cw, h = ch < 16 ? 16 : ch;
+
+    if (square)
+        w = h = w > h ? w : h;
+    rect[0] = box[0] - (w - cw) / 2;
+    rect[1] = box[1] - (h - ch) / 2;
+    rect[2] = w;
+    rect[3] = h;
+}
+
+void FxCentre(const int box[4], int w, int h, int *dx, int *dy)
+{
+    /* The space on the right less that on the left. */
+    *dx = (w - 1 - box[2] - box[0]) / 2;
+    *dy = (h - 1 - box[3] - box[1]) / 2;
+}
+
 /* From premultiplied sums (alpha sum a over weight total) to a pixel. */
 static uint32_t unpremul(const double acc[4], double total)
 {

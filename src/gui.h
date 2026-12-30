@@ -141,8 +141,10 @@ enum {LAYM_MAKEPIXELS = 1, LAYM_MAKELOCAL};
 #define ITEM_SAVELAYERSAS 8
 #define ITEM_EXPORT 9
 #define ITEM_ICONSIZE 10
-#define ITEM_ICONDATA 11
-#define ITEM_CLOSE 13
+#define ITEM_TRIM 11
+#define ITEM_CENTRE 12
+#define ITEM_ICONDATA 13
+#define ITEM_CLOSE 15
 enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REBUILD, PCMD_SETTINGS, PCMD_QUIT, PCMD_RECENT};
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
@@ -194,7 +196,7 @@ struct FoundLayers;
 struct FxDlg;
 struct BatchXf;
 struct FxXform;
-enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_EFFECTS, BATCH_PICTURES, BATCH_TRANSFORM};
+enum {BATCH_EXPORT, BATCH_LAYERED, BATCH_SHARED, BATCH_DATA, BATCH_SIZE, BATCH_EFFECTS, BATCH_PICTURES, BATCH_TRANSFORM, BATCH_TRIM, BATCH_CENTRE};
 /* Where an icon's pixels stay when its size changes. */
 enum {ANCHOR_CENTRE, ANCHOR_TOPLEFT};
 /* Fills dst (w x h) from a picture's part (newfrompic.cpp). */
@@ -519,7 +521,7 @@ public:
         void    BatchShared(char (*rels)[EXP_RELLEN], int n);
         BOOL    AskBatchData(struct BatchSet *bd);
         void    BatchIconData(char (*rels)[EXP_RELLEN], int n);
-        void    BatchSize(char (*rels)[EXP_RELLEN], int n);
+        void    BatchSize(char (*rels)[EXP_RELLEN], int n, int what);
         BOOL    AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n);
         void    FindLayers(char (*rels)[EXP_RELLEN], int n, struct FoundLayers *fl);
         BOOL    PickLayer(struct FxDlg *d, struct Window *win);
@@ -749,6 +751,13 @@ public:
         void    BrushFields();
         void    ClearSelection();
         void    CropToSelection();
+        /* Icon > Trim and Centre. */
+        void    Trim();
+        void    Centre();
+        BOOL    SharedMissing();
+        /* The icon becomes the w x h part at x0, y0 of itself (also
+           partly outside it): FALSE when out of memory. */
+        BOOL    CropIcon(int32 x0, int32 y0, int32 w, int32 h);
         void    NewIconFromSelection();
         void    DeleteSelected();
         struct Gadget *SelectButton(int id, const char *image, const char *hint);

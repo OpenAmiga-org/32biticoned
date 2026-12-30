@@ -122,6 +122,7 @@ The OpenAmiga.org project page described the goal like this:
   - Tint effect: a layer in shades of one colour, keeping its light and dark, with a strength (also in Batch > Effects).
   - Colours effect: the hue, saturation and contrast of a layer, also for greyscale (also in Batch > Effects).
   - Bevel effect: a light and a dark edge that make a layer look raised or pressed in, with a size, a strength and the light's angle (also in Batch > Effects).
+  - Icon > Trim cuts the empty edges off an icon (or makes it square), Icon > Centre moves the drawing to its middle; both also in Batch.
   - Transform window: skew and perspective, also in Batch > Transform. The window is laid out as the Effects window: a switch for each kind of change, the preview beside them.
   - Blend modes: a layer can multiply, screen or overlay the layers below (with the Opacity effect, also in Batch > Effects).
   - Gloss effect: a white shine over the upper part of a layer, with a straight or curved edge (also in Batch > Effects).
@@ -175,7 +176,7 @@ The OpenAmiga.org project page described the goal like this:
   - Copy, cut and paste of explorer entries (Amiga+C, X, V after a click in the explorer, and in its menu); cut entries are greyed until pasted. Copy Merged on Amiga+M.
   - The shared layers' drawer is now ".shared" (shown as Shared), so a drawer of your own called Shared stays yours; it can be renamed, moved or deleted after a warning.
   - Add > Shared layer... (Layers panel) puts the shared layer at the bottom, as a base under the icon.
-  - Batch actions in the explorer's menu, on the selection (a drawer: all its icons): Export, Make layered, add or remove a shared layer, icon data (only the ticked fields, tool types set or removed one by one), icon size (centred or from the top left), live effects on one layer and Transform (size, rotation, flips, skew, perspective, move of whole icons). Over pictures: new icons from pictures, saved beside them.
+  - Batch actions in the explorer's menu, on the selection (a drawer: all its icons): Export, Make layered, add or remove a shared layer, icon data (only the ticked fields, tool types set or removed one by one), icon size (centred or from the top left), trim, centre, live effects on one layer and Transform (size, rotation, flips, skew, perspective, move of whole icons). Over pictures: new icons from pictures, saved beside them.
   - iconed opens the files it is started on, from Workbench (as the default tool of an icon, or with shift-click) or the Shell (`iconed <file>`), with no start window. A project file (name.icedp) opens its project.
   - .iced files keep the layers and the whole icon: Save with layers and Save with layers as in the toolbar and the Icon menu, and Open opens them like icons (.iconproject files of beta 1 still open).
   - The view is larger than the icon: the icon can be scrolled anywhere in it, and drawing over its edges paints only the part inside.

@@ -1662,6 +1662,8 @@ void CGUI :: UpdateGadgets()
         FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERS, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_SAVELAYERSAS, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_ICONSIZE, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_TRIM, NOSUB),
+        FULLMENUNUM(MENU_ICON, ITEM_CENTRE, NOSUB),
         FULLMENUNUM(MENU_ICON, ITEM_ICONDATA, NOSUB)
     };
     /* An image tab is read-only: of these only zoom, the grid, Copy and
@@ -2747,6 +2749,10 @@ int CGUI :: Handle()
                     ExportCurrent();
                 else if (itemnum == ITEM_ICONSIZE)
                     IconSize();
+                else if (itemnum == ITEM_TRIM)
+                    Trim();
+                else if (itemnum == ITEM_CENTRE)
+                    Centre();
                 else if (itemnum == ITEM_ICONDATA)
                     EditIconData();
             }
