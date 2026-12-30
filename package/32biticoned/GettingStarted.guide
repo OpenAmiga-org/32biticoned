@@ -36,8 +36,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Layers             " LINK Layers}  Working with layers
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
-   @{" Effects            " LINK Effects}  Tint, brightness, bevel, outline,
-                           glow, shadow, opacity
+   @{" Effects            " LINK Effects}  Colours, tint, brightness, bevel,
+                           outline, glow, shadow, opacity
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -1228,9 +1228,9 @@ what it did and names the icons it left out or could not change.
                     which lists the layers these icons have, with how
                     many of the icons have each (icons without it are
                     named at the end), on the normal image, the
-                    selected one or both. Each effect (Tint,
-                    Brightness, Bevel, Outline, Glow, Shadow, Opacity) is
-                    left as it is, set to the values given, or turned off; changing a value
+                    selected one or both. Each effect (Colours,
+                    Tint, Brightness, Bevel, Outline, Glow, Shadow,
+                    Opacity) is left as it is, set to the values given, or turned off; changing a value
                     sets it. Only icons with a .iced file have layers
                     with effects: use Make layered first.
                     A @{"shared layer" LINK Shared} is changed only when
@@ -1315,6 +1315,17 @@ changes nothing until you move its slider. Switching an effect off
 keeps its settings for when it is switched on again (not on a shared
 layer: there it goes back to the file's settings).
 
+   @{b}Colours@{ub}      Changes all the colours of the picture together.
+                @{b}Hue@{ub} turns them around the colour wheel, from
+                -180 to 180: to the right red goes to yellow, yellow to
+                green and blue to violet, and halfway round every colour
+                is its opposite. @{b}Saturation@{ub} makes them stronger
+                (to 100) or weaker; at -100 the picture is greyscale, for
+                an icon that looks disabled. @{b}Contrast@{ub} moves
+                light and dark apart (to 100) or together (to -100, one
+                flat grey). At 0 each changes nothing. White, black and
+                grey have no hue, so only Contrast changes them. The
+                outline, glow and shadow keep their colours.
    @{b}Tint@{ub}         Colours the whole picture in shades of one
                 colour, keeping its light and dark: white stays white,
                 black stays black, and everything between takes the
@@ -1373,6 +1384,7 @@ layer: there it goes back to the file's settings).
 
 Each effect has a @{b}Default@{ub} button:
 
+   - Colours: the three sliders back to 0.
    - Tint: the strength back to 0 (the colour stays).
    - Brightness: back to 0.
    - Bevel: a raised edge, 4 pixels wide at 75%, lit from the top
@@ -1385,9 +1397,9 @@ Each effect has a @{b}Default@{ub} button:
      colour stays; a shared layer gets its file's shadow again).
    - Opacity: back to 100%.
 
-The effects are applied in that order: tint, brightness, bevel,
-outline, glow, shadow, opacity. So the tint, the brightness and the
-bevel do not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
+The effects are applied in that order: colours, tint,
+brightness, bevel, outline, glow, shadow, opacity. So the first four do
+not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
 opacity fades all of them.
 
 The buttons at the bottom:
@@ -1854,6 +1866,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Build             " LINK Projects}
    @{"Calligraphy pen   " LINK Pen}
    @{"Colours           " LINK Colours}
+   @{"Contrast          " LINK Effects}
    @{"Copy and paste    " LINK Copy}
    @{"Corner radius     " LINK Pen}
    @{"Crop to selection " LINK Copy}
@@ -1867,6 +1880,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Glow              " LINK Effects}
    @{"Gradient          " LINK Gradient}
    @{"Grid              " LINK View}
+   @{"Hue               " LINK Effects}
    @{"Icon data         " LINK IconData}
    @{"Icon size         " LINK IconSize}
    @{"Icon type         " LINK IconData}
@@ -1893,6 +1907,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Retouch           " LINK Retouch}
    @{"Rotate            " LINK Transform}
    @{"Saving with layers" LINK SaveLayers}
+   @{"Saturation        " LINK Effects}
    @{"Select            " LINK Copy}
    @{"Selected image    " LINK Images}
    @{"Settings          " LINK Settings}

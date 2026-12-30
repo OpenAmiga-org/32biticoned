@@ -42,6 +42,7 @@ enum
     BID_FXOUTLINEM, BID_FXOUTLINE, BID_FXOCOLOUR, BID_FXOPACITYM, BID_FXOPACITY,
     BID_FXTINTM, BID_FXTINT, BID_FXTCOLOUR,
     BID_FXBEVELM, BID_FXBEVEL, BID_FXBSTRENGTH, BID_FXBANGLE, BID_FXBIN,
+    BID_FXCOLOURSM, BID_FXHUE, BID_FXSATURATION, BID_FXCONTRAST,
     BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFIMAGE,
     BID_NUM
 };
@@ -1039,7 +1040,7 @@ enum {FXM_LEAVE, FXM_SET, FXM_OFF, FXM_FILE};
 /* FXL_PICKED: the one chosen from the list of the icons' layers. */
 enum {FXL_TOP, FXL_BOTTOM, FXL_PICKED};
 enum {FXI_NORMAL, FXI_SELECTED, FXI_BOTH};
-#define BFX_NUM 7       /* brightness, glow, shadow, outline, opacity, tint, bevel */
+#define BFX_NUM 8       /* brightness, glow, shadow, outline, opacity, tint, bevel, colours */
 
 struct BatchFx
 {
@@ -1052,6 +1053,7 @@ struct BatchFx
     int32 tint;         /* percent */
     uint32 tcolour;     /* the tint's */
     int32 bevel, bstrength, bangle, bin;
+    int32 hue, saturation, contrast;
     int image;          /* FXI_... */
     int layer;          /* FXL_... */
     /* FXL_PICKED: a shared layer's file, or an ordinary one's name. */
@@ -1306,7 +1308,8 @@ static void ColourText(struct FxDlg *d)
    for it. */
 static void FxModeSet(struct FxDlg *d, struct Window *win, int k)
 {
-    static const uint32 ids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM, BID_FXBEVELM};
+    static const uint32 ids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM, BID_FXBEVELM,
+        BID_FXCOLOURSM};
 
     if (!d->touched[k])
         IIntuition->RefreshSetGadgetAttrs(d->g[ids[k]], win, NULL, CHOOSER_Selected, FXM_SET, TAG_DONE);
@@ -1326,6 +1329,8 @@ int CGUI :: BatchFxGadget(struct Window *win, uint32 id, uint16, void *data)
     case BID_FXTINTM: d->touched[5] = TRUE; break;
     case BID_FXTINT: FxModeSet(d, win, 5); break;
     case BID_FXBEVELM: d->touched[6] = TRUE; break;
+    case BID_FXCOLOURSM: d->touched[7] = TRUE; break;
+    case BID_FXHUE: case BID_FXSATURATION: case BID_FXCONTRAST: FxModeSet(d, win, 7); break;
     case BID_FXBEVEL: case BID_FXBSTRENGTH: case BID_FXBANGLE: case BID_FXBIN: FxModeSet(d, win, 6); break;
     case BID_FXOUTLINE: FxModeSet(d, win, 3); break;
     case BID_FXOPACITY: FxModeSet(d, win, 4); break;
@@ -1460,6 +1465,19 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         WINDOW_Layout, VGroupObject,
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
+                LAYOUT_Label, "Colours",
+                LAYOUT_AddChild, FxMode(g, BID_FXCOLOURSM, bf->mode[7]),
+                LAYOUT_AddChild, HGroupObject,
+                    LAYOUT_AddChild, FxInt(g, BID_FXHUE, -FX_ANGLE_MAX, FX_ANGLE_MAX, bf->hue),
+                    CHILD_Label, LabelObject, LABEL_Text, "_Hue", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_FXSATURATION, -100, 100, bf->saturation),
+                    CHILD_Label, LabelObject, LABEL_Text, "Saturation", LabelEnd,
+                    LAYOUT_AddChild, FxInt(g, BID_FXCONTRAST, -100, 100, bf->contrast),
+                    CHILD_Label, LabelObject, LABEL_Text, "Contrast", LabelEnd,
+                EndGroup,
+            EndGroup,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_BevelStyle, BVS_GROUP,
                 LAYOUT_Label, "Tint",
                 LAYOUT_AddChild, HGroupObject,
                     LAYOUT_AddChild, FxMode(g, BID_FXTINTM, bf->mode[5]),
@@ -1583,8 +1601,9 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
     d.dlg = dlg;
     if ((ok = RunDialog(dlg, NULL, NULL, BatchFxGadget, &d)))
     {
-        static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM, BID_FXBEVELM};
-        int32 v[12];
+        static const uint32 mids[BFX_NUM] = {BID_FXBRIGHTM, BID_FXGLOWM, BID_FXSHADOWM, BID_FXOUTLINEM, BID_FXOPACITYM, BID_FXTINTM, BID_FXBEVELM,
+        BID_FXCOLOURSM};
+        int32 v[15];
         BOOL changed[BFX_NUM];
 
         v[0] = (int32)GetG(g[BID_FXBRIGHT], INTEGER_Number);
@@ -1599,6 +1618,9 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         v[9] = (int32)GetG(g[BID_FXBSTRENGTH], INTEGER_Number);
         v[10] = (int32)GetG(g[BID_FXBANGLE], INTEGER_Number);
         v[11] = GetG(g[BID_FXBIN], GA_Selected) != 0;
+        v[12] = (int32)GetG(g[BID_FXHUE], INTEGER_Number);
+        v[13] = (int32)GetG(g[BID_FXSATURATION], INTEGER_Number);
+        v[14] = (int32)GetG(g[BID_FXCONTRAST], INTEGER_Number);
         /* A value typed into (Tab or a click elsewhere sends no message
            of its own) counts as Set, unless the user chose for it. */
         changed[0] = v[0] != bf->bright;
@@ -1608,6 +1630,7 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         changed[4] = v[6] != bf->opacity;
         changed[5] = v[7] != bf->tint || d.tcolour != bf->tcolour;
         changed[6] = v[8] != bf->bevel || v[9] != bf->bstrength || v[10] != bf->bangle || v[11] != bf->bin;
+        changed[7] = v[12] != bf->hue || v[13] != bf->saturation || v[14] != bf->contrast;
         for (int k = 0; k < BFX_NUM; k++)
         {
             bf->mode[k] = (int)GetG(g[mids[k]], CHOOSER_Selected);
@@ -1629,6 +1652,9 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
         bf->bstrength = v[9];
         bf->bangle = v[10];
         bf->bin = v[11];
+        bf->hue = v[12];
+        bf->saturation = v[13];
+        bf->contrast = v[14];
         bf->image = (int)GetG(g[BID_FXIMAGE], CHOOSER_Selected);
         bf->layer = d.layer;
         snprintf(bf->name, sizeof(bf->name), "%s", d.name);
@@ -1645,7 +1671,8 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
 static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
 {
     struct LayerFx old = *f;
-    static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW, LFX_OUTLINE, LFX_OPACITY, LFX_TINT, LFX_BEVEL};
+    static const uint32 bits[BFX_NUM] = {LFX_BRIGHT, LFX_GLOW, LFX_SHADOW, LFX_OUTLINE, LFX_OPACITY, LFX_TINT, LFX_BEVEL,
+        LFX_COLOURS};
 
     for (int k = 0; k < BFX_NUM; k++)
         if (shared && (bf->mode[k] == FXM_OFF || bf->mode[k] == FXM_FILE))
@@ -1683,6 +1710,12 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
                 f->p.bevelangle = bf->bangle;
                 f->p.bevelin = bf->bin;
             }
+            else if (k == 7)
+            {
+                f->p.hue = bf->hue;
+                f->p.saturation = bf->saturation;
+                f->p.contrast = bf->contrast;
+            }
             else
             {
                 f->p.shadowx = bf->sx;
@@ -1700,8 +1733,8 @@ static BOOL ApplyFx(struct LayerFx *f, const struct BatchFx *bf, BOOL shared)
    from the list, never as the top or bottom layer. */
 void CGUI :: BatchEffects(char (*rels)[EXP_RELLEN], int n)
 {
-    static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10,
-        0x000000, 1, 0x000000, 100, 100, 0x808080, FX_BEVEL_SIZE, 75, 0, 0,
+    static struct BatchFx bf = {{FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE, FXM_LEAVE}, 0, 0, 2, 2, 10,
+        0x000000, 1, 0x000000, 100, 100, 0x808080, FX_BEVEL_SIZE, 75, 0, 0, 0, 0, 0,
         FXI_BOTH, FXL_TOP, "", FALSE, 0};
     struct BatchNotes bn = {"", 0, 0};
     struct BatchIcon bi;

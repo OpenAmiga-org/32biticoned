@@ -1,4 +1,4 @@
-/* Image effects: size, tint, brightness, bevel, outline, glow and shadow. See effects.h. */
+/* Image effects: size, colours, tint, brightness, bevel, outline, glow and shadow. See effects.h. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +42,9 @@ void FxReset(struct FxParams *p)
     p->bevelstrength = 0;
     p->bevelangle = 0;
     p->bevelin = 0;
+    p->hue = 0;
+    p->saturation = 0;
+    p->contrast = 0;
 }
 
 static inline int clamp255(int v)
@@ -758,6 +761,45 @@ static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy, int s
     return 1;
 }
 
+/* ---- colours ------------------------------------------------------- */
+
+/* The hue turned (red towards yellow and green), the colours made
+   stronger or weaker, light and dark moved apart or together, in that
+   order. The first two keep how light a pixel is (as far as the colour
+   can be shown), and greys as they are. The alpha stays. */
+static void colours(uint32_t *img, int w, int h, int stride, int hue, int saturation, int contrast)
+{
+    double a = hue * M_PI / 180.0, sat = (100 + saturation) / 100.0;
+    double co = cos(a) * sat, si = sin(a) * sat;
+    double con = contrast < 0 ? (100 + contrast) / 100.0 : (100 + 2 * contrast) / 100.0;
+    int x, y;
+
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            uint32_t c = img[y * stride + x];
+            double r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF, l, u, v, u2, v2;
+
+            if ((c >> 24) == 0)
+                continue;
+            /* The lightness, and the colour as blue and red without it
+               (scaled so that a turn keeps its strength). */
+            l = (r * 299 + g * 587 + b * 114) / 1000;   /* exact for a grey */
+            u = (b - l) * 0.492;
+            v = (r - l) * 0.877;
+            u2 = u * co - v * si;
+            v2 = u * si + v * co;
+            r = v2 / 0.877;
+            b = u2 / 0.492;
+            g = -(r * 0.299 + b * 0.114) / 0.587;
+            l = 128.0 + (l - 128.0) * con;
+            img[y * stride + x] = (c & 0xFF000000) |
+                (uint32_t)clamp255((int)floor(l + r * con + 0.5)) << 16 |
+                (uint32_t)clamp255((int)floor(l + g * con + 0.5)) << 8 |
+                (uint32_t)clamp255((int)floor(l + b * con + 0.5));
+        }
+}
+
 /* ---- tint ---------------------------------------------------------- */
 
 /* Each pixel in the shade of the colour that is as light as it was:
@@ -861,6 +903,8 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
     else
         for (y = 0; y < h; y++)
             memcpy(dst + y * stride, src + y * stride, w * sizeof(uint32_t));
+    if (p->hue != 0 || p->saturation != 0 || p->contrast != 0)
+        colours(dst, w, h, stride, p->hue, p->saturation, p->contrast);
     if (p->tint > 0)
         tint(dst, w, h, stride, p->tint, p->tintcolor);
     if (p->brightness != 0)
@@ -903,6 +947,7 @@ int LayerFxActive(const struct LayerFx *f)
         ((f->on & LFX_OPACITY) && f->p.fade > 0) ||
         ((f->on & LFX_TINT) && f->p.tint > 0) ||
         ((f->on & LFX_BEVEL) && f->p.bevel > 0 && f->p.bevelstrength > 0) ||
+        ((f->on & LFX_COLOURS) && (f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0)) ||
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
 
@@ -912,7 +957,8 @@ int LayerFxStored(const struct LayerFx *f)
         f->p.shadowy != 0 || f->p.shadowsoft != 0 || f->p.shadowcolor != 0 ||
         f->p.outline != 0 || f->p.outlinecolor != 0 || f->p.fade != 0 ||
         f->p.tint != 0 || f->p.tintcolor != 0 ||
-        f->p.bevel != 0 || f->p.bevelstrength != 0 || f->p.bevelangle != 0 || f->p.bevelin != 0;
+        f->p.bevel != 0 || f->p.bevelstrength != 0 || f->p.bevelangle != 0 || f->p.bevelin != 0 ||
+        f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0;
 }
 
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
@@ -943,6 +989,12 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
         p->bevelstrength = f->p.bevelstrength;
         p->bevelangle = f->p.bevelangle;
         p->bevelin = f->p.bevelin;
+    }
+    if (f->on & LFX_COLOURS)
+    {
+        p->hue = f->p.hue;
+        p->saturation = f->p.saturation;
+        p->contrast = f->p.contrast;
     }
 }
 
@@ -983,6 +1035,12 @@ static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits
         f->p.bevelstrength = p->bevelstrength;
         f->p.bevelangle = p->bevelangle;
         f->p.bevelin = p->bevelin;
+    }
+    if (bits & LFX_COLOURS)
+    {
+        f->p.hue = p->hue;
+        f->p.saturation = p->saturation;
+        f->p.contrast = p->contrast;
     }
 }
 
@@ -1084,6 +1142,9 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[13] = (uint32_t)f->p.bevelstrength;
     v[14] = (uint32_t)f->p.bevelangle;
     v[15] = f->p.bevelin != 0;
+    v[16] = (uint32_t)f->p.hue;
+    v[17] = (uint32_t)f->p.saturation;
+    v[18] = (uint32_t)f->p.contrast;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -1123,4 +1184,7 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
     f->p.bevelstrength = inrange((int32_t)v[13], 0, 100);
     f->p.bevelangle = inrange((int32_t)v[14], -FX_ANGLE_MAX + 1, FX_ANGLE_MAX);
     f->p.bevelin = v[15] != 0;
+    f->p.hue = inrange((int32_t)v[16], -FX_ANGLE_MAX, FX_ANGLE_MAX);
+    f->p.saturation = inrange((int32_t)v[17], -100, 100);
+    f->p.contrast = inrange((int32_t)v[18], -100, 100);
 }

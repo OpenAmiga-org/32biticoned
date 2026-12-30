@@ -1,4 +1,4 @@
-/* The Effects window: the live effects (tint, brightness, bevel, outline, glow,
+/* The Effects window: the live effects (colours, tint, brightness, bevel, outline, glow,
    shadow and opacity) of the layers of the image you edit, shown live,
    with its own undo/redo. Modal to the main window. The effects are on
    the left, each with a switch; its values are there only while it is
@@ -42,14 +42,16 @@ enum
     FXID_OUTLINEON, FXID_OUTLINE, FXID_OUTLINECOLOUR, FXID_OUTLINEDEF,
     FXID_OPACITYON, FXID_OPACITY, FXID_OPACITYDEF,
     FXID_TINTON, FXID_TINT, FXID_TINTCOLOUR, FXID_TINTDEF,
-    FXID_BEVELON, FXID_BEVEL, FXID_BEVELSTRENGTH, FXID_BEVELANGLE, FXID_BEVELIN, FXID_BEVELDEF, FXID_COUNT
+    FXID_BEVELON, FXID_BEVEL, FXID_BEVELSTRENGTH, FXID_BEVELANGLE, FXID_BEVELIN, FXID_BEVELDEF,
+    FXID_COLOURSON, FXID_HUE, FXID_SATURATION, FXID_CONTRAST, FXID_COLOURSDEF, FXID_COUNT
 };
 
 /* The effects as the window lists them (in the order they are applied),
    with their switches. */
-enum {FXK_TINT, FXK_BRIGHT, FXK_BEVEL, FXK_OUTLINE, FXK_GLOW, FXK_SHADOW, FXK_OPACITY, FXK_NUM};
+enum {FXK_COLOURS, FXK_TINT, FXK_BRIGHT, FXK_BEVEL, FXK_OUTLINE, FXK_GLOW, FXK_SHADOW, FXK_OPACITY, FXK_NUM};
 static const struct {uint32_t bit; int on; const char *name;} fxkind[FXK_NUM] =
 {
+    {LFX_COLOURS, FXID_COLOURSON, "Colours"},
     {LFX_TINT, FXID_TINTON, "Tint"},
     {LFX_BRIGHT, FXID_BRIGHTON, "Brightness"},
     {LFX_BEVEL, FXID_BEVELON, "Bevel"},
@@ -119,7 +121,8 @@ static BOOL FxSame(const struct LayerFx *a, const struct LayerFx *b)
         a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade &&
         a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor &&
         a->p.bevel == b->p.bevel && a->p.bevelstrength == b->p.bevelstrength &&
-        a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin;
+        a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
+        a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast;
 }
 
 static inline uint32_t FxPixel(const struct FxLayer *l, int k)
@@ -496,6 +499,12 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_BEVELANGLE], &v);
     f->p.bevelangle = (int32)v;
     f->p.bevelin = FxChecked(gad[FXID_BEVELIN]) ? 1 : 0;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_HUE], &v);
+    f->p.hue = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_SATURATION], &v);
+    f->p.saturation = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_CONTRAST], &v);
+    f->p.contrast = (int32)v;
     f->on = 0;
     for (int k = 0; k < FXK_NUM; k++)
         if (FxChecked(gad[fxkind[k].on]))
@@ -581,6 +590,9 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
 {
     FxAttr(fx, gad[FXID_TINT], win, FXK_TINT, SLIDER_Level, f->p.tint);
     FxAttr(fx, gad[FXID_BRIGHT], win, FXK_BRIGHT, SLIDER_Level, f->p.brightness);
+    FxAttr(fx, gad[FXID_HUE], win, FXK_COLOURS, SLIDER_Level, f->p.hue);
+    FxAttr(fx, gad[FXID_SATURATION], win, FXK_COLOURS, SLIDER_Level, f->p.saturation);
+    FxAttr(fx, gad[FXID_CONTRAST], win, FXK_COLOURS, SLIDER_Level, f->p.contrast);
     FxAttr(fx, gad[FXID_BEVEL], win, FXK_BEVEL, SLIDER_Level, f->p.bevel);
     FxAttr(fx, gad[FXID_BEVELSTRENGTH], win, FXK_BEVEL, SLIDER_Level, f->p.bevelstrength);
     FxAttr(fx, gad[FXID_BEVELANGLE], win, FXK_BEVEL, SLIDER_Level, f->p.bevelangle);
@@ -903,6 +915,23 @@ void CGUI :: Effects()
     }
     switchw += m_s->RastPort.TxHeight + 24;
     list = VGroupObject,
+        LAYOUT_AddChild, FxRowGroup(fx, gad, FXK_COLOURS, switchw, HGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_AddChild, FxSlider(gad, FXID_HUE, -FX_ANGLE_MAX, FX_ANGLE_MAX, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Hue", LabelEnd,
+                LAYOUT_AddChild, FxSlider(gad, FXID_SATURATION, -100, 100, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Saturation", LabelEnd,
+                LAYOUT_AddChild, FxSlider(gad, FXID_CONTRAST, -100, 100, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Contrast", LabelEnd,
+            EndObject,
+            LAYOUT_AddChild, FxButton(gad, FXID_COLOURSDEF, "Default"),
+            CHILD_WeightedWidth, 0,
+            CHILD_WeightedHeight, 0,
+        EndObject),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, FxRowGroup(fx, gad, FXK_TINT, switchw, HGroupObject,
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_AddChild, FxSlider(gad, FXID_TINT, 0, 100, 0),
@@ -1108,6 +1137,9 @@ void CGUI :: Effects()
                     case FXID_BEVELSTRENGTH:
                     case FXID_BEVELANGLE:
                     case FXID_BEVELIN:
+                    case FXID_HUE:
+                    case FXID_SATURATION:
+                    case FXID_CONTRAST:
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad);
                         break;
@@ -1118,6 +1150,7 @@ void CGUI :: Effects()
                     case FXID_OPACITYON:
                     case FXID_TINTON:
                     case FXID_BEVELON:
+                    case FXID_COLOURSON:
                         /* Off on a shared layer: its file's again. */
                         FxGet(fx, gad, &p);
                         FxFileValues(fx, gad, win, &p);
@@ -1143,6 +1176,13 @@ void CGUI :: Effects()
                         /* None; the colour stays. */
                         FxGet(fx, gad, &p);
                         p.p.tint = 0;
+                        FxSet(fx, gad, win, &p);
+                        fx->pv.dirty = TRUE;
+                        FxPush(fx, gad);
+                        break;
+                    case FXID_COLOURSDEF:
+                        FxGet(fx, gad, &p);
+                        p.p.hue = p.p.saturation = p.p.contrast = 0;
                         FxSet(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
                         FxPush(fx, gad);
@@ -1274,6 +1314,7 @@ void CGUI :: Effects()
                         p.p.outline = p.p.fade = p.p.tint = 0;
                         p.p.bevel = FX_BEVEL_SIZE;
                         p.p.bevelstrength = p.p.bevelangle = p.p.bevelin = 0;
+                        p.p.hue = p.p.saturation = p.p.contrast = 0;
                         FxSet(fx, gad, win, &p);
                         FxFileValues(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
@@ -1346,7 +1387,8 @@ void CGUI :: Effects()
                needs no effects for it. */
             if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
                 f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0 && f.p.fade == 0 && f.p.tint == 0 &&
-                f.p.bevel == 0 && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0))
+                f.p.bevel == 0 && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0 &&
+                f.p.hue == 0 && f.p.saturation == 0 && f.p.contrast == 0))
                 memset(&f, 0, sizeof(f));
             if (FxSame(&f, was))
                 continue;

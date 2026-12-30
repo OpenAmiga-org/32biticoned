@@ -1,8 +1,8 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
-/* Image effects: size, tint, brightness, bevel, outline, glow, shadow
-   and opacity, applied in that order to an ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
+/* Image effects: size, colours, tint, brightness, bevel, outline, glow,
+   shadow and opacity, applied in that order to an ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
    Amiga calls, so it can be tested on any machine. */
 
 #include <stdint.h>
@@ -37,6 +37,11 @@ struct FxParams
     int bevelangle;         /* where the light comes from: degrees
                                clockwise from the top left */
     int bevelin;            /* 1: pressed in, 0: raised */
+    int hue;                /* degrees the colours are turned, 0 = none */
+    int saturation;         /* percent more or less: -100 grey, 0 as it
+                               is, 100 twice as strong */
+    int contrast;           /* -100 all middle grey, 0 as it is, 100
+                               three times as far from middle grey */
     /* No shadow when the offset and the softness are all 0. */
 };
 
@@ -104,7 +109,8 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
 #define LFX_OPACITY     16  /* p.fade */
 #define LFX_TINT        32
 #define LFX_BEVEL       64
-#define LFX_ALL         127
+#define LFX_COLOURS     128 /* hue, saturation, contrast */
+#define LFX_ALL         255
 
 struct LayerFx
 {
@@ -138,10 +144,10 @@ int LayerFxReach(const struct LayerFx *f);
 /* In project files: LFX_WORDS 32 bit big endian numbers (the switches,
    brightness, glow, shadow x, y, softness, colour, outline width,
    outline colour, fade, tint, tint colour, bevel, its strength, angle
-   and direction; from the outline on since 2.0 beta 3). Unpack takes `n`
+   and direction, hue, saturation, contrast; from the outline on since 2.0 beta 3). Unpack takes `n`
    words, as many as the file has: missing ones are 0 and extra ones are
    left out; values out of range are brought into it. */
-#define LFX_WORDS       16
+#define LFX_WORDS       19
 void LayerFxPack(const struct LayerFx *f, uint8_t *out);
 void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
 

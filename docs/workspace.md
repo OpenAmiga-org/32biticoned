@@ -988,6 +988,12 @@ Each step is useful on its own.
         image, on shared layers too, and in Batch > Effects.
       - Hue, saturation and contrast, beside Brightness; a greyscale
         switch for disabled or ghosted looks.
+        (Done 2026-12-30, as decided by the user) Colours: an effect of
+        its own with Hue (-180 to 180), Saturation and Contrast (-100 to
+        100), all 0 by default; Brightness stays by itself. Contrast 100
+        is three times as far from middle grey. No greyscale switch:
+        Saturation -100 is that. Applied first, before the tint; per
+        image, on shared layers too, and in Batch > Effects.
       - Inner shadow and inner glow.
       - Gloss: a soft white shine over the upper half.
     - 14c. Layers:
@@ -1077,8 +1083,8 @@ Each step is useful on its own.
         button and a Default button; outside the shape only (the
         drawing stays untouched where it is opaque; like the glow, the
         line shows through where the picture is partly clear).
-        Order: brightness, outline, glow, shadow (today: tint,
-        brightness, bevel, outline, glow, shadow, opacity), so the glow and the
+        Order: brightness, outline, glow, shadow (today: colours,
+        tint, brightness, bevel, outline, glow, shadow, opacity), so the glow and the
         shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,

@@ -19,7 +19,8 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
         a->p.outline == b->p.outline && a->p.outlinecolor == b->p.outlinecolor && a->p.fade == b->p.fade &&
         a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor &&
         a->p.bevel == b->p.bevel && a->p.bevelstrength == b->p.bevelstrength &&
-        a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin;
+        a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
+        a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast;
 }
 
 int main()
@@ -90,6 +91,9 @@ int main()
     b.p.bevelstrength = 101;
     b.p.bevelangle = -500;
     b.p.bevelin = 7;
+    b.p.hue = 400;
+    b.p.saturation = -101;
+    b.p.contrast = 999;
     b.p.tintcolor = 0xFF445566;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
@@ -98,6 +102,7 @@ int main()
     CHECK(b.p.fade == 100, "opacity clamped");
     CHECK(b.p.tint == 0 && b.p.tintcolor == 0x445566, "tint clamped");
     CHECK(b.p.bevel == FX_BEVEL_MAX && b.p.bevelstrength == 100 && b.p.bevelangle == -179 && b.p.bevelin == 1, "bevel clamped");
+    CHECK(b.p.hue == 180 && b.p.saturation == -100 && b.p.contrast == 100, "colours clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -204,6 +209,9 @@ int main()
             p.bevelstrength = 80;
             p.bevelangle = t * 9 - 179;
             p.bevelin = t & 1;
+            p.hue = (t % 5) * 40 - 80;
+            p.saturation = (t % 3) * 50 - 50;
+            p.contrast = (t % 4) * 40 - 60;
             if (t >= 30)
                 p.outline = p.glow = p.shadowx = p.shadowy = p.shadowsoft = 0;  /* its own reach */
             FxApply(src, full, 80, 80, 80, &p);
@@ -373,6 +381,93 @@ int main()
         CHECK(b.p.bevel == 0 && !LayerFxActive(&b), "without its words: none");
         a.p.bevelstrength = 0;
         CHECK(!LayerFxActive(&a), "strength 0: nothing");
+    }
+
+    /* Colours: greys and the lightness stay for hue and saturation. */
+    {
+        static const uint32_t px[8] = {0xFF000000, 0xFFFFFFFF, 0xFF808080, 0x80805040, 0x00123456, 0xFFC04040, 0xFF4060A0, 0xFF333333};
+        uint32_t src[16 * 16], dst[16 * 16];
+        int i, bad, d;
+#define PX(i) dst[5 * 16 + 5 + (i)]
+#define CH(c, s) ((int)(((c) >> (s)) & 0xFF))
+#define LUM(c) (CH(c, 16) * 299 + CH(c, 8) * 587 + CH(c, 0) * 114)
+
+        memset(src, 0, sizeof(src));
+        for (i = 0; i < 8; i++)
+            src[5 * 16 + 5 + i] = px[i];
+        memset(&a, 0, sizeof(a));
+        FxReset(&a.p);
+        a.p.hue = 60;
+        LayerFxParams(&a, &p);
+        CHECK(p.hue == 0 && !LayerFxActive(&a) && LayerFxStored(&a), "colours off: kept, not used");
+        a.on = LFX_COLOURS;
+        CHECK(LayerFxActive(&a) && LayerFxReach(&a) == 0, "colours are an effect of the pixel alone");
+        for (bad = 0, d = -180; d <= 180; d += 15)
+        {
+            a.p.hue = d;
+            LayerFxParams(&a, &p);
+            FxApply(src, dst, 16, 16, 16, &p);
+            bad += PX(0) != px[0] || PX(1) != px[1] || PX(2) != px[2] || PX(4) != px[4] || PX(7) != px[7] || dst[0] != 0 ||
+                PX(3) >> 24 != 0x80 || abs(LUM(PX(3)) - LUM(px[3])) > 1000 || abs(LUM(PX(6)) - LUM(px[6])) > 1000;
+        }
+        CHECK(bad == 0, "hue: greys, clear pixels, alpha and lightness stay");
+        p.hue = 60;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(CH(PX(5), 8) > CH(px[5], 8) + 20 && CH(PX(5), 0) < CH(px[5], 0), "red turned right goes to yellow");
+        p.hue = -60;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(CH(PX(5), 0) > CH(px[5], 0) + 40 && CH(PX(5), 8) < CH(PX(5), 0), "and left to violet");
+        p.hue = 180;
+        FxApply(src, dst, 16, 16, 16, &p);
+        i = (int)PX(3);
+        p.hue = -180;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK((int)PX(3) == i, "half a turn is the same both ways");
+        p.hue = 0;
+        p.saturation = -100;
+        FxApply(src, dst, 16, 16, 16, &p);
+        for (bad = 0, i = 0; i < 8; i++)
+            if (i != 4)
+                bad += CH(PX(i), 16) != CH(PX(i), 8) || CH(PX(i), 8) != CH(PX(i), 0) || abs(LUM(PX(i)) - LUM(px[i])) > 1000;
+        CHECK(bad == 0, "saturation -100: greyscale, as light");
+        p.saturation = 50;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(PX(2) == px[2] && CH(PX(6), 0) - CH(PX(6), 16) >= 142 && CH(PX(6), 0) - CH(PX(6), 16) <= 146, "saturation 50: half stronger");
+        p.saturation = 0;
+        p.contrast = -100;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(PX(0) == 0xFF808080 && PX(5) == 0xFF808080 && PX(3) == 0x80808080, "contrast -100: flat");
+        p.contrast = -50;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(PX(0) == 0xFF404040 && PX(2) == 0xFF808080, "contrast -50: half");
+        p.contrast = 100;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(PX(5) == 0xFFFF0000 && PX(3) == 0x80800000 && PX(2) == 0xFF808080, "contrast 100: three times");
+        for (bad = 0, p.contrast = -100; p.contrast <= 100; p.contrast++)
+        {
+            for (i = 0; i < 256; i++)
+                src[i] = 0xFF000000 | (uint32_t)i * 0x010101;
+            p.hue = p.contrast;
+            FxApply(src, dst, 16, 16, 16, &p);
+            for (i = 0; i < 256; i++)
+                bad += CH(dst[i], 16) != CH(dst[i], 8) || CH(dst[i], 8) != CH(dst[i], 0);
+        }
+        CHECK(bad == 0, "greys stay grey at any contrast");
+        src[5 * 16 + 7] = px[2];
+        p.contrast = 0;
+        p.hue = 90;
+        p.tint = 100;
+        p.tintcolor = 0x2060C0;
+        FxApply(src, dst, 16, 16, 16, &p);
+        CHECK(PX(2) == 0xFF2161C0, "the tint comes after it");
+        a.p.hue = -170;
+        a.p.saturation = -30;
+        a.p.contrast = -7;
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "colours round trip");
+        LayerFxUnpack(&b, buf, 16);
+        CHECK(b.p.hue == 0 && !LayerFxActive(&b), "without its words: none");
     }
 
     /* A shared layer: the file's effects, some of them the icon's own. */
