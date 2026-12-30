@@ -110,7 +110,7 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
         WINDOW_RefWindow, MainWindow(),
         WINDOW_Position, WPOS_CENTERWINDOW,
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            LAYOUT_AddImage, LabelObject, LABEL_Underscore, 0, LABEL_Text, text, LabelEnd,
             name != NULL ? LAYOUT_AddChild : TAG_IGNORE, name == NULL ? NULL : ng = (struct Gadget *)StringObject,
                 GA_ID, DLG_STRING, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
                 STRINGA_EditHook, &eschook,

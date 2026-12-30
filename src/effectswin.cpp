@@ -987,6 +987,7 @@ void CGUI :: Effects()
                         GA_ID, FXID_LAYER,
                         GA_RelVerify, TRUE,
                         GA_Disabled, fx->nvis < 2,
+                        GA_Underscore, 0,       /* a "_" in the name is just that */
                         CHOOSER_LabelArray, layernames,
                         CHOOSER_Selected, chosen,
                     EndObject,

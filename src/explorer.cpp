@@ -2450,7 +2450,7 @@ BOOL CGUI :: AskName(const char *title, const char *text, char *name, size_t siz
         EndGroup;
     dlg = DIALOG(title),
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            LAYOUT_AddImage, LabelObject, LABEL_Underscore, 0, LABEL_Text, text, LabelEnd,
             LAYOUT_AddChild, str = (struct Gadget *)StringObject,
                 GA_ID, DLG_STRING, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
                 STRINGA_EditHook, &eschook,
@@ -2559,7 +2559,7 @@ BOOL CGUI :: AskSize(const char *title, const char *text, int32 *w, int32 *h, in
         tc = TypeChooser(&tg, *type);
     dlg = DIALOG(title),
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            LAYOUT_AddImage, LabelObject, LABEL_Underscore, 0, LABEL_Text, text, LabelEnd,
             tc != NULL ? LAYOUT_AddChild : TAG_IGNORE, tc,
             tc != NULL ? CHILD_Label : TAG_IGNORE, tc != NULL ? LabelObject, LABEL_Text, "Type", LabelEnd : NULL,
             LAYOUT_AddChild, sg.preset = (struct Gadget *)ChooserObject,
@@ -2629,7 +2629,7 @@ BOOL CGUI :: AskReplace(const char *name)
     snprintf(text, sizeof(text), "%s exists. Replace it?", name);
     dlg = DIALOG("Export icon"),
         WINDOW_Layout, VGroupObject,
-            LAYOUT_AddImage, LabelObject, LABEL_Text, text, LabelEnd,
+            LAYOUT_AddImage, LabelObject, LABEL_Underscore, 0, LABEL_Text, text, LabelEnd,
             LAYOUT_AddChild, check = (struct Gadget *)CheckBoxObject,
                 GA_ID, DLG_CHECK, GA_Text, "_Don't ask again", GA_Selected, FALSE,
             EndObject,

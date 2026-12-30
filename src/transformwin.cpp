@@ -458,6 +458,7 @@ void CGUI :: Transform()
                     GA_ID, TFID_LAYER,
                     GA_RelVerify, TRUE,
                     GA_Disabled, tf->nvis < 2 || tf->whole,
+                    GA_Underscore, 0,       /* a "_" in the name is just that */
                     CHOOSER_LabelArray, layernames,
                     CHOOSER_Selected, chosen,
                 EndObject,

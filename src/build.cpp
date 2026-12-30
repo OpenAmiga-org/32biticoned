@@ -369,6 +369,7 @@ void CGUI :: BuildProject(const struct ExpEntry *entries, int count, BOOL rebuil
             LAYOUT_AddChild, status = (struct Gadget *)ButtonObject,
                 GA_ID, BID_STATUS,
                 GA_ReadOnly, TRUE,
+                GA_Underscore, 0,       /* a "_" in the path is just that */
                 GA_Text, "",
                 BUTTON_Justification, BCJ_LEFT,
                 BUTTON_BevelStyle, BVS_NONE,

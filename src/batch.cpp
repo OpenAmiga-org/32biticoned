@@ -1539,8 +1539,8 @@ BOOL CGUI :: AskBatchEffects(struct BatchFx *bf, char (*rels)[EXP_RELLEN], int n
                 EndObject,
                 LAYOUT_AddChild, g[BID_FXNAME] = (struct Gadget *)ButtonObject,
                     GA_ID, BID_FXNAME, GA_RelVerify, TRUE,
-                    GA_Text, d.laytext,
                     GA_Underscore, 0,       /* a "_" in the name is just that */
+                    GA_Text, d.laytext,
                     GA_Disabled, d.layer != FXL_PICKED,
                     GA_HintInfo, "The chosen layer: click for the list of these icons' layers",
                 EndObject,

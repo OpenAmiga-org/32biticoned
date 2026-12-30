@@ -307,6 +307,7 @@ void CGUI :: TextTool(int32 x, int32 y, int mode)
                     LAYOUT_AddChild, gad[TXID_FONT] = ButtonObject,
                         GA_ID, TXID_FONT,
                         GA_RelVerify, TRUE,
+                        GA_Underscore, 0,       /* before the text: the tags are taken in order */
                         GA_Text, fontlabel,
                     EndObject,
                     CHILD_Label, LabelObject, LABEL_Text, "_Font", LabelEnd,
