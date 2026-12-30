@@ -512,8 +512,9 @@ out a picture and keep its colours, use the tool while you edit the
 @{b}Select, copy, paste and brush@{ub}
 
    @{b}Select@{ub}   With the Select tool, drag over the image. A click
-            without dragging removes the selection. The list below
-            the previews says how it selects:
+            without dragging removes the selection (not with the
+            Magic wand, where a click selects). The list below the
+            previews says how it selects:
 
      @{b}Rectangle@{ub}    From corner to corner.
      @{b}Ellipse@{ub}      As large as fits between the two corners.

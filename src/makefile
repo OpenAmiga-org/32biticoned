@@ -54,7 +54,7 @@ pens.o : pens.cpp pens.h
 	$(CXX) pens.cpp -c $(CXXFLAGS)
 select.o : select.cpp select.h
 	$(CXX) select.cpp -c $(CXXFLAGS)
-retouch.o : retouch.cpp retouch.h
+retouch.o : retouch.cpp retouch.h select.h
 	$(CXX) retouch.cpp -c $(CXXFLAGS)
 
 gradient.o : gradient.cpp gradient.h
@@ -101,7 +101,7 @@ shapetest : shapetest.cpp shapes.cpp shapes.h
 	$(CXX) shapetest.cpp shapes.cpp -lm -o shapetest
 selecttest : selecttest.cpp select.cpp select.h shapes.cpp shapes.h
 	$(CXX) selecttest.cpp select.cpp shapes.cpp -lm -o selecttest
-retouchtest : retouchtest.cpp retouch.cpp retouch.h
+retouchtest : retouchtest.cpp retouch.cpp retouch.h select.h
 	$(CXX) retouchtest.cpp retouch.cpp -lm -o retouchtest
 pentest : pentest.cpp pens.cpp pens.h shapes.cpp shapes.h
 	$(CXX) pentest.cpp pens.cpp shapes.cpp -lm -o pentest

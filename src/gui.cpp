@@ -454,72 +454,52 @@ static double FxNow()
     return tv.tv_sec * 1000.0 + tv.tv_usec / 1000.0;
 }
 
-/* A dashed line in the view, black and white; the dashes go by the
-   place, so that short pieces make one line. */
-static void DashLine(struct RastPort *rp, int32 x0, int32 y0, int32 x1, int32 y1, int32 maxx, int32 maxy)
-{
-    int32 pass, i, e, n, x, y;
-    BOOL across = y0 == y1;
-
-    x0 = max(x0, 0); y0 = max(y0, 0);
-    x1 = min(x1, maxx); y1 = min(y1, maxy);
-    if (x0 > x1 || y0 > y1)
-        return;
-    n = across ? x1 : y1;
-    for (pass = 0; pass < 2; pass++)
-    {
-        IGraphics->SetRPAttrs(rp, RPTAG_APenColor, pass ? 0xFFFFFFFF : 0xFF000000, TAG_DONE);
-        for (i = across ? x0 : y0; i <= n; i = e + 1)
-        {
-            x = across ? i : x0;
-            y = across ? y0 : i;
-            e = min(i + 3 - (x + y) % 4, n);
-            if (((x + y) / 4) % 2 == pass)
-                IGraphics->RectFill(rp, x, y, across ? e : x, across ? y : e);
-        }
-    }
-}
-
 /* The outline of a selection that is not a rectangle, along the pixels'
-   edges, for the pixels x0, y0 - x1, y1 of the image. */
-static void DrawSelEdge(struct RastPort *rp, const struct SelArea *a, int32 x0, int32 y0, int32 x1, int32 y1,
+   edges, for the pixels x0, y0 - x1, y1 of the image: black and white
+   dashes by their place in the view. Put together in memory: a Magic
+   wand's selection can have an edge at every pixel. */
+static void DrawSelEdge(struct BitMap *bm, const struct SelArea *a, int32 x0, int32 y0, int32 x1, int32 y1,
     int32 xoffset, int32 yoffset, int32 scale, int32 maxx, int32 maxy)
 {
-    int32 x, y, side, from;
+    static const int8 dx[4] = {0, 0, -1, 1}, dy[4] = {-1, 1, 0, 0};
+    int32 left = (x0 - xoffset) * scale, top = (y0 - yoffset) * scale, x, y, d, i;
+    int32 w = min((x1 + 1 - xoffset) * scale - 1, maxx) - left + 1, h = min((y1 + 1 - yoffset) * scale - 1, maxy) - top + 1;
+    uint32 *buf;
 
-    IGraphics->SetDrMd(rp, JAM1);
-    for (side = -1; side <= 1; side += 2)
-    {
-        /* Above and below, then left and right: whole runs at once. */
-        for (y = y0; y <= y1; y++)
-            for (x = x0, from = -1; x <= x1 + 1; x++)
-            {
-                BOOL edge = x <= x1 && SelHas(a, x, y) && !SelHas(a, x, y + side);
-                int32 v = (y - yoffset) * scale + (side > 0 ? scale - 1 : 0);
-
-                if (edge && from < 0)
-                    from = x;
-                else if (!edge && from >= 0)
-                {
-                    DashLine(rp, (from - xoffset) * scale, v, (x - xoffset) * scale - 1, v, maxx, maxy);
-                    from = -1;
-                }
-            }
+    if (w <= 0 || h <= 0 || (buf = (uint32 *)calloc(w * h, 4)) == NULL)
+        return;
+    for (y = y0; y <= y1; y++)
         for (x = x0; x <= x1; x++)
-            for (y = y0, from = -1; y <= y1 + 1; y++)
+        {
+            if (!SelHas(a, x, y))
+                continue;
+            for (d = 0; d < 4; d++)
             {
-                BOOL edge = y <= y1 && SelHas(a, x, y) && !SelHas(a, x + side, y);
-                int32 v = (x - xoffset) * scale + (side > 0 ? scale - 1 : 0);
-
-                if (edge && from < 0)
-                    from = y;
-                else if (!edge && from >= 0)
+                if (SelHas(a, x + dx[d], y + dy[d]))
+                    continue;
+                for (i = 0; i < scale; i++)
                 {
-                    DashLine(rp, v, (from - yoffset) * scale, v, (y - yoffset) * scale - 1, maxx, maxy);
-                    from = -1;
+                    int32 px = (x - x0) * scale + (dy[d] ? i : dx[d] > 0 ? scale - 1 : 0);
+                    int32 py = (y - y0) * scale + (dx[d] ? i : dy[d] > 0 ? scale - 1 : 0);
+
+                    if (px < w && py < h)
+                        buf[py * w + px] = ((left + px + top + py) / 4) & 1 ? 0xFFFFFFFF : 0xFF000000;
                 }
             }
-    }
+        }
+    IGraphics->BltBitMapTags(
+        BLITA_Source, buf,
+        BLITA_SrcType, BLITT_ARGB32,
+        BLITA_SrcBytesPerRow, w * 4,
+        BLITA_Dest, bm,
+        BLITA_DestType, BLITT_BITMAP,
+        BLITA_DestX, left,
+        BLITA_DestY, top,
+        BLITA_Width, w,
+        BLITA_Height, h,
+        BLITA_UseSrcAlpha, TRUE,
+    TAG_DONE);
+    free(buf);
 }
 
 /* The part of the view a stroke left without its effects, shown with
@@ -857,8 +837,7 @@ ULONG editfunc(struct Hook *hook, APTR space, struct gpRender *gpr)
         BOOL some = gui->GetSelection(&sx0, &sy0, &sx1, &sy1);
         if (some && gui->GetSelArea()->mask != NULL)
         {
-            rp.BitMap = bm;
-            DrawSelEdge(&rp, gui->GetSelArea(), max(sx0, (int32)xoffset), max(sy0, (int32)yoffset),
+            DrawSelEdge(bm, gui->GetSelArea(), max(sx0, (int32)xoffset), max(sy0, (int32)yoffset),
                 min(sx1, (int32)xoffset + box->Width / scale), min(sy1, (int32)yoffset + box->Height / scale),
                 xoffset, yoffset, scale, box->Width - 1, box->Height - 1);
         }
@@ -2124,6 +2103,9 @@ void CGUI :: IconSize()
         RestoreTemp();
     oldw = m_proj->GetWidth();
     oldh = m_proj->GetHeight();
+    /* It could be outside the new size, where nothing shows it. */
+    CancelStroke();
+    ClearSelection();
     m_proj->SetWidth(w);
     m_proj->SetHeight(h);
     /* The icon's own pixels stay at the top left, and the shared layers
@@ -2293,6 +2275,7 @@ int CGUI :: Handle()
     }
     if (refresh)
     {
+        SelectPending();
         IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
         UpdateCoords(m_coordvx, m_coordvy, m_coordin);
     }

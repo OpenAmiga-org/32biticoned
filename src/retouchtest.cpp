@@ -118,6 +118,23 @@ int main()
         SmudgeStart(&sm, b, S, S, S, size, -10, 70);
         SmudgeMove(&sm, b, S, S, S, size, 50, -10, 70, 70, -10, 0, box);
     }
+    /* A selection: nothing outside it changes, and the speed of the mouse
+       makes no difference. */
+    {
+        struct SelArea sel = {24, 0, 40, S - 1, 0};
+
+        Fill(0xFFFF0000, 0xFF0000FF);
+        memcpy(b, a, sizeof(a));
+        SmudgeStart(&sm, b, S, S, S, 9, 10, 30);
+        SmudgeMove(&sm, b, S, S, S, 9, 80, 10, 30, 60, 30, 0, box, &sel);
+        memcpy(c, a, sizeof(a));
+        SmudgeStart(&sm, c, S, S, S, 9, 10, 30);
+        for (i = 10; i < 60; i++)
+            SmudgeMove(&sm, c, S, S, S, 9, 80, i, 30, i + 1, 30, 0, box, &sel);
+        Check(memcmp(b, c, sizeof(b)) == 0 && memcmp(a, b, sizeof(a)) != 0, "smudge speed", 0, 0);
+        for (i = 0; i < S * S; i++)
+            Check(a[i] == b[i] || (i % S >= 24 && i % S <= 40), "smudge outside", i % S, i / S);
+    }
     printf("%s (%d failures)\n", bad ? "FAILED" : "ok", bad);
     return bad != 0;
 }

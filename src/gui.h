@@ -380,10 +380,11 @@ private:
         int     m_seltype, m_selop;             /* SEL_..., SELOP_... */
         int     m_wandtol;                      /* the Magic wand's, 0 - 100 */
         int     *m_selx, *m_sely, m_seln, m_selmax;     /* Free: the way so far */
-        BOOL    m_seldragged;
+        BOOL    m_seldragged, m_selpending;     /* the drag moved; and is not shown yet */
         int32   m_sellastx, m_sellasty;
         void    SelectPaint(int32 x, int32 y, int32 selected);
         void    SelectShape(struct SelArea *area);
+        void    SelectPending();
         BOOL    WandArea(int32 x, int32 y, struct SelArea *area);
         void    SetSelection(struct SelArea *area);
         void    MaskCopy(uint32 *clip, int32 x0, int32 y0, int32 x1, int32 y1);
@@ -948,7 +949,7 @@ public:
                 m_selx = m_sely = NULL;
                 m_seln = m_selmax = 0;
                 m_selop = SELOP_NEW;
-                m_seldragged = FALSE;
+                m_seldragged = m_selpending = FALSE;
                 m_brushmode = BRUSHM_NORMAL;
                 m_layerlist = NULL;
                 memset(m_layergad, 0, sizeof(m_layergad));

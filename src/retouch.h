@@ -2,6 +2,7 @@
 #define RETOUCH_H
 
 #include <stdint.h>
+#include "select.h"
 
 /* The Retouch tool: changes what is on the layer. Pixels are ARGB (not
    premultiplied), `stride` per row, w x h of them used. Plain C++ with no
@@ -33,8 +34,9 @@ void SmudgeStart(struct Smudge *s, const uint32_t *image, int stride, int w, int
 
 /* It moves from x0, y0 to x1, y1 in the image. strength 1 - 100: how far
    it drags the colours. box gets the part looked at, inclusive; 0 when
-   none of it is in the image. */
+   none of it is in the image. sel: only what is selected changes (NULL:
+   all). */
 int SmudgeMove(struct Smudge *s, uint32_t *image, int stride, int w, int h, int size, int strength,
-    int x0, int y0, int x1, int y1, int alpha, int box[4]);
+    int x0, int y0, int x1, int y1, int alpha, int box[4], const struct SelArea *sel = 0);
 
 #endif

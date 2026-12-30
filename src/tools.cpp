@@ -656,13 +656,10 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             uint32 b = m_sbase[y * SIZE + x], out;
             double ba = (b >> 24) / 255.0;
 
-            /* Nothing changes outside the selection; Smudge picks up what
-               is there as it was. */
+            /* Nothing changes outside the selection. */
             if (!Selected(x, y))
             {
                 m_sbuf[y * SIZE + x] = b;
-                if (m_mode == GADID_RETOUCH && m_rettype == RET_SMUDGE)
-                    m_slayer[y * SIZE + x] = b;
                 continue;
             }
             /* The gradient's pixels are ready. */
@@ -800,6 +797,7 @@ void CGUI :: CancelStroke()
     if (m_stroking && m_proj != NULL)
         StrokeEnd();
     m_stroking = FALSE;
+    SelectPending();
     m_selecting = FALSE;
 }
 
@@ -1034,7 +1032,7 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
             int a[4];
 
             if (SmudgeMove(&g_smudge, (uint32_t *)m_slayer, SIZE, iw, ih, m_pensize, m_retvalue[RET_SMUDGE],
-                m_slastx, m_slasty, x, y, m_alphamode, a))
+                m_slastx, m_slasty, x, y, m_alphamode, a, m_hassel ? &m_sel : NULL))
                 BoxAdd(&b, a[0], a[1], a[2], a[3]);
         }
         else
@@ -1324,6 +1322,7 @@ void CGUI :: ClearSelection()
 {
     m_hassel = FALSE;
     m_selecting = FALSE;
+    m_selpending = FALSE;
     SelFree(&m_sel);
     SelFree(&m_selbase);
 }
@@ -1350,7 +1349,23 @@ void CGUI :: SelectShape(struct SelArea *area)
     else
         IIntuition->DisplayBeep(NULL);
     SelFree(area);
-    PostRedraw();
+}
+
+/* The shape of the drag as far as it has come: made when it is shown,
+   not for every move of the mouse, as it takes time in a large picture. */
+void CGUI :: SelectPending()
+{
+    struct SelArea area;
+
+    if (!m_selpending)
+        return;
+    m_selpending = FALSE;
+    if (m_seltype == SEL_RECT ? SelRect(&area, m_startx, m_starty, m_sellastx, m_sellasty) :
+        m_seltype == SEL_ELLIPSE ? SelEllipse(&area, m_startx, m_starty, m_sellastx, m_sellasty) :
+        SelPath(&area, m_selx, m_sely, m_seln))
+        SelectShape(&area);
+    else
+        IIntuition->DisplayBeep(NULL);
 }
 
 /* The Magic wand: the pixels connected to x, y with its colour or one
@@ -1387,7 +1402,6 @@ BOOL CGUI :: WandArea(int32 x, int32 y, struct SelArea *area)
 void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
 {
     struct SelArea area;
-    BOOL ok = TRUE;
 
     if (!selected)
     {
@@ -1395,6 +1409,7 @@ void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
            Ctrl it stays). */
         if (m_selecting)
         {
+            SelectPending();
             m_selecting = FALSE;
             SelFree(&m_selbase);
             PostRedraw();
@@ -1404,7 +1419,14 @@ void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
     SelNone(&area);
     if (!m_selecting)
     {
-        uint32 keys = HeldKeys();
+        uint32 keys;
+
+        /* Ended by something else, such as an Undo from the keyboard:
+           nothing more until the next press. */
+        if (m_flooddown)
+            return;
+        m_flooddown = TRUE;
+        keys = HeldKeys();
 
         m_selop = (keys & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? SELOP_ADD :
             (keys & IEQUALIFIER_CONTROL) ? SELOP_TAKE : SELOP_NEW;
@@ -1430,6 +1452,7 @@ void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
                 SelectShape(&area);
             else
                 IIntuition->DisplayBeep(NULL);
+            PostRedraw();
         }
         if (m_seltype != SEL_FREE)
             return;
@@ -1440,11 +1463,7 @@ void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
         m_seldragged = TRUE;
     m_sellastx = x;
     m_sellasty = y;
-    if (m_seltype == SEL_RECT)
-        ok = SelRect(&area, m_startx, m_starty, x, y);
-    else if (m_seltype == SEL_ELLIPSE)
-        ok = SelEllipse(&area, m_startx, m_starty, x, y);
-    else
+    if (m_seltype == SEL_FREE)
     {
         if (m_seln >= m_selmax)
         {
@@ -1465,12 +1484,9 @@ void CGUI :: SelectPaint(int32 x, int32 y, int32 selected)
         m_sely[m_seln++] = y;
         if (!m_seldragged)
             return;
-        ok = SelPath(&area, m_selx, m_sely, m_seln);
     }
-    if (ok)
-        SelectShape(&area);
-    else
-        IIntuition->DisplayBeep(NULL);
+    m_selpending = TRUE;
+    PostRedraw();
 }
 
 /* What is copied from x0, y0 - x1, y1 without what is not selected. */
@@ -2108,7 +2124,7 @@ void CGUI :: CropToSelection()
     int32 x0, y0, x1, y1, w, h, ow, oh, y;
     int i, s, cur, oldstate = m_state, oldalpha = m_alphamode;
     BOOL ok = TRUE, nofont = FALSE;
-    char text[200];
+    char text[300];
 
     if (m_proj == NULL || m_proj->IsImage() || IsSharedDoc(m_proj))
         return;

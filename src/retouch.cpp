@@ -172,7 +172,7 @@ void SmudgeStart(struct Smudge *s, const uint32_t *image, int stride, int w, int
 }
 
 int SmudgeMove(struct Smudge *s, uint32_t *image, int stride, int w, int h, int size, int strength,
-    int x0, int y0, int x1, int y1, int alpha, int box[4])
+    int x0, int y0, int x1, int y1, int alpha, int box[4], const struct SelArea *sel)
 {
     int n = clamp(size, 1, SMUDGE_MAX), steps = abs(x1 - x0) > abs(y1 - y0) ? abs(x1 - x0) : abs(y1 - y0), k, i, j, c;
     int lx = x0 < x1 ? x0 : x1, hx = x0 < x1 ? x1 : x0, ly = y0 < y1 ? y0 : y1, hy = y0 < y1 ? y1 : y0;
@@ -198,7 +198,7 @@ int SmudgeMove(struct Smudge *s, uint32_t *image, int stride, int w, int h, int 
                 /* Some of what is here is picked up. */
                 for (c = 0; c < 4; c++)
                     have[c] = have[c] * keep + here[c] * (1.0f - keep);
-                if (x < 0 || y < 0 || x >= w || y >= h)
+                if (x < 0 || y < 0 || x >= w || y >= h || (sel != NULL && !SelHas(sel, x, y)))
                     continue;
                 /* Soft towards the pen's edge. */
                 d = 1.0f - (float)sqrt((i - mid) * (i - mid) + (j - mid) * (j - mid)) / r;
