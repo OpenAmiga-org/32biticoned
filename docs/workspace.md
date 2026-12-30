@@ -957,6 +957,7 @@ Each step is useful on its own.
       - The selected image from the normal one with one button: today
         it is Copy to Selected image, then Glow, its Default and Use in the
         Effects window (the OS4 selected look).
+        Grew into step 16 (user 2026-12-30).
       - Preview on the Workbench backdrop, at real size, with the
         label under the icon.
       - Size variants: one drawing, versions at 48, 64, 128 and 256
@@ -1063,6 +1064,74 @@ Each step is useful on its own.
     with iconed. docs/arexx.md is the proposed interface, sent to other
     developers for review; their comments decide what is built, and
     when (after step 14 or between its items).
+16. Styles for the selected image (user 2026-12-30): a larger piece of
+    work for later. Discussed, nothing decided, nothing built. It came
+    from "The selected image from the normal one with one button" (14e).
+    - What the user asked for:
+      - iconed comes with a handful of ready ways to make the selected
+        image. Users can define their own, from scratch or by copying
+        one that is there.
+      - One may hold any effect and any transformation.
+      - It can be applied to the current icon, or as a batch operation
+        to several icons.
+      - Copying the normal image is optional: in many icons the selected
+        image has the usual effect but is another drawing (the folder
+        opens, a paper fold is undone).
+    - Open questions of the user, with Claude's suggestions (none of
+      them decided):
+      - Should the original selected image be kept, so that another
+        scale or rotation can be applied to it later? Suggestion: make
+        it live. The drawing stays untouched; size, rotation, flip and
+        move, then the effects, are worked out for the previews and the
+        export, on all layers together (shared and text layers too).
+        That also gives one glow around the whole icon; today each layer
+        has its own, which falls on the layers below it. Today effects
+        are live, but transformations are written into the pixels (of a
+        text layer: into its settings) and leave shared layers out.
+      - How does it fit with the Batch, Effects and Transform windows,
+        combined or separate (combined might be messy)? Suggestion:
+        separate. Effects and Transform stay for single layers and the
+        drawing; a new Selected image window has the list, a preview,
+        the source of the drawing, and New, Copy and Edit (the ready
+        ones can only be copied); Batch gets one new entry with the same
+        list.
+      - What to call them: template, macro? Suggestion: style. Macro
+        sounds like recorded steps (and ARexx, step 15), template like a
+        file that a new icon starts from.
+      - How awkward is it to paint on the drawing without its live
+        transformation? Perhaps a live transformed layer should only be
+        edited on its own, without the other layers in view (user).
+        Suggestion: that suits a single transformed layer, which no
+        longer lines up with the others: the view shows it transformed,
+        with painting off, and the Edit button in the Layers panel opens
+        its drawing alone in a tab, as for a shared layer. When the whole image is transformed
+        the layers still line up, so they can stay in view, with a
+        Drawing / Result switch for the view (painting off in Result).
+        Painting on the transformed picture itself is not suggested: a
+        pixel on the screen would not be a pixel of the drawing.
+    - Questions still to answer:
+      - Live, or written into the pixels with a copy of the original
+        kept?
+      - Live transformations for the whole image only (single layers
+        perhaps later), for both from the start, or always edited alone?
+        Suggestion: the whole image only at first.
+      - Where the drawing comes from, per icon: the normal image, live,
+        so that the selected image follows its changes, or a drawing of
+        its own, which can start as a copy. Is that the choice wanted?
+      - A style is edited later: do the icons that use it change?
+        Suggestion: no, each icon keeps its own copy of the settings
+        until the style is applied again (by batch too); the other way
+        is as with shared layers.
+      - Where the user's own styles are kept: with iconed's settings,
+        in the project, or both? Suggestion: with iconed's settings.
+      - Which styles come with iconed? Suggestion: the AmigaOS 4 look
+        (darker, with a glow) as one of them.
+      - What to do when a glow does not fit inside the icon (today:
+        Default for Size in the Transform window)?
+    - To keep in mind: in many older icons the glow is already in the
+      selected image's pixels, so a style with a glow would add a second
+      one. They need the normal image as the source, or a drawing
+      without the glow.
 
 ## Later, depending on feedback
 
