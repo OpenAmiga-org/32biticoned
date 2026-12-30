@@ -1,4 +1,4 @@
-/* The Effects window: the live effects (colours, tint, brightness, bevel, outline, glow,
+/* The Effects window: the live effects (colours, tint, brightness, bevel, inner shadow, outline, glow,
    shadow and opacity) of the layers of the image you edit, shown live,
    with its own undo/redo. Modal to the main window. The effects are on
    the left, each with a switch; its values are there only while it is
@@ -43,27 +43,30 @@ enum
     FXID_OPACITYON, FXID_OPACITY, FXID_OPACITYDEF,
     FXID_TINTON, FXID_TINT, FXID_TINTCOLOUR, FXID_TINTDEF,
     FXID_BEVELON, FXID_BEVEL, FXID_BEVELSTRENGTH, FXID_BEVELANGLE, FXID_BEVELIN, FXID_BEVELDEF,
-    FXID_COLOURSON, FXID_HUE, FXID_SATURATION, FXID_CONTRAST, FXID_COLOURSDEF, FXID_COUNT
+    FXID_COLOURSON, FXID_HUE, FXID_SATURATION, FXID_CONTRAST, FXID_COLOURSDEF,
+    FXID_INNERON, FXID_INNER, FXID_INNERX, FXID_INNERY, FXID_INNERSOFT, FXID_INNERCOLOUR, FXID_INNERDEF, FXID_COUNT
 };
 
 /* The effects as the window lists them (in the order they are applied),
    with their switches. */
-enum {FXK_COLOURS, FXK_TINT, FXK_BRIGHT, FXK_BEVEL, FXK_OUTLINE, FXK_GLOW, FXK_SHADOW, FXK_OPACITY, FXK_NUM};
+enum {FXK_COLOURS, FXK_TINT, FXK_BRIGHT, FXK_BEVEL, FXK_INNER, FXK_OUTLINE, FXK_GLOW, FXK_SHADOW, FXK_OPACITY, FXK_NUM};
 static const struct {uint32_t bit; int on; const char *name;} fxkind[FXK_NUM] =
 {
     {LFX_COLOURS, FXID_COLOURSON, "Colours"},
     {LFX_TINT, FXID_TINTON, "Tint"},
     {LFX_BRIGHT, FXID_BRIGHTON, "Brightness"},
     {LFX_BEVEL, FXID_BEVELON, "Bevel"},
+    {LFX_INNER, FXID_INNERON, "Inner shadow"},
     {LFX_OUTLINE, FXID_OUTLINEON, "Outline"},
     {LFX_GLOW, FXID_GLOWON, "Glow"},
     {LFX_SHADOW, FXID_SHADOWON, "Shadow"},
     {LFX_OPACITY, FXID_OPACITYON, "Opacity (%)"}
 };
 /* The colour buttons, and their effects. */
-enum {FXC_SHADOW, FXC_OUTLINE, FXC_TINT, FXC_NUM};
+enum {FXC_SHADOW, FXC_OUTLINE, FXC_TINT, FXC_INNER, FXC_NUM};
 static const struct {int id, kind;} fxcolour[FXC_NUM] =
-    {{FXID_SHADOWCOLOUR, FXK_SHADOW}, {FXID_OUTLINECOLOUR, FXK_OUTLINE}, {FXID_TINTCOLOUR, FXK_TINT}};
+    {{FXID_SHADOWCOLOUR, FXK_SHADOW}, {FXID_OUTLINECOLOUR, FXK_OUTLINE}, {FXID_TINTCOLOUR, FXK_TINT},
+    {FXID_INNERCOLOUR, FXK_INNER}};
 
 #define FX_HISTORY 64
 /* The checkerboard square: twice the previews' (Settings). */
@@ -122,7 +125,9 @@ static BOOL FxSame(const struct LayerFx *a, const struct LayerFx *b)
         a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor &&
         a->p.bevel == b->p.bevel && a->p.bevelstrength == b->p.bevelstrength &&
         a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
-        a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast;
+        a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast &&
+        a->p.inner == b->p.inner && a->p.innerx == b->p.innerx && a->p.innery == b->p.innery &&
+        a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor;
 }
 
 static inline uint32_t FxPixel(const struct FxLayer *l, int k)
@@ -470,6 +475,7 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     struct FxLayer *l = &fx->layer[fx->sel];
     uint32_t color = l->hist[l->pos].p.shadowcolor;     /* f may be that entry */
     uint32_t ocolor = l->hist[l->pos].p.outlinecolor, tcolor = l->hist[l->pos].p.tintcolor;
+    uint32_t icolor = l->hist[l->pos].p.innercolor;
     uint32 v;
 
     FxReset(&f->p);
@@ -505,6 +511,15 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     f->p.saturation = (int32)v;
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_CONTRAST], &v);
     f->p.contrast = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_INNER], &v);
+    f->p.inner = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_INNERX], &v);
+    f->p.innerx = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_INNERY], &v);
+    f->p.innery = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_INNERSOFT], &v);
+    f->p.innersoft = (int32)v;
+    f->p.innercolor = icolor;
     f->on = 0;
     for (int k = 0; k < FXK_NUM; k++)
         if (FxChecked(gad[fxkind[k].on]))
@@ -597,6 +612,10 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
     FxAttr(fx, gad[FXID_BEVELSTRENGTH], win, FXK_BEVEL, SLIDER_Level, f->p.bevelstrength);
     FxAttr(fx, gad[FXID_BEVELANGLE], win, FXK_BEVEL, SLIDER_Level, f->p.bevelangle);
     FxAttr(fx, gad[FXID_BEVELIN], win, FXK_BEVEL, GA_Selected, f->p.bevelin != 0);
+    FxAttr(fx, gad[FXID_INNER], win, FXK_INNER, SLIDER_Level, f->p.inner);
+    FxAttr(fx, gad[FXID_INNERX], win, FXK_INNER, SLIDER_Level, f->p.innerx);
+    FxAttr(fx, gad[FXID_INNERY], win, FXK_INNER, SLIDER_Level, f->p.innery);
+    FxAttr(fx, gad[FXID_INNERSOFT], win, FXK_INNER, SLIDER_Level, f->p.innersoft);
     FxAttr(fx, gad[FXID_OUTLINE], win, FXK_OUTLINE, SLIDER_Level, f->p.outline);
     FxAttr(fx, gad[FXID_GLOW], win, FXK_GLOW, SLIDER_Level, f->p.glow);
     FxAttr(fx, gad[FXID_SHADOWX], win, FXK_SHADOW, SLIDER_Level, f->p.shadowx);
@@ -606,6 +625,7 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
     FxPen(fx, gad, win, FXC_SHADOW, f->p.shadowcolor);
     FxPen(fx, gad, win, FXC_OUTLINE, f->p.outlinecolor);
     FxPen(fx, gad, win, FXC_TINT, f->p.tintcolor);
+    FxPen(fx, gad, win, FXC_INNER, f->p.innercolor);
     for (int k = 0; k < FXK_NUM; k++)
         IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[fxkind[k].on], win, NULL,
             GA_Selected, (f->on & fxkind[k].bit) != 0, TAG_DONE);
@@ -652,6 +672,18 @@ static void FxPushFx(struct FxLayer *l, const struct LayerFx *f)
     l->top = l->pos;
 }
 
+/* An inner shadow never set (or none of it) starts where its Default
+   puts it, with no strength: at 0, 0 and sharp there would be nothing to
+   see at any strength. */
+static void FxInnerStart(struct LayerFx *f)
+{
+    if (f->p.inner == 0 && f->p.innerx == 0 && f->p.innery == 0 && f->p.innersoft == 0)
+    {
+        f->p.innerx = f->p.innery = FX_INNER_MOVE;
+        f->p.innersoft = FX_INNER_SOFT;
+    }
+}
+
 /* A shared layer: the effects not on show its file's values (again). */
 static void FxFileValues(struct FxState *fx, Object **gad, struct Window *win, struct LayerFx *f)
 {
@@ -660,6 +692,9 @@ static void FxFileValues(struct FxState *fx, Object **gad, struct Window *win, s
     if (!l->shared)
         return;
     LayerFxFill(f, &l->file);
+    /* (One that is on keeps its values, also all at 0.) */
+    if (!(f->on & LFX_INNER))
+        FxInnerStart(f);
     FxSet(fx, gad, win, f);
 }
 
@@ -868,6 +903,7 @@ void CGUI :: Effects()
             l->orig.p.shadowcolor = fx->color;
         FxTintStart(&l->orig, fx->color);
         FxBevelStart(&l->orig);
+        FxInnerStart(&l->orig);
         if (l->shared)
         {
             l->file = m_proj->GetLayer(i)->filefx[m_state];
@@ -876,10 +912,12 @@ void CGUI :: Effects()
                 l->file.p.shadowcolor = fx->color;
             FxTintStart(&l->file, fx->color);
             FxBevelStart(&l->file);
+            FxInnerStart(&l->file);
             l->orig = m_proj->GetLayer(i)->ownval[m_state];
             l->orig.p.size = 100;
             LayerFxFill(&l->orig, &l->file);
             FxBevelStart(&l->orig);
+            FxInnerStart(&l->orig);
         }
         l->hist[0] = l->orig;
         if (!l->hidden && LayerFxActive(m_proj->GetLayerFx(i, m_state)))
@@ -965,6 +1003,27 @@ void CGUI :: Effects()
                 CHILD_Label, LabelObject, LABEL_Text, "", LabelEnd,
             EndObject,
             LAYOUT_AddChild, FxButton(gad, FXID_BEVELDEF, "Default"),
+            CHILD_WeightedWidth, 0,
+            CHILD_WeightedHeight, 0,
+        EndObject),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, FxRowGroup(fx, gad, FXK_INNER, switchw, HGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_AddChild, FxSlider(gad, FXID_INNER, 0, 100, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Strength", LabelEnd,
+                LAYOUT_AddChild, FxSlider(gad, FXID_INNERX, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Horizontal", LabelEnd,
+                LAYOUT_AddChild, FxSlider(gad, FXID_INNERY, -FX_SHADOW_MAX, FX_SHADOW_MAX, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Vertical", LabelEnd,
+                LAYOUT_AddChild, FxSoftSlider(gad, FXID_INNERSOFT, FX_SOFT_MAX),
+                CHILD_Label, LabelObject, LABEL_Text, "Softness", LabelEnd,
+                LAYOUT_AddChild, FxColourButton(gad, FXID_INNERCOLOUR, m_pens[m_activepen]),
+                CHILD_Label, LabelObject, LABEL_Text, "Colour", LabelEnd,
+            EndObject,
+            LAYOUT_AddChild, FxButton(gad, FXID_INNERDEF, "Default"),
             CHILD_WeightedWidth, 0,
             CHILD_WeightedHeight, 0,
         EndObject),
@@ -1137,6 +1196,10 @@ void CGUI :: Effects()
                     case FXID_BEVELSTRENGTH:
                     case FXID_BEVELANGLE:
                     case FXID_BEVELIN:
+                    case FXID_INNER:
+                    case FXID_INNERX:
+                    case FXID_INNERY:
+                    case FXID_INNERSOFT:
                     case FXID_HUE:
                     case FXID_SATURATION:
                     case FXID_CONTRAST:
@@ -1151,6 +1214,7 @@ void CGUI :: Effects()
                     case FXID_TINTON:
                     case FXID_BEVELON:
                     case FXID_COLOURSON:
+                    case FXID_INNERON:
                         /* Off on a shared layer: its file's again. */
                         FxGet(fx, gad, &p);
                         FxFileValues(fx, gad, win, &p);
@@ -1210,8 +1274,9 @@ void CGUI :: Effects()
                     case FXID_SHADOWCOLOUR:
                     case FXID_OUTLINECOLOUR:
                     case FXID_TINTCOLOUR:
-                        /* The chosen layer's shadow, outline or tint
-                           colour, chosen in the colour window (it becomes the
+                    case FXID_INNERCOLOUR:
+                        /* The chosen layer's shadow, outline, tint or inner
+                           shadow colour, chosen in the colour window (it becomes the
                            current colour too): an undo step of that
                            layer. */
                         if (ColourWindow(fxwin))
@@ -1225,12 +1290,26 @@ void CGUI :: Effects()
                                 p.p.outlinecolor = c;
                             else if (id == FXID_TINTCOLOUR)
                                 p.p.tintcolor = c;
+                            else if (id == FXID_INNERCOLOUR)
+                                p.p.innercolor = c;
                             else
                                 p.p.shadowcolor = c;
                             FxPushFx(l, &p);
                             FxSet(fx, gad, win, &p);
                             fx->pv.dirty = TRUE;
                         }
+                        break;
+                    case FXID_INNERDEF:
+                        /* A black one from the top left. The colour goes
+                           into the history first, as the outline's. */
+                        FxGet(fx, gad, &p);
+                        p.p.inner = 75;
+                        p.p.innerx = p.p.innery = FX_INNER_MOVE;
+                        p.p.innersoft = FX_INNER_SOFT;
+                        p.p.innercolor = 0x000000;
+                        FxSet(fx, gad, win, &p);
+                        FxPushFx(&fx->layer[fx->sel], &p);
+                        fx->pv.dirty = TRUE;
                         break;
                     case FXID_OUTLINEDEF:
                         /* A thin black line. */
@@ -1315,6 +1394,8 @@ void CGUI :: Effects()
                         p.p.bevel = FX_BEVEL_SIZE;
                         p.p.bevelstrength = p.p.bevelangle = p.p.bevelin = 0;
                         p.p.hue = p.p.saturation = p.p.contrast = 0;
+                        p.p.inner = p.p.innerx = p.p.innery = p.p.innersoft = 0;
+                        FxInnerStart(&p);
                         FxSet(fx, gad, win, &p);
                         FxFileValues(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
@@ -1383,12 +1464,17 @@ void CGUI :: Effects()
             /* Nor the width a bevel starts with when that is all of it. */
             if (!(f.on & LFX_BEVEL) && f.p.bevel == FX_BEVEL_SIZE && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0)
                 f.p.bevel = 0;
+            /* Nor where an inner shadow starts. */
+            if (!(f.on & LFX_INNER) && f.p.inner == 0 && f.p.innerx == FX_INNER_MOVE && f.p.innery == FX_INNER_MOVE &&
+                f.p.innersoft == FX_INNER_SOFT)
+                f.p.innerx = f.p.innery = f.p.innersoft = 0;
             /* Nothing at all: stored as none, so that the project file
                needs no effects for it. */
             if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
                 f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0 && f.p.fade == 0 && f.p.tint == 0 &&
                 f.p.bevel == 0 && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0 &&
-                f.p.hue == 0 && f.p.saturation == 0 && f.p.contrast == 0))
+                f.p.hue == 0 && f.p.saturation == 0 && f.p.contrast == 0 &&
+                f.p.inner == 0 && f.p.innerx == 0 && f.p.innery == 0 && f.p.innersoft == 0))
                 memset(&f, 0, sizeof(f));
             if (FxSame(&f, was))
                 continue;

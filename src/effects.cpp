@@ -1,4 +1,5 @@
-/* Image effects: size, colours, tint, brightness, bevel, outline, glow and shadow. See effects.h. */
+/* Image effects: size, colours, tint, brightness, bevel, inner shadow,
+   outline, glow and shadow. See effects.h. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +46,10 @@ void FxReset(struct FxParams *p)
     p->hue = 0;
     p->saturation = 0;
     p->contrast = 0;
+    p->inner = 0;
+    p->innerx = p->innery = 0;
+    p->innersoft = 0;
+    p->innercolor = 0x000000;
 }
 
 static inline int clamp255(int v)
@@ -562,6 +567,43 @@ static void gaussblur(const float *in, float *out, int w, int h, const float *k,
     }
 }
 
+/* The radius of a blur of `soft` tenths (0: none), up to FX_BLUR_R. As
+   wide as three box blurs of radius v: sigma = sqrt(v (v + 1)). */
+static int softradius(int soft)
+{
+    double v = soft / 10.0;
+    int r = (int)ceil(3.0 * sqrt(v * (v + 1.0)));
+
+    return r > FX_BLUR_R ? FX_BLUR_R : r;
+}
+
+/* Its kernel into k[-r..r]; gives r. For a soft above 0. */
+static int softkernel(float *k, int soft)
+{
+    double v = soft / 10.0, sigma = sqrt(v * (v + 1.0)), sum = 0.0;
+    int x, r = softradius(soft);
+
+    for (x = -r; x <= r; x++)
+        sum += (k[x] = (float)exp(-(x * x) / (2.0 * sigma * sigma)));
+    for (x = -r; x <= r; x++)
+        k[x] = (float)(k[x] / sum);
+    return r;
+}
+
+/* How much of a pixel is inside the picture, 0 to 1: how solid it is
+   against the pixels around it, so that a half clear picture has its
+   edge where it ends. */
+static double cover(const uint32_t *img, int w, int h, int stride, int x, int y)
+{
+    int most = 0, i, j;
+
+    for (j = y > 0 ? y - 1 : 0; j <= y + 1 && j < h; j++)
+        for (i = x > 0 ? x - 1 : 0; i <= x + 1 && i < w; i++)
+            if ((int)(img[j * stride + i] >> 24) > most)
+                most = img[j * stride + i] >> 24;
+    return most > 0 ? (double)(img[y * stride + x] >> 24) / most : 0.0;
+}
+
 /* ---- bevel --------------------------------------------------------- */
 
 /* The blur that rounds the bevel's plate: softer for a wider edge. */
@@ -613,15 +655,8 @@ static int bevel(uint32_t *img, int w, int h, int stride, int size, int strength
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++)
         {
-            int most = 0, i2, j2;
-            double c = 0.0;
+            double c = cover(img, w, h, stride, x, y);
 
-            for (j2 = y > 0 ? y - 1 : 0; j2 <= y + 1 && j2 < h; j2++)
-                for (i2 = x > 0 ? x - 1 : 0; i2 <= x + 1 && i2 < w; i2++)
-                    if ((int)(img[j2 * stride + i2] >> 24) > most)
-                        most = img[j2 * stride + i2] >> 24;
-            if (most > 0)
-                c = (double)(img[y * stride + x] >> 24) / most;
             solid[y * w + x] = (float)(c - 0.5 + (c > 0.75 ? (c - 0.75) * 4.0 * r : 0.0));
         }
     /* Which places have something of an edge within reach (across, then
@@ -693,6 +728,58 @@ static int bevel(uint32_t *img, int w, int h, int stride, int size, int strength
     return 1;
 }
 
+/* ---- inner shadow -------------------------------------------------- */
+
+/* What is around the picture throws `color` onto it, `strength` percent
+   strong, moved by dx, dy and blurred by `soft` (tenths): as if the
+   picture lay deeper. The alpha stays. */
+static int inner(uint32_t *img, int w, int h, int stride, int strength, int dx, int dy, int soft, uint32_t color)
+{
+    float kern[2 * FX_BLUR_R + 1], *k = kern + FX_BLUR_R, *in, *tmp = NULL;
+    int x, y, s, r = soft > 0 ? softkernel(k, soft) : 0;
+    /* With a border as wide as the blur, for what is moved out. */
+    int ww = w + 2 * r, hh = h + 2 * r;
+
+    in = (float *)malloc((size_t)ww * hh * sizeof(float));
+    if (soft > 0)
+        tmp = (float *)malloc((size_t)ww * hh * sizeof(float));
+    if (in == NULL || (soft > 0 && tmp == NULL))
+    {
+        free(in); free(tmp);
+        return 0;
+    }
+    for (y = 0; y < hh; y++)
+        for (x = 0; x < ww; x++)
+        {
+            int sx = x - r - dx, sy = y - r - dy;
+
+            in[y * ww + x] = sx < 0 || sy < 0 || sx >= w || sy >= h ? 0.0f : (float)cover(img, w, h, stride, sx, sy);
+        }
+    if (soft > 0)
+    {
+        gaussblur(in, tmp, ww, hh, k, r, 1);
+        gaussblur(tmp, in, ww, hh, k, r, 0);
+    }
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+        {
+            uint32_t c = img[y * stride + x], out = c & 0xFF000000;
+            double m = (1.0 - in[(y + r) * ww + x + r]) * strength / 100.0;
+
+            if ((c >> 24) == 0)
+                continue;
+            for (s = 0; s < 24; s += 8)
+            {
+                int v = (c >> s) & 0xFF, t = (color >> s) & 0xFF;
+
+                out |= (uint32_t)clamp255((int)floor(v + (t - v) * m + 0.5)) << s;
+            }
+            img[y * stride + x] = out;
+        }
+    free(in); free(tmp);
+    return 1;
+}
+
 /* ---- shadow -------------------------------------------------------- */
 
 #define SHADOW_ALPHA 0.5    /* half transparent */
@@ -706,18 +793,7 @@ static int shadow(uint32_t *img, int w, int h, int stride, int dx, int dy, int s
     double cr = (color >> 16) & 0xFF, cg = (color >> 8) & 0xFF, cb = color & 0xFF;
 
     if (soft > 0)
-    {
-        /* As wide as three box blurs of radius v: sigma = sqrt(v (v + 1)). */
-        double v = soft / 10.0, sigma = sqrt(v * (v + 1.0)), sum = 0.0;
-
-        r = (int)ceil(3.0 * sigma);
-        if (r > FX_BLUR_R)
-            r = FX_BLUR_R;
-        for (x = -r; x <= r; x++)
-            sum += (k[x] = (float)exp(-(x * x) / (2.0 * sigma * sigma)));
-        for (x = -r; x <= r; x++)
-            k[x] = (float)(k[x] / sum);
-    }
+        r = softkernel(k, soft);
 
     mask = (float *)malloc((size_t)w * h * sizeof(float));
     if (soft > 0)
@@ -921,6 +997,8 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
             }
     if (p->bevel > 0 && p->bevelstrength > 0)
         ok = bevel(dst, w, h, stride, p->bevel, p->bevelstrength, p->bevelangle, p->bevelin);
+    if (ok && p->inner > 0 && (p->innerx != 0 || p->innery != 0 || p->innersoft > 0))
+        ok = inner(dst, w, h, stride, p->inner, p->innerx, p->innery, p->innersoft, p->innercolor);
     if (ok && p->outline > 0)
         ok = outline(dst, w, h, stride, p->outline, p->outlinecolor);
     if (ok && p->glow > 0)
@@ -947,6 +1025,7 @@ int LayerFxActive(const struct LayerFx *f)
         ((f->on & LFX_OPACITY) && f->p.fade > 0) ||
         ((f->on & LFX_TINT) && f->p.tint > 0) ||
         ((f->on & LFX_BEVEL) && f->p.bevel > 0 && f->p.bevelstrength > 0) ||
+        ((f->on & LFX_INNER) && f->p.inner > 0 && (f->p.innerx != 0 || f->p.innery != 0 || f->p.innersoft > 0)) ||
         ((f->on & LFX_COLOURS) && (f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0)) ||
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
@@ -958,7 +1037,8 @@ int LayerFxStored(const struct LayerFx *f)
         f->p.outline != 0 || f->p.outlinecolor != 0 || f->p.fade != 0 ||
         f->p.tint != 0 || f->p.tintcolor != 0 ||
         f->p.bevel != 0 || f->p.bevelstrength != 0 || f->p.bevelangle != 0 || f->p.bevelin != 0 ||
-        f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0;
+        f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0 ||
+        f->p.inner != 0 || f->p.innerx != 0 || f->p.innery != 0 || f->p.innersoft != 0 || f->p.innercolor != 0;
 }
 
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
@@ -996,6 +1076,14 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
         p->saturation = f->p.saturation;
         p->contrast = f->p.contrast;
     }
+    if (f->on & LFX_INNER)
+    {
+        p->inner = f->p.inner;
+        p->innerx = f->p.innerx;
+        p->innery = f->p.innery;
+        p->innersoft = f->p.innersoft;
+    }
+    p->innercolor = f->p.innercolor;
 }
 
 /* The values of the effects in bits: from src, or cleared (NULL). */
@@ -1042,6 +1130,14 @@ static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits
         f->p.saturation = p->saturation;
         f->p.contrast = p->contrast;
     }
+    if (bits & LFX_INNER)
+    {
+        f->p.inner = p->inner;
+        f->p.innerx = p->innerx;
+        f->p.innery = p->innery;
+        f->p.innersoft = p->innersoft;
+        f->p.innercolor = p->innercolor;
+    }
 }
 
 void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct LayerFx *own)
@@ -1055,7 +1151,7 @@ void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct 
 
 void LayerFxFill(struct LayerFx *f, const struct LayerFx *file)
 {
-    uint32_t color = file->p.shadowcolor, ocolor = file->p.outlinecolor, tcolor = file->p.tintcolor;
+    uint32_t color = file->p.shadowcolor, ocolor = file->p.outlinecolor, tcolor = file->p.tintcolor, icolor = file->p.innercolor;
     int bsize = file->p.bevel;
 
     fxvalues(f, file, ~f->on & file->on);
@@ -1068,6 +1164,8 @@ void LayerFxFill(struct LayerFx *f, const struct LayerFx *file)
         f->p.outlinecolor = ocolor;
     if (!(f->on & LFX_TINT))
         f->p.tintcolor = tcolor;
+    if (!(f->on & LFX_INNER))
+        f->p.innercolor = icolor;
     if (!(f->on & LFX_BEVEL) && f->p.bevel == 0)
         f->p.bevel = bsize;
 }
@@ -1101,14 +1199,7 @@ int FxReach(const struct FxParams *pp)
         sx = p.shadowx < 0 ? -p.shadowx : p.shadowx;
         sy = p.shadowy < 0 ? -p.shadowy : p.shadowy;
         if (p.shadowsoft > 0)
-        {
-            /* The blur's radius, as shadow() works it out. */
-            double v = p.shadowsoft / 10.0;
-
-            blur = (int)ceil(3.0 * sqrt(v * (v + 1.0)));
-            if (blur > FX_BLUR_R)
-                blur = FX_BLUR_R;
-        }
+            blur = softradius(p.shadowsoft);
         /* The shadow is made from the picture with its glow, so the two
            reaches add up. */
         r += (sx > sy ? sx : sy) + blur;
@@ -1118,6 +1209,16 @@ int FxReach(const struct FxParams *pp)
        blur's and one for the slope. */
     if (p.bevel > 0 && p.bevelstrength > 0 && r < p.bevel + 3 + bevelblur(p.bevel))
         r = p.bevel + 3 + bevelblur(p.bevel);
+    /* Nor does the inner shadow: its move, its blur and the pixels around
+       one. */
+    if (p.inner > 0 && (p.innerx != 0 || p.innery != 0 || p.innersoft > 0))
+    {
+        sx = p.innerx < 0 ? -p.innerx : p.innerx;
+        sy = p.innery < 0 ? -p.innery : p.innery;
+        sx = (sx > sy ? sx : sy) + softradius(p.innersoft) + 1;
+        if (r < sx)
+            r = sx;
+    }
     return r;
 }
 
@@ -1145,6 +1246,11 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[16] = (uint32_t)f->p.hue;
     v[17] = (uint32_t)f->p.saturation;
     v[18] = (uint32_t)f->p.contrast;
+    v[19] = (uint32_t)f->p.inner;
+    v[20] = (uint32_t)f->p.innerx;
+    v[21] = (uint32_t)f->p.innery;
+    v[22] = (uint32_t)f->p.innersoft;
+    v[23] = f->p.innercolor;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -1187,4 +1293,9 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
     f->p.hue = inrange((int32_t)v[16], -FX_ANGLE_MAX, FX_ANGLE_MAX);
     f->p.saturation = inrange((int32_t)v[17], -100, 100);
     f->p.contrast = inrange((int32_t)v[18], -100, 100);
+    f->p.inner = inrange((int32_t)v[19], 0, 100);
+    f->p.innerx = inrange((int32_t)v[20], -FX_SHADOW_MAX, FX_SHADOW_MAX);
+    f->p.innery = inrange((int32_t)v[21], -FX_SHADOW_MAX, FX_SHADOW_MAX);
+    f->p.innersoft = inrange((int32_t)v[22], 0, FX_SOFT_MAX);
+    f->p.innercolor = v[23] & 0xFFFFFF;
 }

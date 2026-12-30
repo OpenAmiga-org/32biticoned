@@ -20,7 +20,9 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
         a->p.tint == b->p.tint && a->p.tintcolor == b->p.tintcolor &&
         a->p.bevel == b->p.bevel && a->p.bevelstrength == b->p.bevelstrength &&
         a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
-        a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast;
+        a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast &&
+        a->p.inner == b->p.inner && a->p.innerx == b->p.innerx && a->p.innery == b->p.innery &&
+        a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor;
 }
 
 int main()
@@ -94,6 +96,11 @@ int main()
     b.p.hue = 400;
     b.p.saturation = -101;
     b.p.contrast = 999;
+    b.p.inner = 101;
+    b.p.innerx = -99;
+    b.p.innery = 99;
+    b.p.innersoft = 41;
+    b.p.innercolor = 0xFF123456;
     b.p.tintcolor = 0xFF445566;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
@@ -103,6 +110,7 @@ int main()
     CHECK(b.p.tint == 0 && b.p.tintcolor == 0x445566, "tint clamped");
     CHECK(b.p.bevel == FX_BEVEL_MAX && b.p.bevelstrength == 100 && b.p.bevelangle == -179 && b.p.bevelin == 1, "bevel clamped");
     CHECK(b.p.hue == 180 && b.p.saturation == -100 && b.p.contrast == 100, "colours clamped");
+    CHECK(b.p.inner == 100 && b.p.innerx == -16 && b.p.innery == 16 && b.p.innersoft == 40 && b.p.innercolor == 0x123456, "inner shadow clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -212,6 +220,13 @@ int main()
             p.hue = (t % 5) * 40 - 80;
             p.saturation = (t % 3) * 50 - 50;
             p.contrast = (t % 4) * 40 - 60;
+            p.inner = (t % 3) * 45;
+            p.innerx = t % 33 - 16;
+            p.innery = 16 - (t * 5) % 33;
+            p.innersoft = (t * 11) % (FX_SOFT_MAX + 1);
+            p.innercolor = 0x80FF20;
+            if (t % 5 == 4)
+                p.bevel = 0;
             if (t >= 30)
                 p.outline = p.glow = p.shadowx = p.shadowy = p.shadowsoft = 0;  /* its own reach */
             FxApply(src, full, 80, 80, 80, &p);
@@ -381,6 +396,66 @@ int main()
         CHECK(b.p.bevel == 0 && !LayerFxActive(&b), "without its words: none");
         a.p.bevelstrength = 0;
         CHECK(!LayerFxActive(&a), "strength 0: nothing");
+    }
+
+    /* Inner shadow: from the side it is moved from, inside only. */
+    {
+        uint32_t src[32 * 32], dst[32 * 32];
+        int i, bad, x, y;
+
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = i % 32 >= 6 && i % 32 < 26 && i / 32 >= 6 && i / 32 < 26 ? 0xFF808080 : 0;
+        memset(&a, 0, sizeof(a));
+        FxReset(&a.p);
+        a.p.inner = 50;
+        a.p.innerx = 3;
+        LayerFxParams(&a, &p);
+        CHECK(p.inner == 0 && !LayerFxActive(&a) && LayerFxStored(&a), "inner shadow off: kept, not used");
+        a.on = LFX_INNER;
+        CHECK(LayerFxActive(&a) && LayerFxReach(&a) == 4, "inner shadow active, its reach");
+        LayerFxParams(&a, &p);
+        CHECK(FxApply(src, dst, 32, 32, 32, &p), "FxApply inner shadow");
+        for (bad = 0, y = 0; y < 32; y++)
+            for (x = 0; x < 32; x++)
+                bad += dst[y * 32 + x] != (src[y * 32 + x] == 0 ? 0 : x < 9 ? 0xFF404040 : 0xFF808080);
+        CHECK(bad == 0, "sharp, 3 to the right: the left 3 columns");
+        p.innerx = 0;
+        CHECK(FxApply(src, dst, 32, 32, 32, &p) && memcmp(src, dst, sizeof(src)) == 0, "no move, no softness: nothing");
+        p.innersoft = 20;
+        p.inner = 100;
+        p.innercolor = 0xFFFFFF;
+        FxApply(src, dst, 32, 32, 32, &p);
+        for (bad = 0, y = 0; y < 32; y++)
+            for (x = 0; x < 32; x++)
+                bad += (dst[y * 32 + x] >> 24) != (src[y * 32 + x] >> 24) || dst[y * 32 + x] != dst[x * 32 + y] ||
+                    dst[y * 32 + x] != dst[y * 32 + 31 - x];
+        CHECK(bad == 0, "a glow: the same all round, the alpha stays");
+        CHECK(G(dst, 6, 15) > 170 && G(dst, 6, 15) > G(dst, 8, 15) && G(dst, 8, 15) > G(dst, 10, 15) && G(dst, 15, 15) < 132, "fades inwards");
+        /* A picture that fills the icon, half clear: its edge is the
+           icon's, and moved out it leaves nothing on the other side. */
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = 0x80808080;
+        p.innercolor = 0;
+        p.innerx = p.innery = 14;
+        p.innersoft = 10;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(dst[0] == 0x80000000 && dst[31 * 32 + 31] == 0x80808080 && dst[20 * 32 + 31] == 0x80808080, "half clear, to the icon's edge");
+        p.outline = 1;
+        p.outlinecolor = 0x0000FF;
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = i % 32 >= 6 && i % 32 < 26 && i / 32 >= 6 && i / 32 < 26 ? 0xFF808080 : 0;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(dst[5 * 32 + 15] == 0xFF0000FF, "the outline keeps its colour");
+        a.p.innery = -5;
+        a.p.innersoft = 13;
+        a.p.innercolor = 0x12AB34;
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "inner shadow round trip");
+        LayerFxUnpack(&b, buf, 19);
+        CHECK(b.p.inner == 0 && !LayerFxActive(&b), "without its words: none");
+        a.p.innerx = a.p.innery = a.p.innersoft = 0;
+        CHECK(!LayerFxActive(&a), "not moved, not soft: nothing");
     }
 
     /* Colours: greys and the lightness stay for hue and saturation. */

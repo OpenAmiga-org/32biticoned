@@ -37,7 +37,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
    @{" Effects            " LINK Effects}  Colours, tint, brightness, bevel,
-                           outline, glow, shadow, opacity
+                           inner shadow, outline, glow,
+                           shadow, opacity
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
    @{" Undo and redo      " LINK Undo}  Taking changes back
@@ -1229,8 +1230,8 @@ what it did and names the icons it left out or could not change.
                     many of the icons have each (icons without it are
                     named at the end), on the normal image, the
                     selected one or both. Each effect (Colours,
-                    Tint, Brightness, Bevel, Outline, Glow, Shadow,
-                    Opacity) is left as it is, set to the values given, or turned off; changing a value
+                    Tint, Brightness, Bevel, Inner shadow, Outline,
+                    Glow, Shadow, Opacity) is left as it is, set to the values given, or turned off; changing a value
                     sets it. Only icons with a .iced file have layers
                     with effects: use Make layered first.
                     A @{"shared layer" LINK Shared} is changed only when
@@ -1347,6 +1348,17 @@ layer: there it goes back to the file's settings).
                 held down. The picture's shape stays as it is, and the
                 outline, glow and shadow keep their colours. On a thin
                 shape, such as small text, use a small size.
+   @{b}Inner shadow@{ub} A shadow inside the picture, along its edges, as
+                if the picture were cut out and lay deeper; holes in
+                it get one too. @{b}Strength@{ub} goes from 0 (none) to
+                100%. @{b}Horizontal@{ub} and @{b}Vertical@{ub} move it,
+                up to 16 pixels: to the right and down it comes from the
+                top left. @{b}Softness@{ub} blurs it (0.0 to 4.0). With
+                both at 0 it goes all the way round, and in a light
+                @{b}Colour@{ub} it is an inner glow. The Colour button
+                works as the shadow's (below); a layer with no inner
+                shadow yet starts in black. The picture's shape stays,
+                and the outline, glow and shadow keep their colours.
    @{b}Outline@{ub}      A line around the picture, outside it, in a
                 colour of its own: @{b}Width@{ub} 1 to 4 pixels (0
                 is none). Its edges are smooth, so curves stay round.
@@ -1373,7 +1385,8 @@ layer: there it goes back to the file's settings).
                 colour you choose there is the chosen layer's shadow
                 colour and also the current colour of the main
                 window. Close the window to go back to the effects.
-                Each layer has its own shadow, outline and tint colour; a
+                Each layer has its own shadow, inner shadow, outline
+                and tint colour; a
                 layer with no effects yet starts with the current
                 colour for its shadow.
 
@@ -1389,6 +1402,8 @@ Each effect has a @{b}Default@{ub} button:
    - Brightness: back to 0.
    - Bevel: a raised edge, 4 pixels wide at 75%, lit from the top
      left.
+   - Inner shadow: a black one from the top left, 2 pixels to the right
+     and down, softness 2.0, at 75%.
    - Outline: a thin black line (1 pixel), switched on.
    - Glow: the look of the AmigaOS 4 selected images (every colour
      84 darker and a 5 pixel glow), measured on the icons that come
@@ -1398,8 +1413,8 @@ Each effect has a @{b}Default@{ub} button:
    - Opacity: back to 100%.
 
 The effects are applied in that order: colours, tint,
-brightness, bevel, outline, glow, shadow, opacity. So the first four do
-not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
+brightness, bevel, inner shadow, outline, glow, shadow, opacity. So the
+first five do not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
 opacity fades all of them.
 
 The buttons at the bottom:
@@ -1884,6 +1899,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Icon data         " LINK IconData}
    @{"Icon size         " LINK IconSize}
    @{"Icon type         " LINK IconData}
+   @{"Inner shadow      " LINK Effects}
    @{"Installation      " LINK Intro}
    @{"Keyboard          " LINK Keys}
    @{"Layers            " LINK Layers}

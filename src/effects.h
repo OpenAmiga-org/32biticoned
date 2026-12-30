@@ -1,8 +1,8 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
-/* Image effects: size, colours, tint, brightness, bevel, outline, glow,
-   shadow and opacity, applied in that order to an ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
+/* Image effects: size, colours, tint, brightness, bevel, inner
+   shadow, outline, glow, shadow and opacity, applied in that order to an ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
    Amiga calls, so it can be tested on any machine. */
 
 #include <stdint.h>
@@ -17,6 +17,8 @@
 #define FX_OUTLINE_MAX  4   /* outline width in pixels */
 #define FX_BEVEL_MAX    8   /* bevel width in pixels */
 #define FX_BEVEL_SIZE   4   /* and what it starts with */
+#define FX_INNER_MOVE   2   /* what the inner shadow starts with: right */
+#define FX_INNER_SOFT   20  /* and down, and its softness */
 
 struct FxParams
 {
@@ -24,7 +26,8 @@ struct FxParams
     int glow;       /* glow width in pixels, 0 = no glow */
     int size;       /* percent, 100 = unchanged */
     int shadowx, shadowy;   /* shadow offset in pixels */
-    int shadowsoft;         /* shadow softness in tenths, 0 = sharp */
+    int shadowsoft;         /* shadow softness in tenths, 0 = sharp; no
+                               shadow when these three are all 0 */
     uint32_t shadowcolor;   /* 0x00RRGGBB */
     int outline;            /* outline width in pixels, 0 = none */
     uint32_t outlinecolor;  /* 0x00RRGGBB */
@@ -42,7 +45,11 @@ struct FxParams
                                is, 100 twice as strong */
     int contrast;           /* -100 all middle grey, 0 as it is, 100
                                three times as far from middle grey */
-    /* No shadow when the offset and the softness are all 0. */
+    int inner;              /* the inner shadow's strength, percent */
+    int innerx, innery;     /* moved in by this many pixels */
+    int innersoft;          /* softness in tenths; none when these three
+                               are all 0 */
+    uint32_t innercolor;    /* 0x00RRGGBB; a light one is an inner glow */
 };
 
 /* The AmigaOS 4 selected-image look (measured on the stock icons). */
@@ -110,7 +117,8 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
 #define LFX_TINT        32
 #define LFX_BEVEL       64
 #define LFX_COLOURS     128 /* hue, saturation, contrast */
-#define LFX_ALL         255
+#define LFX_INNER       256
+#define LFX_ALL         511
 
 struct LayerFx
 {
@@ -144,10 +152,11 @@ int LayerFxReach(const struct LayerFx *f);
 /* In project files: LFX_WORDS 32 bit big endian numbers (the switches,
    brightness, glow, shadow x, y, softness, colour, outline width,
    outline colour, fade, tint, tint colour, bevel, its strength, angle
-   and direction, hue, saturation, contrast; from the outline on since 2.0 beta 3). Unpack takes `n`
+   and direction, hue, saturation, contrast, the inner shadow's strength, x,
+   y, softness and colour; from the outline on since 2.0 beta 3). Unpack takes `n`
    words, as many as the file has: missing ones are 0 and extra ones are
    left out; values out of range are brought into it. */
-#define LFX_WORDS       19
+#define LFX_WORDS       24
 void LayerFxPack(const struct LayerFx *f, uint8_t *out);
 void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
 

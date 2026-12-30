@@ -995,6 +995,12 @@ Each step is useful on its own.
         Saturation -100 is that. Applied first, before the tint; per
         image, on shared layers too, and in Batch > Effects.
       - Inner shadow and inner glow.
+        (Done 2026-12-30, as decided by the user) One effect, Inner
+        shadow, with Strength, Horizontal, Vertical, Softness and Colour:
+        a light colour with no offset is an inner glow. After the bevel,
+        before the outline; the picture's shape stays. Default is black
+        from the top left (2 right, 2 down, softness 2.0, 75%); per
+        image, on shared layers too, and in Batch > Effects.
       - Gloss: a soft white shine over the upper half.
     - 14c. Layers:
       - ★ (Done 2026-12-29, as decided by the user) Opacity per layer: a
@@ -1084,7 +1090,7 @@ Each step is useful on its own.
         drawing stays untouched where it is opaque; like the glow, the
         line shows through where the picture is partly clear).
         Order: brightness, outline, glow, shadow (today: colours,
-        tint, brightness, bevel, outline, glow, shadow, opacity), so the glow and the
+        tint, brightness, bevel, inner shadow, outline, glow, shadow, opacity), so the glow and the
         shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,

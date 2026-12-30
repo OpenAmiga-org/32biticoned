@@ -41,8 +41,8 @@ The source code, test versions and bug reports are at
   data (type, default tool, tool types, position).
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
-- Live effects per layer (colours, tint, brightness, bevel, outline,
-  glow, shadow, opacity) and a Transform window (size, rotation, flips, moves).
+- Live effects per layer (colours, tint, brightness, bevel, inner
+  shadow, outline, glow, shadow, opacity) and a Transform window (size, rotation, flips, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -231,7 +231,7 @@ effects). Each effect has a switch that keeps its settings while it is
 off; its sliders are shown only while it is on. The Layer chooser
 picks the layer the sliders work on: the window starts with each
 layer's effects, and each layer has its own Undo while the window is
-open and its own shadow, outline and tint colours. Hidden layers are
+open and its own shadow, inner shadow, outline and tint colours. Hidden layers are
 left out: they are not shown, offered or changed.
 
 - Colours: Hue (-180 to 180) turns all the colours of the picture
@@ -251,6 +251,14 @@ left out: they are not shown, offered or changed.
   Pressed in swaps light and dark. The picture's shape stays, and the
   outline, glow and shadow keep their colours. Its Default button gives
   a 4 pixel edge at 75%, lit from the top left.
+- Inner shadow: a shadow inside the picture along its edges, as if it
+  were cut out and lay deeper. Strength (0 to 100%), Horizontal and
+  Vertical (up to 16 pixels), Softness (0.0 to 4.0) and a colour of its
+  own (Colour button, as for the shadow). With no offset it goes all the
+  way round, and in a light colour it is an inner glow. The picture's
+  shape stays, and the outline, glow and shadow keep their colours. Its
+  Default button gives a black one from the top left (2 pixels, softness
+  2.0, 75%).
 - Outline: a line 1 to 4 pixels wide around the picture, outside it,
   with smooth edges, in a colour of its own (Colour button, as for the
   shadow); its Default button gives a thin black line.
@@ -273,8 +281,8 @@ left out: they are not shown, offered or changed.
   overlays. The layer fades as one, with its outline, glow and shadow.
 
 The effects are applied in that order (colours, tint,
-brightness, bevel, outline, glow, shadow, opacity), so the first four
-do not change the outline or the glow, the glow goes around the outline, both cast a
+brightness, bevel, inner shadow, outline, glow, shadow, opacity), so
+the first five do not change the outline or the glow, the glow goes around the outline, both cast a
 shadow too, and the opacity fades all of them. The Undo and Redo
 buttons (the same images as in the toolbox) step through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
@@ -363,6 +371,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Bevel effect: a light and a dark edge that make a layer look raised
   or pressed in, with a size, a strength and the light's angle (also
   in Batch > Effects).
+- Inner shadow effect: a shadow inside a layer's edges, or an inner glow
+  in a light colour (also in Batch > Effects).
 - The Effects window has the effects on the left and the previews on
   the right; an effect's sliders are shown only while it is ticked.
 - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch
