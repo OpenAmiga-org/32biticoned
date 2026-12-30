@@ -460,7 +460,7 @@ struct Pen CGUI :: CurrentPen()
     if (m_mode == GADID_RETOUCH)
     {
         /* Soft, and once in each place, however often it passes. */
-        pen.type = PEN_AIR;
+        pen.type = PEN_RETOUCH;
         pen.value = m_retvalue[m_rettype];
     }
     return pen;

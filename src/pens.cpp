@@ -133,7 +133,7 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
     if (!Clip(box, lesser(ax, bx), lesser(ay, by), greater(ax, bx), greater(ay, by), r + 1, w, h))
         return 0;
     /* The most the pen gives. */
-    if (pen->type == PEN_AIR || pen->type == PEN_MARKER)
+    if (pen->type == PEN_AIR || pen->type == PEN_MARKER || pen->type == PEN_RETOUCH)
         full = (int)(pen->value / 100.0 * 255.0 + 0.5);
     for (y = box[1]; y <= box[3]; y++)
         for (x = box[0]; x <= box[2]; x++)
@@ -153,6 +153,10 @@ int PenSegment(unsigned char *mask, int stride, int w, int h, const struct Pen *
                 break;
             case PEN_AIR:
                 c = Fade(d, r, 1.0) * pen->value / 100.0;
+                break;
+            case PEN_RETOUCH:
+                /* The pixels nearest the middle of an even pen are beside it. */
+                c = lesser(Fade(d, r, 1.0) / Fade(o * M_SQRT2, r, 1.0), 1.0) * pen->value / 100.0;
                 break;
             case PEN_MARKER:
                 c = lesser(greater(r + 0.5 - d, 0.0), 1.0) * pen->value / 100.0;

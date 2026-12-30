@@ -13,6 +13,9 @@
    0 is returned, with nothing drawn, when none of it is in the mask. */
 
 enum {PEN_PEN, PEN_SOFT, PEN_AIR, PEN_MARKER, PEN_CALLIGRAPHY, PEN_DITHER, PEN_NUM};
+/* Not in the list: the Retouch tool's. As the Airbrush, but its middle has
+   the full strength in even sizes too. */
+#define PEN_RETOUCH PEN_NUM
 
 struct Pen
 {
