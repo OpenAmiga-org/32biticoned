@@ -1229,6 +1229,9 @@ Each step is useful on its own.
       selected image's pixels, so a style with a glow would add a second
       one. They need the normal image as the source, or a drawing
       without the glow.
+17. A separate shell tool without a GUI that makes and changes icons
+    for scripts, from the same source files (user 2026-12-31). Planned
+    in docs/icontool.md, with open questions; nothing built.
 
 ## Later, depending on feedback
 
