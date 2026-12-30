@@ -23,6 +23,7 @@ everything with its layers in an .iced file to go on with later.
    @{" The paint tools    " LINK Tools}  Freehand, shapes, fill, eraser...
    @{" Pen size           " LINK Pen}  Pen size and anti-alias
    @{" Fill               " LINK Fill}  Filling an area of one colour
+   @{" Gradient           " LINK Gradient}  From one colour to another
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
    @{" The view           " LINK View}  Zoom, grid, scrolling, moving
    @{" Icon size          " LINK IconSize}  The icon's width and height
@@ -95,7 +96,8 @@ iconed opens one window on Workbench, or on a screen of its own (see
    @{b}Right@{ub}    The choice of image to edit and the two previews
             (see @{"The two images" LINK Images}), then the tool's
             options (the @{"pen size" LINK Pen}, the Select tool's
-            @{"buttons" LINK Copy} or the Fill tool's @{"tolerance" LINK Fill}) and the
+            @{"buttons" LINK Copy}, the Fill tool's @{"tolerance" LINK Fill} or the
+            @{"Gradient" LINK Gradient} tool's shape and end colour) and the
             @{"Layers" LINK Layers} panel.
 
    @{b}Bottom@{ub}   The @{"colours" LINK Colours}: palette, colour
@@ -335,6 +337,9 @@ the left mouse button. They paint with the current colour (see
                       20 points).
    @{b}Fill@{ub}               Click an area of one colour to give it the
                       current colour. See @{"Fill" LINK Fill}.
+   @{b}Gradient@{ub}           Drag from its start to its end: from the
+                      current colour to a second one. See
+                      @{"Gradient" LINK Gradient}.
    @{b}Brush@{ub}              Paints with the copied picture. See
                       @{"Select and copy" LINK Copy}.
    @{b}Pick colour@{ub}        Click a pixel to make its colour the
@@ -393,6 +398,36 @@ or to fill a shaded area.
 
 A current colour with alpha 0 makes the area transparent. While you
 edit the @{"alpha channel" LINK Alpha} only the alpha is compared and changed.
+
+@ENDNODE
+
+@NODE Gradient "Gradient"
+
+@{b}Gradient@{ub}
+
+Press with the Gradient tool where the gradient starts, drag, and
+release where it ends; a dashed line shows its direction. It goes from
+the current colour at the start to the @{b}End colour@{ub}. Before the start
+everything has the first colour, after the end the last one. The start
+and the end may lie outside the icon. One Undo takes it back; a click
+without dragging does nothing.
+
+Below the previews:
+
+   @{b}Shape@{ub}        Linear: along the line you drag. Radial: around its
+                start, as far as the line is long.
+   @{b}End colour@{ub}   Click it to choose the colour in the Colour window.
+                The current colour and the palette stay as they are.
+
+The gradient colours what is on the current layer: every pixel keeps
+its own transparency, so a shape stays that shape, with its smooth
+edges. On an empty layer it fills everything. With a selection it stays
+inside it; an empty selected area is filled.
+
+Both colours have their own alpha: for a fade, give the end colour
+alpha 0. It makes pixels more transparent, never more solid. To fade
+out a picture and keep its colours, use the tool while you edit the
+@{"alpha channel" LINK Alpha}: then only the alpha changes.
 
 @ENDNODE
 
@@ -1674,6 +1709,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Fill              " LINK Fill}
    @{"Fonts             " LINK Text}
    @{"Glow              " LINK Effects}
+   @{"Gradient          " LINK Gradient}
    @{"Grid              " LINK View}
    @{"Icon data         " LINK IconData}
    @{"Icon size         " LINK IconSize}

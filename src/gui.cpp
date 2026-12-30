@@ -372,7 +372,7 @@ BOOL CGUI :: ColourWindow(Object *refwin)
         IExec->Wait(sigmask | othersig | m_sigmask);
         /* Keep the other windows' messages flowing (refreshes). */
         DrainBlocked(colwin);
-        while (IIntuition->IDoMethod(refwin, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
+        while (refwin != m_win && IIntuition->IDoMethod(refwin, WM_HANDLEINPUT, &code) != WMHI_LASTMSG)
             ;
         while ((result = IIntuition->IDoMethod(colwin, WM_HANDLEINPUT, &code)) != WMHI_LASTMSG)
         {
@@ -397,6 +397,43 @@ BOOL CGUI :: ColourWindow(Object *refwin)
     Block(FALSE);
     SyncColors();
     return TRUE;
+}
+
+/* The Colour window over the main window for another colour than the
+   current one: the current colour and the palette are as they were
+   afterwards. TRUE when it could be opened. */
+BOOL CGUI :: OtherColour(uint32 *col)
+{
+    uint32 pal[COLORS][3];
+    int i, pen = m_activepen, red = m_red, green = m_green, blue = m_blue, alpha = m_alpha;
+    BOOL ok;
+
+    for (i = 0; i < COLORS; i++)
+        IGraphics->GetRGB32(m_s->ViewPort.ColorMap, m_pens[i], 1, pal[i]);
+    /* The window starts with it: with the palette's entry of that colour,
+       or for now in the current one's place. */
+    for (i = 0; i < COLORS; i++)
+        if ((pal[i][0] >> 24) == ((*col >> 16) & 0xFF) && (pal[i][1] >> 24) == ((*col >> 8) & 0xFF) &&
+            (pal[i][2] >> 24) == (*col & 0xFF))
+            break;
+    m_activepen = i < COLORS ? i : pen;
+    SetRedComponent((*col >> 16) & 0xFF);
+    SetGreenComponent((*col >> 8) & 0xFF);
+    SetBlueComponent(*col & 0xFF);
+    SetAlphaComponent(*col >> 24);
+    UpdateColor();
+    if ((ok = ColourWindow(m_win)))
+        *col = (uint32)(m_alpha & 0xFF) << 24 | (uint32)(m_red & 0xFF) << 16 | (uint32)(m_green & 0xFF) << 8 |
+            (uint32)(m_blue & 0xFF);
+    for (i = 0; i < COLORS; i++)
+        IGraphics->SetRGB32(&m_s->ViewPort, m_pens[i], pal[i][0], pal[i][1], pal[i][2]);
+    m_activepen = pen;
+    SetRedComponent(red);
+    SetGreenComponent(green);
+    SetBlueComponent(blue);
+    SetAlphaComponent(alpha);
+    SyncColors();
+    return ok;
 }
 
 /* While painting on a layer with effects, they are worked out at most
@@ -1576,7 +1613,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE,
         GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE,
-        GADID_ERASER, GADID_BRUSH, GADID_FLOOD
+        GADID_ERASER, GADID_BRUSH, GADID_FLOOD, GADID_GRADTOOL
     };
     struct Window *win;
     /* 5: an icon whose current layer is shared (read-only here): only
@@ -1691,6 +1728,7 @@ void CGUI :: ImageTools()
     IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
     IIntuition->RefreshSetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, FALSE, TAG_DONE);
     m_mode = mode;
+    m_flooddown = FALSE;
     IIntuition->RefreshSetGadgetAttrs(m_gad[m_mode], win, NULL, GA_Selected, TRUE, TAG_DONE);
     m_begin = FALSE;
     m_polycount = 0;
@@ -1710,7 +1748,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
     case GADID_ICONSIZE: case GADID_CROPSEL: case GADID_TEXT:
-    case GADID_FLOOD:
+    case GADID_FLOOD: case GADID_GRADTOOL:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -2402,6 +2440,7 @@ int CGUI :: Handle()
             case GADID_BRUSH:
             case GADID_TEXT:
             case GADID_FLOOD:
+            case GADID_GRADTOOL:
                 CancelStroke();
                 BrushPreview(FALSE, 0, 0);
                 if (m_mode == GADID_FILLED_POLYGON)
@@ -2472,6 +2511,18 @@ int CGUI :: Handle()
                     IIntuition->GetAttr(SLIDER_Level, (Object *)m_tolerancegad, &v);
                     m_tolerance = (int)v;
                 }
+                break;
+            case GADID_GRADSHAPE:
+                {
+                    uint32 v;
+                    IIntuition->GetAttr(CHOOSER_Selected, (Object *)m_gradshapegad, &v);
+                    m_gradradial = v != 0;
+                }
+                break;
+            case GADID_GRADEND:
+                CancelStroke();
+                if (OtherColour(&m_gradend))
+                    ObtainGradPen();
                 break;
             case GADID_ANTIALIAS:
                 {
@@ -2733,6 +2784,7 @@ Object *CGUI :: ImageButton(int id, const char *image, const char *hint, BOOL pu
 
 /* The brush modes, in the order of BRUSHM_... */
 static const char *brushmodes[] = {"Normal", "Replace", "Colour", "Erase", "Behind", NULL};
+static const char *gradshapes[] = {"Linear", "Radial", NULL};
 
 /* The main toolbar at the top: the icon file, then the view, then moving
    the image. */
@@ -2891,6 +2943,8 @@ Object *CGUI :: CreateToolbox()
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_FLOOD, "fill", "Fill (an area of one colour)", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_GRADTOOL, "gradient", "Gradient (drag from its start to its end)", TRUE, FALSE),
+                CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_BRUSH, "brush", "Brush (paints with the copy)", TRUE, FALSE),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PIPETTE, "pipette", "Pick colour", TRUE, FALSE),
@@ -3042,6 +3096,30 @@ Object *CGUI :: CreateView()
                                                 SLIDER_LevelMaxLen, 3,
                                         EndObject,
                                         CHILD_Label, LabelObject, LABEL_Text, "Tolerance", LabelEnd,
+                                        CHILD_WeightedHeight, 0,
+                                EndObject,
+                                /* The Gradient tool's. */
+                                PAGE_Add, VGroupObject,
+                                        LAYOUT_BevelStyle, BVS_GROUP,
+                                        LAYOUT_VertAlignment, LALIGN_TOP,
+                                        LAYOUT_AddChild, m_gradshapegad = (struct Gadget *)ChooserObject,
+                                                GA_ID, GADID_GRADSHAPE,
+                                                GA_RelVerify, TRUE,
+                                                GA_HintInfo, "Linear: along the line you drag. Radial: around its start",
+                                                CHOOSER_LabelArray, gradshapes,
+                                                CHOOSER_Selected, m_gradradial ? 1 : 0,
+                                        EndObject,
+                                        CHILD_Label, LabelObject, LABEL_Text, "Shape", LabelEnd,
+                                        CHILD_WeightedHeight, 0,
+                                        LAYOUT_AddChild, m_gradendgad = (struct Gadget *)ButtonObject,
+                                                GA_ID, GADID_GRADEND,
+                                                GA_RelVerify, TRUE,
+                                                GA_Text, "",
+                                                GA_HintInfo, "The colour the gradient ends in, with its alpha; it starts in the current colour",
+                                                m_gradpen >= 0 ? BUTTON_BackgroundPen : TAG_IGNORE, m_gradpen,
+                                                m_gradpen >= 0 ? BUTTON_FillPen : TAG_IGNORE, m_gradpen,
+                                        EndObject,
+                                        CHILD_Label, LabelObject, LABEL_Text, "End colour", LabelEnd,
                                         CHILD_WeightedHeight, 0,
                                 EndObject,
                                 PAGE_Current, 0,
@@ -3213,7 +3291,28 @@ BOOL CGUI :: ObtainPens(CConfig *cfg)
     /* A missing shared layer's name in the Layers panel: red, lighter on
        a dark screen. */
     ObtainRedPen();
+    ObtainGradPen();
     return TRUE;
+}
+
+/* The pen of the Gradient tool's end colour, and its button in it. */
+void CGUI :: ObtainGradPen()
+{
+    struct Window *win = NULL;
+    LONG pen = IGraphics->ObtainBestPen(m_s->ViewPort.ColorMap, ((m_gradend >> 16) & 0xFF) * 0x01010101,
+        ((m_gradend >> 8) & 0xFF) * 0x01010101, (m_gradend & 0xFF) * 0x01010101,
+        OBP_Precision, PRECISION_EXACT, TAG_DONE);
+
+    if (pen < 0)
+        return;
+    if (m_win != NULL && m_gradendgad != NULL)
+    {
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+        IIntuition->RefreshSetGadgetAttrs(m_gradendgad, win, NULL, BUTTON_BackgroundPen, pen, BUTTON_FillPen, pen, TAG_DONE);
+    }
+    if (m_gradpen >= 0)
+        IGraphics->ReleasePen(m_s->ViewPort.ColorMap, m_gradpen);
+    m_gradpen = pen;
 }
 
 /* The pen of a missing shared layer's name: the explorer's red

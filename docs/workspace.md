@@ -886,7 +886,13 @@ Each step is useful on its own.
         needed. The proposal was: Flood fill: fills the area of one colour under the click,
         with a tolerance (0-100) and "the same colour everywhere in the
         layer"; respects the selection when there is one.
-      - ★ Gradient fill: linear and radial, from the current colour to
+      - ★ (Done 2026-12-30, as decided by the user) Gradient tool, a
+        paint tool, not a live effect: it colours what is on the
+        current layer, each pixel keeps its own transparency (its alpha
+        times the gradient's), an empty layer or selection is filled.
+        The start is the current colour, the end a second colour with
+        its own button below the previews, beside Linear or Radial. The
+        proposal was: Gradient fill: linear and radial, from the current colour to
         a second one, each with its own alpha; drag to set the
         direction; inside the selection when there is one.
       - Rounded rectangle, outline and filled, with a corner radius.

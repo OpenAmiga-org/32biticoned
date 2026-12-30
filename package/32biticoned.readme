@@ -47,7 +47,7 @@ The source code, test versions and bug reports are at
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
   filled rectangle, ellipse, filled ellipse, filled polygon, fill,
-  select, brush and a pipette, with pen sizes and anti-alias.
+  gradient, select, brush and a pipette, with pen sizes and anti-alias.
 - Copy, paste and a brush that turns, flips, sizes and paints in five
   modes; crop to the selection or make a new icon from it.
 - Pictures (any datatype picture) open in tabs to copy from, and make
@@ -116,6 +116,13 @@ With the Fill tool, click an area of one colour in the current layer to
 give it the current colour. Its Tolerance slider (0 to 100, below the
 previews) also takes colours that are like the one you click. With a
 selection the fill stays inside it.
+
+With the Gradient tool, press where the gradient starts, drag and
+release where it ends. It goes from the current colour to the End
+colour (below the previews, with Shape: Linear or Radial), each with its
+own alpha. It colours what is on the current layer: every pixel keeps
+its own transparency, so a shape stays that shape; an empty layer is
+filled. With a selection it stays inside it.
 
 With Freehand, Freehand dots, Line, Rectangle, Ellipse and the Eraser a
 pen size (1 to 16) and an Anti-alias checkbox appear below the previews;
@@ -307,6 +314,9 @@ FreeType Project (https://freetype.org). All rights reserved.
   > Effects).
 - Fill tool: a click gives an area of one colour the current colour,
   with a tolerance (0 to 100), inside the selection when there is one.
+- Gradient tool: drag a linear or radial gradient from the current
+  colour to a second one over what is on the layer, inside the selection
+  when there is one.
 - Text tool: a click puts a text layer on the icon and opens the Text
   window (text in several lines, outline font, size in pixels, Bold,
   Italic, lines left, centred or right, colour, any angle); the view

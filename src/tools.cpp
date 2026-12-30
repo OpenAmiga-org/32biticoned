@@ -19,6 +19,7 @@
 #include <proto/Picasso96API.h>
 #include "gui.h"
 #include "flood.h"
+#include "gradient.h"
 #include "project.h"
 #include "effects.h"
 #include "workspace.h"
@@ -542,8 +543,11 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             uint32 b = m_sbase[y * SIZE + x], out;
             double ba = (b >> 24) / 255.0;
 
+            /* The gradient's pixels are ready. */
+            if (m_mode == GADID_GRADTOOL)
+                out = m_slayer[y * SIZE + x];
             /* Colour and Erase use the brush's shape only: as a pen. */
-            if (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_REPLACE)
+            else if (m_mode == GADID_BRUSH && m_brushmode == BRUSHM_REPLACE)
             {
                 /* The brush in place of the pixels, its clear ones too. */
                 uint32 l = m_slayer[y * SIZE + x];
@@ -663,6 +667,7 @@ void CGUI :: StrokeEnd()
 /* Ends a stroke or a selection that is still going on. */
 void CGUI :: CancelStroke()
 {
+    GradientLine(FALSE, 0, 0);
     if (m_stroking && m_proj != NULL)
         StrokeEnd();
     m_stroking = FALSE;
@@ -718,6 +723,76 @@ static void Stamp(uint32 *layer, unsigned char *mask, BOOL replace, int32 iw, in
         clampi(ox + g_clipw - 1, 0, iw - 1), clampi(oy + g_cliph - 1, 0, ih - 1));
 }
 
+/* ---- the Gradient tool ------------------------------------------------ */
+
+/* The line shown while a gradient is dragged, with what was under it, so
+   that it can be taken away. */
+#define GRADLINE_MAX 4096
+static struct {int16 x, y; uint32 c;} g_line[GRADLINE_MAX];
+static int g_linelen = 0;
+
+/* Takes the line away, and shows it (show TRUE) from the start to x, y
+   (icon pixels), from pixel middle to pixel middle; black and white
+   dashes, so it is seen on any colour. */
+void CGUI :: GradientLine(BOOL show, int32 x, int32 y)
+{
+    struct Window *win = NULL;
+    struct IBox *box = NULL;
+    int32 x0, y0, dx, dy, n, i;
+
+    if (g_linelen == 0 && !show)
+        return;
+    if (m_win != NULL)
+        IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    if (win != NULL)
+        for (i = 0; i < g_linelen; i++)
+            IP96->p96WritePixel(win->RPort, g_line[i].x, g_line[i].y, g_line[i].c);
+    g_linelen = 0;
+    if (!show || win == NULL)
+        return;
+    IIntuition->GetAttr(SPACE_AreaBox, (Object *)m_spacegad, (uint32 *)&box);
+    if (box == NULL)
+        return;
+    x0 = (m_startx - m_xoffset) * m_scale + m_scale / 2;
+    y0 = (m_starty - m_yoffset) * m_scale + m_scale / 2;
+    dx = (x - m_startx) * m_scale;
+    dy = (y - m_starty) * m_scale;
+    n = max(abs(dx), abs(dy));
+    for (i = 0; i <= n && g_linelen < GRADLINE_MAX; i++)
+    {
+        int32 px = x0 + (n > 0 ? dx * i / n : 0), py = y0 + (n > 0 ? dy * i / n : 0);
+
+        if (px < 0 || py < 0 || px >= box->Width || py >= box->Height)
+            continue;
+        px += box->Left;
+        py += box->Top;
+        g_line[g_linelen].x = px;
+        g_line[g_linelen].y = py;
+        g_line[g_linelen++].c = IP96->p96ReadPixel(win->RPort, px, py);
+        IP96->p96WritePixel(win->RPort, px, py, (i / 4) & 1 ? 0xFFFFFFFF : 0xFF000000);
+    }
+}
+
+/* Released: the gradient, from the start to where the line ended. */
+void CGUI :: GradientEnd()
+{
+    int32 x0, y0, x1, y1;
+
+    GradientLine(FALSE, 0, 0);
+    if (!m_stroking || m_proj == NULL)
+        return;
+    /* Inside the selection when there is one. */
+    if (!GetSelection(&x0, &y0, &x1, &y1))
+    {
+        x0 = y0 = 0;
+        x1 = m_proj->GetWidth() - 1;
+        y1 = m_proj->GetHeight() - 1;
+    }
+    if (GradientFill((const uint32_t *)m_sbase, (uint32_t *)m_slayer, SIZE, x0, y0, x1, y1,
+        m_startx, m_starty, m_slastx, m_slasty, m_color, m_gradend, m_gradradial, m_alphamode))
+        StrokeShow(x0, y0, x1, y1);
+}
+
 /* Paint() for the tools above: mx, my are relative to the view. */
 void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
 {
@@ -728,6 +803,9 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     x = floordiv(mx, m_scale) + m_xoffset;
     y = floordiv(my, m_scale) + m_yoffset;
 
+    /* Released: also when another tool came in between. */
+    if (!selected)
+        m_flooddown = FALSE;
     if (m_mode == GADID_SELECT)
     {
         x = clampi(x, 0, iw - 1);
@@ -764,7 +842,8 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
 
     if (!selected)
     {
-        m_flooddown = FALSE;
+        if (m_stroking && m_mode == GADID_GRADTOOL)
+            GradientEnd();
         if (m_stroking)
             StrokeEnd();
         /* Released: what was left without effects gets them. */
@@ -781,6 +860,14 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
         m_flooddown = TRUE;
         if (mx >= box->Width / m_scale * m_scale || my >= box->Height / m_scale * m_scale)
             return;
+    }
+    if (m_mode == GADID_GRADTOOL)
+    {
+        /* Ended by something else, such as an Undo from the keyboard:
+           nothing more until the next press. */
+        if (m_flooddown && !m_stroking)
+            return;
+        m_flooddown = TRUE;
     }
     if (!m_stroking)
     {
@@ -815,6 +902,10 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     }
     switch (m_mode)
     {
+    case GADID_GRADTOOL:
+        /* Only the line; the gradient comes with the release. */
+        GradientLine(TRUE, x, y);
+        break;
     case GADID_FREEHAND:
     case GADID_ERASER:
         Segment(m_smask, iw, ih, m_slastx, m_slasty, x, y, m_pensize, m_antialias, &b);
@@ -911,7 +1002,7 @@ void CGUI :: BuildCoordText()
         y = floordiv(vy, m_scale) + m_yoffset;
         shape = m_stroking && (m_mode == GADID_LINE || m_mode == GADID_RECTANGLE ||
             m_mode == GADID_FILLED_RECTANGLE || m_mode == GADID_ELLIPSE ||
-            m_mode == GADID_FILLED_ELLIPSE);
+            m_mode == GADID_FILLED_ELLIPSE || m_mode == GADID_GRADTOOL);
         if (m_mode == GADID_SELECT && m_selecting)
         {
             /* A selection stays on the icon. */
@@ -1344,6 +1435,9 @@ void CGUI :: UpdatePenPanel()
     case GADID_FLOOD:
         page = 3;
         break;
+    case GADID_GRADTOOL:
+        page = 4;
+        break;
     default:
         page = 0;
     }
@@ -1363,10 +1457,12 @@ void CGUI :: UpdatePenPanel()
 
 /* ---- the brush under the pointer ------------------------------------ */
 
-/* The view was drawn again: what was saved under the brush is gone. */
+/* The view was drawn again: what was saved under the brush, or under the
+   Gradient tool's line, is gone. */
 void CGUI :: PreviewLost()
 {
     m_bpvalid = FALSE;
+    g_linelen = 0;
 }
 
 /* The tools that show what they paint under the pointer. */

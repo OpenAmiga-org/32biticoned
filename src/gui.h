@@ -36,6 +36,8 @@ enum { TEXTTOOL_CLICK, TEXTTOOL_NEW, TEXTTOOL_EDIT };
 #define GADID_PENSIZE    106
 #define GADID_ANTIALIAS  107
 #define GADID_TOLERANCE  122   /* the Fill tool's */
+#define GADID_GRADSHAPE  123   /* the Gradient tool's */
+#define GADID_GRADEND    124
 #define GADID_PENPAGE    108
 #define GADID_LAYERADD   109   /* the Layers panel */
 #define GADID_LAYERREM   110
@@ -78,7 +80,7 @@ UWORD UIPen(int which);
 /* Whether a screen's background is dark (explorer.cpp). */
 BOOL DarkBackground(struct Screen *s);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_NUMGADS};
 
 /* How the brush paints (Brush tool, the mode in the toolbar). */
 enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
@@ -307,8 +309,16 @@ private:
         int     m_pensize;
         BOOL    m_antialias;
         int     m_tolerance;    /* the Fill tool's, 0 - 100 */
-        BOOL    m_flooddown;    /* its button is held since a fill */
+        BOOL    m_flooddown;    /* the button is held since a fill or a
+                                   gradient's start */
         struct Gadget *m_tolerancegad;
+        /* The Gradient tool's: around its start, the end's colour (ARGB;
+           the start's is the current one), and its button with its pen
+           (-1: none). */
+        BOOL    m_gradradial;
+        uint32  m_gradend;
+        struct Gadget *m_gradshapegad, *m_gradendgad;
+        int16   m_gradpen;
         struct Gadget *m_pensizegad, *m_antialiasgad, *m_penpage, *m_cropgad;
         struct Gadget *m_brushpage;             /* the brush buttons, shown with the Brush tool */
         int     m_brushmode;                    /* BRUSHM_... */
@@ -838,6 +848,10 @@ public:
                 m_tolerance = 0;
                 m_flooddown = FALSE;
                 m_tolerancegad = NULL;
+                m_gradradial = FALSE;
+                m_gradend = 0xFF000000;
+                m_gradshapegad = m_gradendgad = NULL;
+                m_gradpen = -1;
                 m_pensizegad = m_antialiasgad = m_penpage = m_brushpage = m_cropgad = NULL;
                 m_brushmode = BRUSHM_NORMAL;
                 m_layerlist = NULL;
@@ -954,6 +968,10 @@ public:
         void UpdateColor();
         void SelectPen(int pen);
         BOOL ColourWindow(Object *refwin);
+        BOOL OtherColour(uint32 *col);
+        void ObtainGradPen();
+        void GradientLine(BOOL show, int32 x, int32 y);
+        void GradientEnd();
         /* Whether o is one of the colour gadgets in use (see m_cg). */
         BOOL IsColourGadget(int id, APTR o)
         {
