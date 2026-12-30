@@ -1,5 +1,5 @@
 /* Image effects: size, colours, tint, brightness, bevel, inner shadow,
-   outline, glow and shadow. See effects.h. */
+   gloss, outline, glow and shadow. See effects.h. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +50,9 @@ void FxReset(struct FxParams *p)
     p->innerx = p->innery = 0;
     p->innersoft = 0;
     p->innercolor = 0x000000;
+    p->gloss = 0;
+    p->glosssize = 0;
+    p->glosscurve = 0;
 }
 
 static inline int clamp255(int v)
@@ -780,6 +783,65 @@ static int inner(uint32_t *img, int w, int h, int stride, int strength, int dx, 
     return 1;
 }
 
+/* ---- gloss --------------------------------------------------------- */
+
+/* A white shine over the top `size` percent of the drawing, strongest at
+   its top; the lower edge curved by `curve` (-100 up to 100 down). The
+   alpha stays. */
+static void gloss(uint32_t *img, int w, int h, int stride, int strength, int size, int curve)
+{
+    int x, y, s, most = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+
+    /* Where the drawing begins and ends: the faintest pixels, as a soft
+       pen leaves them, do not count. */
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+            if ((int)(img[y * stride + x] >> 24) > most)
+                most = img[y * stride + x] >> 24;
+    if (most == 0)
+        return;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
+            if ((int)(img[y * stride + x] >> 24) * 8 >= most)
+            {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+    for (x = 0; x < w; x++)
+    {
+        double high = y1 - y0 + 1, u = (2 * x - x0 - x1) / (double)(x1 - x0 + 1);
+        double edge;
+
+        /* How far down the edge is here, from the drawing's top: as much
+           lower in the middle as higher at the sides (and faint pixels
+           beside the drawing as its side). */
+        u = u < -1.0 ? -1.0 : u > 1.0 ? 1.0 : u;
+        edge = high * (size / 100.0 + curve / 100.0 * (0.125 - 0.25 * u * u));
+
+        for (y = 0; y < h; y++)
+        {
+            uint32_t c = img[y * stride + x], out = c & 0xFF000000;
+            double d = y - y0 + 0.5, m;
+
+            if ((c >> 24) == 0 || d - 0.5 >= edge)
+                continue;
+            /* Down to a third at the edge, which is smooth. */
+            m = (1.0 - 0.65 * (d < 0.0 ? 0.0 : d > edge ? 1.0 : d / edge)) * strength / 100.0;
+            if (edge - d < 0.5)
+                m *= edge - d + 0.5;
+            for (s = 0; s < 24; s += 8)
+            {
+                int v = (c >> s) & 0xFF;
+
+                out |= (uint32_t)clamp255((int)(v + (255 - v) * m + 0.5)) << s;
+            }
+            img[y * stride + x] = out;
+        }
+    }
+}
+
 /* ---- shadow -------------------------------------------------------- */
 
 #define SHADOW_ALPHA 0.5    /* half transparent */
@@ -999,6 +1061,8 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
         ok = bevel(dst, w, h, stride, p->bevel, p->bevelstrength, p->bevelangle, p->bevelin);
     if (ok && p->inner > 0 && (p->innerx != 0 || p->innery != 0 || p->innersoft > 0))
         ok = inner(dst, w, h, stride, p->inner, p->innerx, p->innery, p->innersoft, p->innercolor);
+    if (p->gloss > 0 && p->glosssize > 0)
+        gloss(dst, w, h, stride, p->gloss, p->glosssize, p->glosscurve);
     if (ok && p->outline > 0)
         ok = outline(dst, w, h, stride, p->outline, p->outlinecolor);
     if (ok && p->glow > 0)
@@ -1026,6 +1090,7 @@ int LayerFxActive(const struct LayerFx *f)
         ((f->on & LFX_TINT) && f->p.tint > 0) ||
         ((f->on & LFX_BEVEL) && f->p.bevel > 0 && f->p.bevelstrength > 0) ||
         ((f->on & LFX_INNER) && f->p.inner > 0 && (f->p.innerx != 0 || f->p.innery != 0 || f->p.innersoft > 0)) ||
+        ((f->on & LFX_GLOSS) && f->p.gloss > 0 && f->p.glosssize > 0) ||
         ((f->on & LFX_COLOURS) && (f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0)) ||
         ((f->on & LFX_SHADOW) && (f->p.shadowx != 0 || f->p.shadowy != 0 || f->p.shadowsoft > 0));
 }
@@ -1038,7 +1103,8 @@ int LayerFxStored(const struct LayerFx *f)
         f->p.tint != 0 || f->p.tintcolor != 0 ||
         f->p.bevel != 0 || f->p.bevelstrength != 0 || f->p.bevelangle != 0 || f->p.bevelin != 0 ||
         f->p.hue != 0 || f->p.saturation != 0 || f->p.contrast != 0 ||
-        f->p.inner != 0 || f->p.innerx != 0 || f->p.innery != 0 || f->p.innersoft != 0 || f->p.innercolor != 0;
+        f->p.inner != 0 || f->p.innerx != 0 || f->p.innery != 0 || f->p.innersoft != 0 || f->p.innercolor != 0 ||
+        f->p.gloss != 0 || f->p.glosssize != 0 || f->p.glosscurve != 0;
 }
 
 void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
@@ -1084,6 +1150,12 @@ void LayerFxParams(const struct LayerFx *f, struct FxParams *p)
         p->innersoft = f->p.innersoft;
     }
     p->innercolor = f->p.innercolor;
+    if (f->on & LFX_GLOSS)
+    {
+        p->gloss = f->p.gloss;
+        p->glosssize = f->p.glosssize;
+        p->glosscurve = f->p.glosscurve;
+    }
 }
 
 /* The values of the effects in bits: from src, or cleared (NULL). */
@@ -1138,6 +1210,12 @@ static void fxvalues(struct LayerFx *f, const struct LayerFx *src, uint32_t bits
         f->p.innersoft = p->innersoft;
         f->p.innercolor = p->innercolor;
     }
+    if (bits & LFX_GLOSS)
+    {
+        f->p.gloss = p->gloss;
+        f->p.glosssize = p->glosssize;
+        f->p.glosscurve = p->glosscurve;
+    }
 }
 
 void LayerFxMerge(struct LayerFx *out, const struct LayerFx *file, const struct LayerFx *own)
@@ -1187,6 +1265,9 @@ int FxReach(const struct FxParams *pp)
 {
     struct FxParams p = *pp;
     int r = 0, sx, sy, blur = 0;
+
+    if (p.gloss > 0 && p.glosssize > 0)
+        return FX_WHOLE;
 
     /* The outline comes first; the glow and the shadow are made from the
        picture with it, so the reaches add up. */
@@ -1251,6 +1332,9 @@ void LayerFxPack(const struct LayerFx *f, uint8_t *out)
     v[21] = (uint32_t)f->p.innery;
     v[22] = (uint32_t)f->p.innersoft;
     v[23] = f->p.innercolor;
+    v[24] = (uint32_t)f->p.gloss;
+    v[25] = (uint32_t)f->p.glosssize;
+    v[26] = (uint32_t)f->p.glosscurve;
     for (i = 0; i < LFX_WORDS; i++)
     {
         out[4 * i] = (uint8_t)(v[i] >> 24);
@@ -1298,4 +1382,7 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n)
     f->p.innery = inrange((int32_t)v[21], -FX_SHADOW_MAX, FX_SHADOW_MAX);
     f->p.innersoft = inrange((int32_t)v[22], 0, FX_SOFT_MAX);
     f->p.innercolor = v[23] & 0xFFFFFF;
+    f->p.gloss = inrange((int32_t)v[24], 0, 100);
+    f->p.glosssize = inrange((int32_t)v[25], 0, 100);
+    f->p.glosscurve = inrange((int32_t)v[26], -100, 100);
 }

@@ -22,7 +22,8 @@ static int same(const struct LayerFx *a, const struct LayerFx *b)
         a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
         a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast &&
         a->p.inner == b->p.inner && a->p.innerx == b->p.innerx && a->p.innery == b->p.innery &&
-        a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor;
+        a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor &&
+        a->p.gloss == b->p.gloss && a->p.glosssize == b->p.glosssize && a->p.glosscurve == b->p.glosscurve;
 }
 
 int main()
@@ -101,6 +102,9 @@ int main()
     b.p.innery = 99;
     b.p.innersoft = 41;
     b.p.innercolor = 0xFF123456;
+    b.p.gloss = 101;
+    b.p.glosssize = -1;
+    b.p.glosscurve = -101;
     b.p.tintcolor = 0xFF445566;
     LayerFxPack(&b, buf);
     LayerFxUnpack(&b, buf, LFX_WORDS);
@@ -111,6 +115,7 @@ int main()
     CHECK(b.p.bevel == FX_BEVEL_MAX && b.p.bevelstrength == 100 && b.p.bevelangle == -179 && b.p.bevelin == 1, "bevel clamped");
     CHECK(b.p.hue == 180 && b.p.saturation == -100 && b.p.contrast == 100, "colours clamped");
     CHECK(b.p.inner == 100 && b.p.innerx == -16 && b.p.innery == 16 && b.p.innersoft == 40 && b.p.innercolor == 0x123456, "inner shadow clamped");
+    CHECK(b.p.gloss == 100 && b.p.glosssize == 0 && b.p.glosscurve == -100, "gloss clamped");
     CHECK(b.p.brightness == FX_BRIGHT_MAX && b.p.glow == 0 && b.p.shadowx == FX_SHADOW_MAX &&
         b.p.shadowy == -FX_SHADOW_MAX && b.p.shadowsoft == FX_SOFT_MAX && b.p.shadowcolor == 0x00FF00, "clamped");
 
@@ -225,6 +230,9 @@ int main()
             p.innery = 16 - (t * 5) % 33;
             p.innersoft = (t * 11) % (FX_SOFT_MAX + 1);
             p.innercolor = 0x80FF20;
+            p.gloss = t % 6 == 5 ? 70 : 0;
+            p.glosssize = 60;
+            p.glosscurve = t * 5 - 100;
             if (t % 5 == 4)
                 p.bevel = 0;
             if (t >= 30)
@@ -456,6 +464,68 @@ int main()
         CHECK(b.p.inner == 0 && !LayerFxActive(&b), "without its words: none");
         a.p.innerx = a.p.innery = a.p.innersoft = 0;
         CHECK(!LayerFxActive(&a), "not moved, not soft: nothing");
+    }
+
+    /* Gloss: over the top of the drawing, wherever that is. */
+    {
+        uint32_t src[32 * 32], dst[32 * 32], moved[32 * 32];
+        int i, bad, x, y;
+
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = i % 32 >= 6 && i % 32 < 26 && i / 32 >= 6 && i / 32 < 26 ? 0xFF808080 : 0;
+        memset(&a, 0, sizeof(a));
+        FxReset(&a.p);
+        a.p.gloss = 60;
+        a.p.glosssize = 50;
+        LayerFxParams(&a, &p);
+        CHECK(p.gloss == 0 && !LayerFxActive(&a) && LayerFxStored(&a), "gloss off: kept, not used");
+        a.on = LFX_GLOSS;
+        CHECK(LayerFxActive(&a) && LayerFxReach(&a) == FX_WHOLE, "gloss active, it reaches everything");
+        LayerFxParams(&a, &p);
+        CHECK(FxApply(src, dst, 32, 32, 32, &p), "FxApply gloss");
+        for (bad = 0, y = 0; y < 32; y++)
+            for (x = 0; x < 32; x++)
+                bad += (dst[y * 32 + x] >> 24) != (src[y * 32 + x] >> 24) || (y >= 16 && dst[y * 32 + x] != src[y * 32 + x]) ||
+                    (src[y * 32 + x] != 0 && dst[y * 32 + x] != dst[y * 32 + 6]);
+        CHECK(bad == 0, "straight: the lower half as it was, rows even, the alpha stays");
+        CHECK(G(dst, 6, 6) > 195 && G(dst, 6, 6) > G(dst, 6, 10) && G(dst, 6, 10) > G(dst, 6, 15) && G(dst, 6, 15) > 150, "strongest at the top, a clear edge");
+        p.glosscurve = 100;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(G(dst, 15, 17) > 140 && G(dst, 6, 15) == 128 && G(dst, 25, 15) == 128, "curved down: lower in the middle");
+        for (bad = 0, i = 0; i < 32 * 32; i++)
+            bad += dst[i] != dst[i / 32 * 32 + 31 - i % 32];
+        CHECK(bad == 0, "the same left and right");
+        /* The drawing somewhere else, with a stray faint pixel: the same. */
+        for (i = 0; i < 32 * 32; i++)
+            src[i] = i % 32 >= 2 && i % 32 < 22 && i / 32 >= 12 ? 0xFF808080 : 0;
+        src[5] = 0x08808080;
+        FxApply(src, moved, 32, 32, 32, &p);
+        for (bad = 0, y = 0; y < 20; y++)
+            for (x = 0; x < 20; x++)
+                bad += moved[(y + 12) * 32 + x + 2] != dst[(y + 6) * 32 + x + 6];
+        CHECK(bad == 0, "goes with the drawing");
+        p.glosscurve = -100;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(G(dst, 11, 12 + 9) == 128 && G(dst, 2, 12 + 11) > 140, "curved up: lower at the sides");
+        /* A line one pixel wide with faint pixels beside it. */
+        for (i = 0; i < 32 * 32; i++)
+            moved[i] = i / 32 < 4 || i / 32 >= 28 ? 0 : i % 32 == 16 ? 0xFF808080 : i % 32 == 14 || i % 32 == 18 ? 0x18808080 : 0;
+        FxApply(moved, dst, 32, 32, 32, &p);
+        CHECK(G(dst, 14, 24) == 128 && G(dst, 18, 24) == 128 && G(dst, 14, 8) > 150, "faint pixels beside a line: no further down");
+        p.outline = 1;
+        p.outlinecolor = 0x0000FF;
+        FxApply(src, dst, 32, 32, 32, &p);
+        CHECK(dst[11 * 32 + 10] == 0xFF0000FF, "the outline has no gloss");
+        memset(src, 0, sizeof(src));
+        CHECK(FxApply(src, dst, 32, 32, 32, &p) && memcmp(src, dst, sizeof(src)) == 0, "nothing drawn: nothing");
+        a.p.glosscurve = -45;
+        LayerFxPack(&a, buf);
+        LayerFxUnpack(&b, buf, LFX_WORDS);
+        CHECK(same(&a, &b), "gloss round trip");
+        LayerFxUnpack(&b, buf, 24);
+        CHECK(b.p.gloss == 0 && !LayerFxActive(&b), "without its words: none");
+        a.p.gloss = 0;
+        CHECK(!LayerFxActive(&a), "strength 0: nothing");
     }
 
     /* Colours: greys and the lightness stay for hue and saturation. */

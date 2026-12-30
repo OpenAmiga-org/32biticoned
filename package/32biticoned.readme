@@ -42,7 +42,7 @@ The source code, test versions and bug reports are at
 - Layers, saved with the icon in an .iced file; shared layers that
   many icons of a project use.
 - Live effects per layer (colours, tint, brightness, bevel, inner
-  shadow, outline, glow, shadow, opacity) and a Transform window (size, rotation, flips, moves).
+  shadow, gloss, outline, glow, shadow, opacity) and a Transform window (size, rotation, flips, moves).
 - Text layers: several lines of text in any outline font, at any
   angle, drawn smooth from the font's outlines; they stay editable.
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
@@ -259,6 +259,11 @@ left out: they are not shown, offered or changed.
   shape stays, and the outline, glow and shadow keep their colours. Its
   Default button gives a black one from the top left (2 pixels, softness
   2.0, 75%).
+- Gloss: a white shine over the upper part of the picture, as on glass.
+  Strength (0 to 100%), Size (how far down it goes, in percent of what
+  is drawn on the layer) and Curve (its lower edge: -100 curved up, 0
+  straight, 100 curved down). The picture's shape stays. Its Default
+  button gives the upper half, curved down, at 60%.
 - Outline: a line 1 to 4 pixels wide around the picture, outside it,
   with smooth edges, in a colour of its own (Colour button, as for the
   shadow); its Default button gives a thin black line.
@@ -281,8 +286,8 @@ left out: they are not shown, offered or changed.
   overlays. The layer fades as one, with its outline, glow and shadow.
 
 The effects are applied in that order (colours, tint,
-brightness, bevel, inner shadow, outline, glow, shadow, opacity), so
-the first five do not change the outline or the glow, the glow goes around the outline, both cast a
+brightness, bevel, inner shadow, gloss, outline, glow, shadow, opacity), so
+the first six do not change the outline or the glow, the glow goes around the outline, both cast a
 shadow too, and the opacity fades all of them. The Undo and Redo
 buttons (the same images as in the toolbox) step through your changes to the chosen layer, Reset removes its effects,
 Use gives every changed layer its new effects (one step of the main
@@ -371,6 +376,8 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Bevel effect: a light and a dark edge that make a layer look raised
   or pressed in, with a size, a strength and the light's angle (also
   in Batch > Effects).
+- Gloss effect: a white shine over the upper part of a layer, with a
+  straight or curved edge (also in Batch > Effects).
 - Inner shadow effect: a shadow inside a layer's edges, or an inner glow
   in a light colour (also in Batch > Effects).
 - The Effects window has the effects on the left and the previews on

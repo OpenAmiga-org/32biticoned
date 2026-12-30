@@ -2,7 +2,7 @@
 #define EFFECTS_H
 
 /* Image effects: size, colours, tint, brightness, bevel, inner
-   shadow, outline, glow, shadow and opacity, applied in that order to an ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
+   shadow, gloss, outline, glow, shadow and opacity, applied in that order to an ARGB picture (0xAARRGGBB, one uint32 per pixel). Plain C++ with no
    Amiga calls, so it can be tested on any machine. */
 
 #include <stdint.h>
@@ -17,6 +17,8 @@
 #define FX_OUTLINE_MAX  4   /* outline width in pixels */
 #define FX_BEVEL_MAX    8   /* bevel width in pixels */
 #define FX_BEVEL_SIZE   4   /* and what it starts with */
+#define FX_GLOSS_SIZE   50  /* what the gloss starts with: how far down, */
+#define FX_GLOSS_CURVE  100 /* and its edge, curved down */
 #define FX_INNER_MOVE   2   /* what the inner shadow starts with: right */
 #define FX_INNER_SOFT   20  /* and down, and its softness */
 
@@ -50,6 +52,11 @@ struct FxParams
     int innersoft;          /* softness in tenths; none when these three
                                are all 0 */
     uint32_t innercolor;    /* 0x00RRGGBB; a light one is an inner glow */
+    int gloss;              /* a white shine from the top, percent */
+    int glosssize;          /* how far down the drawing it goes, percent;
+                               no gloss when one of the two is 0 */
+    int glosscurve;         /* its lower edge: -100 curved up, 0 straight,
+                               100 curved down */
 };
 
 /* The AmigaOS 4 selected-image look (measured on the stock icons). */
@@ -72,7 +79,9 @@ int FxApply(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const 
    out of memory (dst is then unchanged). */
 int FxApplyRect(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxParams *p,
     int x0, int y0, int x1, int y1);
-/* How far the effects reach from a pixel (size 100). */
+/* How far the effects reach from a pixel (size 100): FX_WHOLE with a
+   gloss, which goes by where the whole drawing begins and ends. */
+#define FX_WHOLE        256
 int FxReach(const struct FxParams *p);
 
 /* The Transform window's changes, which are written into the pixels:
@@ -118,7 +127,8 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
 #define LFX_BEVEL       64
 #define LFX_COLOURS     128 /* hue, saturation, contrast */
 #define LFX_INNER       256
-#define LFX_ALL         511
+#define LFX_GLOSS       512
+#define LFX_ALL         1023
 
 struct LayerFx
 {
@@ -153,10 +163,10 @@ int LayerFxReach(const struct LayerFx *f);
    brightness, glow, shadow x, y, softness, colour, outline width,
    outline colour, fade, tint, tint colour, bevel, its strength, angle
    and direction, hue, saturation, contrast, the inner shadow's strength, x,
-   y, softness and colour; from the outline on since 2.0 beta 3). Unpack takes `n`
+   y, softness and colour, the gloss's strength, size and curve; from the outline on since 2.0 beta 3). Unpack takes `n`
    words, as many as the file has: missing ones are 0 and extra ones are
    left out; values out of range are brought into it. */
-#define LFX_WORDS       24
+#define LFX_WORDS       27
 void LayerFxPack(const struct LayerFx *f, uint8_t *out);
 void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
 

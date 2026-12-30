@@ -1002,6 +1002,13 @@ Each step is useful on its own.
         from the top left (2 right, 2 down, softness 2.0, 75%); per
         image, on shared layers too, and in Batch > Effects.
       - Gloss: a soft white shine over the upper half.
+        (Done 2026-12-30, as decided by the user) Strength, Size (how far
+        down, in percent) and Curve (the lower edge: curved up, straight
+        or curved down). Measured from the top to the bottom of what is
+        drawn on the layer, so it follows the drawing. After the inner
+        shadow, before the outline; the picture's shape stays. Default
+        is 60%, half, curved down; per image, on shared layers too, and
+        in Batch > Effects. With it 14b is complete.
     - 14c. Layers:
       - ★ (Done 2026-12-29, as decided by the user) Opacity per layer: a
         live effect in the Effects window, in a frame of its own
@@ -1090,7 +1097,7 @@ Each step is useful on its own.
         drawing stays untouched where it is opaque; like the glow, the
         line shows through where the picture is partly clear).
         Order: brightness, outline, glow, shadow (today: colours,
-        tint, brightness, bevel, inner shadow, outline, glow, shadow, opacity), so the glow and the
+        tint, brightness, bevel, inner shadow, gloss, outline, glow, shadow, opacity), so the glow and the
         shadow go around the outline too.
         Also in Batch > Effects, kept in the .iced file.
       - Text tool: a new kind of layer, a text layer (text, font, size,

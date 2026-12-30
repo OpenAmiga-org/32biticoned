@@ -1,4 +1,4 @@
-/* The Effects window: the live effects (colours, tint, brightness, bevel, inner shadow, outline, glow,
+/* The Effects window: the live effects (colours, tint, brightness, bevel, inner shadow, gloss, outline, glow,
    shadow and opacity) of the layers of the image you edit, shown live,
    with its own undo/redo. Modal to the main window. The effects are on
    the left, each with a switch; its values are there only while it is
@@ -44,12 +44,14 @@ enum
     FXID_TINTON, FXID_TINT, FXID_TINTCOLOUR, FXID_TINTDEF,
     FXID_BEVELON, FXID_BEVEL, FXID_BEVELSTRENGTH, FXID_BEVELANGLE, FXID_BEVELIN, FXID_BEVELDEF,
     FXID_COLOURSON, FXID_HUE, FXID_SATURATION, FXID_CONTRAST, FXID_COLOURSDEF,
-    FXID_INNERON, FXID_INNER, FXID_INNERX, FXID_INNERY, FXID_INNERSOFT, FXID_INNERCOLOUR, FXID_INNERDEF, FXID_COUNT
+    FXID_INNERON, FXID_INNER, FXID_INNERX, FXID_INNERY, FXID_INNERSOFT, FXID_INNERCOLOUR, FXID_INNERDEF,
+    FXID_GLOSSON, FXID_GLOSS, FXID_GLOSSSIZE, FXID_GLOSSCURVE, FXID_GLOSSDEF, FXID_COUNT
 };
 
 /* The effects as the window lists them (in the order they are applied),
    with their switches. */
-enum {FXK_COLOURS, FXK_TINT, FXK_BRIGHT, FXK_BEVEL, FXK_INNER, FXK_OUTLINE, FXK_GLOW, FXK_SHADOW, FXK_OPACITY, FXK_NUM};
+enum {FXK_COLOURS, FXK_TINT, FXK_BRIGHT, FXK_BEVEL, FXK_INNER, FXK_GLOSS, FXK_OUTLINE, FXK_GLOW, FXK_SHADOW,
+    FXK_OPACITY, FXK_NUM};
 static const struct {uint32_t bit; int on; const char *name;} fxkind[FXK_NUM] =
 {
     {LFX_COLOURS, FXID_COLOURSON, "Colours"},
@@ -57,6 +59,7 @@ static const struct {uint32_t bit; int on; const char *name;} fxkind[FXK_NUM] =
     {LFX_BRIGHT, FXID_BRIGHTON, "Brightness"},
     {LFX_BEVEL, FXID_BEVELON, "Bevel"},
     {LFX_INNER, FXID_INNERON, "Inner shadow"},
+    {LFX_GLOSS, FXID_GLOSSON, "Gloss"},
     {LFX_OUTLINE, FXID_OUTLINEON, "Outline"},
     {LFX_GLOW, FXID_GLOWON, "Glow"},
     {LFX_SHADOW, FXID_SHADOWON, "Shadow"},
@@ -127,7 +130,8 @@ static BOOL FxSame(const struct LayerFx *a, const struct LayerFx *b)
         a->p.bevelangle == b->p.bevelangle && a->p.bevelin == b->p.bevelin &&
         a->p.hue == b->p.hue && a->p.saturation == b->p.saturation && a->p.contrast == b->p.contrast &&
         a->p.inner == b->p.inner && a->p.innerx == b->p.innerx && a->p.innery == b->p.innery &&
-        a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor;
+        a->p.innersoft == b->p.innersoft && a->p.innercolor == b->p.innercolor &&
+        a->p.gloss == b->p.gloss && a->p.glosssize == b->p.glosssize && a->p.glosscurve == b->p.glosscurve;
 }
 
 static inline uint32_t FxPixel(const struct FxLayer *l, int k)
@@ -520,6 +524,12 @@ static void FxGet(struct FxState *fx, Object **gad, struct LayerFx *f)
     IIntuition->GetAttr(SLIDER_Level, gad[FXID_INNERSOFT], &v);
     f->p.innersoft = (int32)v;
     f->p.innercolor = icolor;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_GLOSS], &v);
+    f->p.gloss = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_GLOSSSIZE], &v);
+    f->p.glosssize = (int32)v;
+    IIntuition->GetAttr(SLIDER_Level, gad[FXID_GLOSSCURVE], &v);
+    f->p.glosscurve = (int32)v;
     f->on = 0;
     for (int k = 0; k < FXK_NUM; k++)
         if (FxChecked(gad[fxkind[k].on]))
@@ -616,6 +626,9 @@ static void FxSet(struct FxState *fx, Object **gad, struct Window *win, const st
     FxAttr(fx, gad[FXID_INNERX], win, FXK_INNER, SLIDER_Level, f->p.innerx);
     FxAttr(fx, gad[FXID_INNERY], win, FXK_INNER, SLIDER_Level, f->p.innery);
     FxAttr(fx, gad[FXID_INNERSOFT], win, FXK_INNER, SLIDER_Level, f->p.innersoft);
+    FxAttr(fx, gad[FXID_GLOSS], win, FXK_GLOSS, SLIDER_Level, f->p.gloss);
+    FxAttr(fx, gad[FXID_GLOSSSIZE], win, FXK_GLOSS, SLIDER_Level, f->p.glosssize);
+    FxAttr(fx, gad[FXID_GLOSSCURVE], win, FXK_GLOSS, SLIDER_Level, f->p.glosscurve);
     FxAttr(fx, gad[FXID_OUTLINE], win, FXK_OUTLINE, SLIDER_Level, f->p.outline);
     FxAttr(fx, gad[FXID_GLOW], win, FXK_GLOW, SLIDER_Level, f->p.glow);
     FxAttr(fx, gad[FXID_SHADOWX], win, FXK_SHADOW, SLIDER_Level, f->p.shadowx);
@@ -684,6 +697,18 @@ static void FxInnerStart(struct LayerFx *f)
     }
 }
 
+/* A gloss without a size (never set, or none of it): the same. Its size
+   slider starts at 1. */
+static void FxGlossStart(struct LayerFx *f)
+{
+    if (f->p.glosssize == 0)
+    {
+        f->p.gloss = 0;
+        f->p.glosssize = FX_GLOSS_SIZE;
+        f->p.glosscurve = FX_GLOSS_CURVE;
+    }
+}
+
 /* A shared layer: the effects not on show its file's values (again). */
 static void FxFileValues(struct FxState *fx, Object **gad, struct Window *win, struct LayerFx *f)
 {
@@ -695,6 +720,7 @@ static void FxFileValues(struct FxState *fx, Object **gad, struct Window *win, s
     /* (One that is on keeps its values, also all at 0.) */
     if (!(f->on & LFX_INNER))
         FxInnerStart(f);
+    FxGlossStart(f);
     FxSet(fx, gad, win, f);
 }
 
@@ -904,6 +930,7 @@ void CGUI :: Effects()
         FxTintStart(&l->orig, fx->color);
         FxBevelStart(&l->orig);
         FxInnerStart(&l->orig);
+        FxGlossStart(&l->orig);
         if (l->shared)
         {
             l->file = m_proj->GetLayer(i)->filefx[m_state];
@@ -913,11 +940,13 @@ void CGUI :: Effects()
             FxTintStart(&l->file, fx->color);
             FxBevelStart(&l->file);
             FxInnerStart(&l->file);
+            FxGlossStart(&l->file);
             l->orig = m_proj->GetLayer(i)->ownval[m_state];
             l->orig.p.size = 100;
             LayerFxFill(&l->orig, &l->file);
             FxBevelStart(&l->orig);
             FxInnerStart(&l->orig);
+            FxGlossStart(&l->orig);
         }
         l->hist[0] = l->orig;
         if (!l->hidden && LayerFxActive(m_proj->GetLayerFx(i, m_state)))
@@ -1024,6 +1053,23 @@ void CGUI :: Effects()
                 CHILD_Label, LabelObject, LABEL_Text, "Colour", LabelEnd,
             EndObject,
             LAYOUT_AddChild, FxButton(gad, FXID_INNERDEF, "Default"),
+            CHILD_WeightedWidth, 0,
+            CHILD_WeightedHeight, 0,
+        EndObject),
+        CHILD_WeightedHeight, 0,
+        CHILD_CacheDomain, FALSE,
+        LAYOUT_AddImage, FxBar(),
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, FxRowGroup(fx, gad, FXK_GLOSS, switchw, HGroupObject,
+            LAYOUT_AddChild, VGroupObject,
+                LAYOUT_AddChild, FxSlider(gad, FXID_GLOSS, 0, 100, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Strength", LabelEnd,
+                LAYOUT_AddChild, FxSlider(gad, FXID_GLOSSSIZE, 1, 100, 1),
+                CHILD_Label, LabelObject, LABEL_Text, "Size (%)", LabelEnd,
+                LAYOUT_AddChild, FxSlider(gad, FXID_GLOSSCURVE, -100, 100, 0),
+                CHILD_Label, LabelObject, LABEL_Text, "Curve", LabelEnd,
+            EndObject,
+            LAYOUT_AddChild, FxButton(gad, FXID_GLOSSDEF, "Default"),
             CHILD_WeightedWidth, 0,
             CHILD_WeightedHeight, 0,
         EndObject),
@@ -1200,6 +1246,9 @@ void CGUI :: Effects()
                     case FXID_INNERX:
                     case FXID_INNERY:
                     case FXID_INNERSOFT:
+                    case FXID_GLOSS:
+                    case FXID_GLOSSSIZE:
+                    case FXID_GLOSSCURVE:
                     case FXID_HUE:
                     case FXID_SATURATION:
                     case FXID_CONTRAST:
@@ -1215,6 +1264,7 @@ void CGUI :: Effects()
                     case FXID_BEVELON:
                     case FXID_COLOURSON:
                     case FXID_INNERON:
+                    case FXID_GLOSSON:
                         /* Off on a shared layer: its file's again. */
                         FxGet(fx, gad, &p);
                         FxFileValues(fx, gad, win, &p);
@@ -1298,6 +1348,16 @@ void CGUI :: Effects()
                             FxSet(fx, gad, win, &p);
                             fx->pv.dirty = TRUE;
                         }
+                        break;
+                    case FXID_GLOSSDEF:
+                        /* Over the upper half, curved down. */
+                        FxGet(fx, gad, &p);
+                        p.p.gloss = 60;
+                        p.p.glosssize = FX_GLOSS_SIZE;
+                        p.p.glosscurve = FX_GLOSS_CURVE;
+                        FxSet(fx, gad, win, &p);
+                        fx->pv.dirty = TRUE;
+                        FxPush(fx, gad);
                         break;
                     case FXID_INNERDEF:
                         /* A black one from the top left. The colour goes
@@ -1396,6 +1456,8 @@ void CGUI :: Effects()
                         p.p.hue = p.p.saturation = p.p.contrast = 0;
                         p.p.inner = p.p.innerx = p.p.innery = p.p.innersoft = 0;
                         FxInnerStart(&p);
+                        p.p.glosssize = 0;
+                        FxGlossStart(&p);
                         FxSet(fx, gad, win, &p);
                         FxFileValues(fx, gad, win, &p);
                         fx->pv.dirty = TRUE;
@@ -1464,17 +1526,20 @@ void CGUI :: Effects()
             /* Nor the width a bevel starts with when that is all of it. */
             if (!(f.on & LFX_BEVEL) && f.p.bevel == FX_BEVEL_SIZE && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0)
                 f.p.bevel = 0;
-            /* Nor where an inner shadow starts. */
+            /* Nor where an inner shadow or a gloss starts. */
             if (!(f.on & LFX_INNER) && f.p.inner == 0 && f.p.innerx == FX_INNER_MOVE && f.p.innery == FX_INNER_MOVE &&
                 f.p.innersoft == FX_INNER_SOFT)
                 f.p.innerx = f.p.innery = f.p.innersoft = 0;
+            if (!(f.on & LFX_GLOSS) && f.p.gloss == 0 && f.p.glosssize == FX_GLOSS_SIZE && f.p.glosscurve == FX_GLOSS_CURVE)
+                f.p.glosssize = f.p.glosscurve = 0;
             /* Nothing at all: stored as none, so that the project file
                needs no effects for it. */
             if (!LayerFxStored(&f) || (f.on == 0 && f.p.brightness == 0 && f.p.glow == 0 &&
                 f.p.shadowx == 0 && f.p.shadowy == 0 && f.p.shadowsoft == 0 && f.p.outline == 0 && f.p.fade == 0 && f.p.tint == 0 &&
                 f.p.bevel == 0 && f.p.bevelstrength == 0 && f.p.bevelangle == 0 && f.p.bevelin == 0 &&
                 f.p.hue == 0 && f.p.saturation == 0 && f.p.contrast == 0 &&
-                f.p.inner == 0 && f.p.innerx == 0 && f.p.innery == 0 && f.p.innersoft == 0))
+                f.p.inner == 0 && f.p.innerx == 0 && f.p.innery == 0 && f.p.innersoft == 0 &&
+                f.p.gloss == 0 && f.p.glosssize == 0 && f.p.glosscurve == 0))
                 memset(&f, 0, sizeof(f));
             if (FxSame(&f, was))
                 continue;

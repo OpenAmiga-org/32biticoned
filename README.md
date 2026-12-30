@@ -122,6 +122,7 @@ The OpenAmiga.org project page described the goal like this:
   - Tint effect: a layer in shades of one colour, keeping its light and dark, with a strength (also in Batch > Effects).
   - Colours effect: the hue, saturation and contrast of a layer, also for greyscale (also in Batch > Effects).
   - Bevel effect: a light and a dark edge that make a layer look raised or pressed in, with a size, a strength and the light's angle (also in Batch > Effects).
+  - Gloss effect: a white shine over the upper part of a layer, with a straight or curved edge (also in Batch > Effects).
   - Inner shadow effect: a shadow inside a layer's edges, or an inner glow in a light colour (also in Batch > Effects).
   - The Effects window has the effects on the left and the previews on the right; an effect's sliders are shown only while it is ticked.
   - Opacity effect: a layer fades as one, from 100% to 0% (also in Batch > Effects).

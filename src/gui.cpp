@@ -529,7 +529,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     struct IBox *box;
     struct BitMap *bm, *bm2, *friendbm;
     struct RastPort rp;
-    int32 width, height, x, y, left_src, top_src, left_dest, top_dest, maxwidth, maxheight;
+    int32 width, height, x, y;
     struct Window *win;
     struct BitScaleArgs bsa;
     struct RenderInfo ri={NULL, 256, 0, RGBFB_CLUT};
@@ -546,6 +546,7 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
         {
             int r = LayerFxReach(f);
             double now = FxNow();
+            int32 part[4] = {x1, y1, x2, y2};
 
             m_proj->FxDirtyRect(m_proj->GetCurLayer(), m_state, x1, y1, x2, y2);
             x1 = x1 - r < 0 ? 0 : x1 - r;
@@ -569,6 +570,9 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
                     if (y2 > m_fxpend[3]) m_fxpend[3] = y2;
                 }
                 m_proj->SetFxDefer(TRUE);
+                /* Nothing else has changed: with a gloss the reach is
+                   the whole icon, slow to draw at every step. */
+                x1 = part[0]; y1 = part[1]; x2 = part[2]; y2 = part[3];
             }
             else
             {
@@ -585,8 +589,6 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
             }
         }
     }
-    width = x2 - x1 + 1;
-    height = y2 - y1 + 1;
     if (m_alphamode == 0)
         friendbm = m_proj->GetViewBitMap(m_state, x1, y1, x2, y2);
     else
@@ -594,6 +596,15 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     m_proj->SetFxDefer(FALSE);
     if (fxwork)
         m_fxlast = FxNow();
+    /* Only what the view shows is scaled: all of a large icon is slow. */
+    if (x1 < (int32)m_xoffset) x1 = (int32)m_xoffset;
+    if (y1 < (int32)m_yoffset) y1 = (int32)m_yoffset;
+    if (x2 > (int32)m_xoffset + (int32)(box->Width / m_scale) - 1) x2 = (int32)m_xoffset + (int32)(box->Width / m_scale) - 1;
+    if (y2 > (int32)m_yoffset + (int32)(box->Height / m_scale) - 1) y2 = (int32)m_yoffset + (int32)(box->Height / m_scale) - 1;
+    if (x1 > x2 || y1 > y2)
+        return;
+    width = x2 - x1 + 1;
+    height = y2 - y1 + 1;
     if ((bm = IGraphics->AllocBitMap(width, height, 32, BMF_CLEAR, g_friendbm)) == NULL)
         return;
     if ((bm2 = IGraphics->AllocBitMap(width * m_scale, height * m_scale, 32, 0, g_friendbm)) == NULL)
@@ -661,39 +672,11 @@ void CGUI :: RedrawIconPart(int32 x1, int32 y1, int32 x2, int32 y2)
     }
     if (!m_proj->IsImage())
         DrawSymLines(bm2, x1 * m_scale, y1 * m_scale, width * m_scale, height * m_scale, FALSE);
-    /* Only what is in the view. */
-    left_src = top_src = 0;
-    left_dest = x1 - m_xoffset;
-    if (left_dest < 0)
-    {
-        width += left_dest;
-        left_src = -left_dest;
-        left_dest = 0;
-    }
-    maxwidth = box->Width / m_scale;
-    if ((left_dest + width) > maxwidth)
-        width = maxwidth - left_dest;
-    top_dest = y1 - m_yoffset;
-    if (top_dest < 0)
-    {
-        height += top_dest;
-        top_src = -top_dest;
-        top_dest = 0;
-    }
-    maxheight = box->Height / m_scale;
-    if ((top_dest + height) > maxheight)
-        height = maxheight - top_dest;
-    if (width <= 0 || height <= 0)
-    {
-        IGraphics->FreeBitMap(bm);
-        IGraphics->FreeBitMap(bm2);
-        return;
-    }
     IGraphics->BltBitMapTags(
-        BLITA_SrcX, left_src * m_scale,
-        BLITA_SrcY, top_src * m_scale,
-        BLITA_DestX, box->Left + (left_dest * m_scale),
-        BLITA_DestY, box->Top + (top_dest * m_scale),
+        BLITA_SrcX, 0,
+        BLITA_SrcY, 0,
+        BLITA_DestX, box->Left + ((x1 - (int32)m_xoffset) * m_scale),
+        BLITA_DestY, box->Top + ((y1 - (int32)m_yoffset) * m_scale),
         BLITA_Source, bm2,
         BLITA_SrcType, BLITT_BITMAP,
         BLITA_Dest, win->RPort,

@@ -37,7 +37,7 @@ everything with its layers in an .iced file to go on with later.
    @{" Saving with layers " LINK SaveLayers}  Keeping layers and everything
    @{" Shared layers      " LINK Shared}  One layer used by many icons
    @{" Effects            " LINK Effects}  Colours, tint, brightness, bevel,
-                           inner shadow, outline, glow,
+                           inner shadow, gloss, outline, glow,
                            shadow, opacity
    @{" Transform          " LINK Transform}  Size, rotation, flips, moves
    @{" Text               " LINK Text}  Text layers in any font and angle
@@ -1230,8 +1230,8 @@ what it did and names the icons it left out or could not change.
                     many of the icons have each (icons without it are
                     named at the end), on the normal image, the
                     selected one or both. Each effect (Colours,
-                    Tint, Brightness, Bevel, Inner shadow, Outline,
-                    Glow, Shadow, Opacity) is left as it is, set to the values given, or turned off; changing a value
+                    Tint, Brightness, Bevel, Inner shadow, Gloss,
+                    Outline, Glow, Shadow, Opacity) is left as it is, set to the values given, or turned off; changing a value
                     sets it. Only icons with a .iced file have layers
                     with effects: use Make layered first.
                     A @{"shared layer" LINK Shared} is changed only when
@@ -1359,6 +1359,15 @@ layer: there it goes back to the file's settings).
                 works as the shadow's (below); a layer with no inner
                 shadow yet starts in black. The picture's shape stays,
                 and the outline, glow and shadow keep their colours.
+   @{b}Gloss@{ub}        A white shine over the upper part, as on glass or a
+                shiny button: strongest at the top, with a clear lower
+                edge. @{b}Strength@{ub} goes from 0 (none) to 100%,
+                @{b}Size@{ub} is how far down it goes (50% is half of what
+                is drawn) and @{b}Curve@{ub} bends its lower edge: up
+                (-100), straight (0) or down (100). It is measured from
+                the top of what is drawn on the layer to the bottom, so
+                it moves when you paint above or below that. The
+                picture's shape stays.
    @{b}Outline@{ub}      A line around the picture, outside it, in a
                 colour of its own: @{b}Width@{ub} 1 to 4 pixels (0
                 is none). Its edges are smooth, so curves stay round.
@@ -1404,6 +1413,7 @@ Each effect has a @{b}Default@{ub} button:
      left.
    - Inner shadow: a black one from the top left, 2 pixels to the right
      and down, softness 2.0, at 75%.
+   - Gloss: over the upper half, curved down, at 60%.
    - Outline: a thin black line (1 pixel), switched on.
    - Glow: the look of the AmigaOS 4 selected images (every colour
      84 darker and a 5 pixel glow), measured on the icons that come
@@ -1413,8 +1423,8 @@ Each effect has a @{b}Default@{ub} button:
    - Opacity: back to 100%.
 
 The effects are applied in that order: colours, tint,
-brightness, bevel, inner shadow, outline, glow, shadow, opacity. So the
-first five do not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
+brightness, bevel, inner shadow, gloss, outline, glow, shadow, opacity. So the
+first six do not change the outline or the glow, the glow goes around the outline, both cast a shadow too, and the
 opacity fades all of them.
 
 The buttons at the bottom:
@@ -1892,6 +1902,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Explorer          " LINK Projects}
    @{"Fill              " LINK Fill}
    @{"Fonts             " LINK Text}
+   @{"Gloss             " LINK Effects}
    @{"Glow              " LINK Effects}
    @{"Gradient          " LINK Gradient}
    @{"Grid              " LINK View}
