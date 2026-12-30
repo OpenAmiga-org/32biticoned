@@ -1621,7 +1621,7 @@ void CGUI :: UpdateGadgets()
     {
         GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE,
         GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE,
-        GADID_ERASER, GADID_BRUSH, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON
+        GADID_ERASER, GADID_BRUSH, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON, GADID_RETOUCH
     };
     struct Window *win;
     /* 5: an icon whose current layer is shared (read-only here): only
@@ -1756,7 +1756,7 @@ static BOOL ImageGadget(uint32 id)
     case GADID_CLEAR: case GADID_EFFECTS: case GADID_TRANSFORM: case GADID_ERASER: case GADID_BRUSH:
     case GADID_PASTE: case GADID_SAVELAYERS: case GADID_SAVELAYERSAS: case GADID_STATERADIO:
     case GADID_ICONSIZE: case GADID_CROPSEL: case GADID_TEXT:
-    case GADID_FLOOD: case GADID_GRADTOOL: case GADID_POLYGON:
+    case GADID_FLOOD: case GADID_GRADTOOL: case GADID_POLYGON: case GADID_RETOUCH:
         return FALSE;
     }
     /* GADID_PALTRANSP is for image tabs only (disabled in icon tabs). */
@@ -2454,6 +2454,7 @@ int CGUI :: Handle()
             case GADID_TEXT:
             case GADID_FLOOD:
             case GADID_GRADTOOL:
+            case GADID_RETOUCH:
                 CancelStroke();
                 BrushPreview(FALSE, 0, 0);
                 if (PolyTool())
@@ -2796,10 +2797,31 @@ static const char *gradshapes[] = {"Linear", "Radial", NULL};
 /* As PEN_... (pens.h). */
 static const char *pentypes[] = {"Pen", "Soft pen", "Airbrush", "Marker", "Calligraphy pen", "Dither pen"};
 
-/* A stroke of the pen as a small picture, in the text's colour, for the
-   chooser; NULL when there is no memory. */
+/* A small picture for a chooser's entry; NULL when there is no memory. */
 #define SAMPLE_W 40
 #define SAMPLE_H 16
+Object *CGUI :: SampleImage(const uint32 *argb)
+{
+    struct BitMap *bm;
+
+    if ((bm = IGraphics->AllocBitMapTags(SAMPLE_W, SAMPLE_H, 32,
+        BMATags_PixelFormat, PIXF_A8R8G8B8,
+        BMATags_Clear, TRUE,
+    TAG_DONE)) == NULL)
+        return NULL;
+    IGraphics->BltBitMapTags(
+        BLITA_Source, argb,
+        BLITA_SrcType, BLITT_ARGB32,
+        BLITA_SrcBytesPerRow, SAMPLE_W * 4,
+        BLITA_Dest, bm,
+        BLITA_DestType, BLITT_BITMAP,
+        BLITA_Width, SAMPLE_W,
+        BLITA_Height, SAMPLE_H,
+    TAG_DONE);
+    return AddImage(bm, NULL, SAMPLE_W, SAMPLE_H);
+}
+
+/* A stroke of the pen in the text's colour. */
 Object *CGUI :: PenSample(int pen)
 {
     static const struct Pen pens[PEN_NUM] =
@@ -2809,7 +2831,6 @@ Object *CGUI :: PenSample(int pen)
     };
     unsigned char mask[2][SAMPLE_W * SAMPLE_H];
     uint32 argb[SAMPLE_W * SAMPLE_H], rgb[3];
-    struct BitMap *bm;
     double x0 = 6, y0 = 7.5;
     int i, box[4];
 
@@ -2832,24 +2853,68 @@ Object *CGUI :: PenSample(int pen)
 
         argb[i] = (a << 24) | ((rgb[0] >> 24) << 16) | ((rgb[1] >> 24) << 8) | (rgb[2] >> 24);
     }
-    if ((bm = IGraphics->AllocBitMapTags(SAMPLE_W, SAMPLE_H, 32,
-        BMATags_PixelFormat, PIXF_A8R8G8B8,
-        BMATags_Clear, TRUE,
-    TAG_DONE)) == NULL)
-        return NULL;
-    IGraphics->BltBitMapTags(
-        BLITA_Source, argb,
-        BLITA_SrcType, BLITT_ARGB32,
-        BLITA_SrcBytesPerRow, SAMPLE_W * 4,
-        BLITA_Dest, bm,
-        BLITA_DestType, BLITT_BITMAP,
-        BLITA_Width, SAMPLE_W,
-        BLITA_Height, SAMPLE_H,
-    TAG_DONE);
-    return AddImage(bm, NULL, SAMPLE_W, SAMPLE_H);
+    return SampleImage(argb);
 }
 
-/* The chooser's entries, all pages use them; made with each window, in
+/* As RET_... (retouch.h). */
+static const char *rettypes[] = {"Smudge", "Blur", "Sharpen", "Lighten", "Darken"};
+
+/* What the Retouch tool does, done to a small picture. */
+Object *CGUI :: RetouchSample(int type)
+{
+    uint32 src[SAMPLE_W * SAMPLE_H], argb[SAMPLE_W * SAMPLE_H];
+    unsigned char mask[SAMPLE_W * SAMPLE_H];
+    static const struct Pen pen = {PEN_AIR, 9, FALSE, 60};
+    int x, y, box[4];
+
+    /* Two colours, stripes, or one colour. */
+    for (y = 0; y < SAMPLE_H; y++)
+        for (x = 0; x < SAMPLE_W; x++)
+        {
+            uint32 c = 0xFF3A6EC8;
+
+            if (type == RET_SMUDGE)
+                c = x < 16 ? 0xFF3A6EC8 : 0xFFF0B040;
+            else if (type == RET_BLUR || type == RET_SHARPEN)
+                c = (x / 4) & 1 ? 0xFF3A6EC8 : 0xFFF0F0F0;
+            src[y * SAMPLE_W + x] = y < 1 || y > 14 || x < 1 || x > 38 ? 0 : c;
+        }
+    memcpy(argb, src, sizeof(argb));
+    memset(mask, 0, sizeof(mask));
+    switch (type)
+    {
+    case RET_SMUDGE:
+        {
+            static struct Smudge smudge;
+
+            SmudgeStart(&smudge, (const uint32_t *)argb, SAMPLE_W, SAMPLE_W, SAMPLE_H, 10, 8, 7);
+            SmudgeMove(&smudge, (uint32_t *)argb, SAMPLE_W, SAMPLE_W, SAMPLE_H, 10, 95, 8, 7, 28, 7, FALSE, box);
+        }
+        break;
+    case RET_BLUR:
+    case RET_SHARPEN:
+        /* The right half is done; for Sharpen the left is the soft one. */
+        if (!RetouchFull((const uint32_t *)src, (uint32_t *)argb, SAMPLE_W, SAMPLE_W, SAMPLE_H, RET_BLUR, 8, FALSE))
+            return NULL;
+        for (y = 1; y < 15; y++)
+            for (x = 1; x < 39; x++)
+                argb[y * SAMPLE_W + x] = ((x >= 20) == (type == RET_BLUR) ? argb : src)[y * SAMPLE_W + x] | 0xFF000000;
+        for (y = 0; y < SAMPLE_H; y++)
+            for (x = 0; x < SAMPLE_W; x++)
+                if (y < 1 || y > 14 || x < 1 || x > 38)
+                    argb[y * SAMPLE_W + x] = 0;
+        break;
+    default:
+        PenSegment(mask, SAMPLE_W, SAMPLE_W, SAMPLE_H, &pen, 9, 7, 30, 7, box);
+        if (!RetouchFull((const uint32_t *)src, (uint32_t *)argb, SAMPLE_W, SAMPLE_W, SAMPLE_H, type, 9, FALSE))
+            return NULL;
+        for (x = 0; x < SAMPLE_W * SAMPLE_H; x++)
+            argb[x] = RetouchMix(src[x], argb[x], mask[x], FALSE);
+    }
+    return SampleImage(argb);
+}
+
+/* The choosers' entries, all pages use them; made with each window, in
    its screen's colours. */
 void CGUI :: MakePenLabels()
 {
@@ -2868,6 +2933,17 @@ void CGUI :: MakePenLabels()
             break;      /* the places in the list are the pens' numbers */
         IExec->AddTail(&m_penlabels, node);
     }
+    for (i = 0; i < RET_NUM; i++)
+    {
+        Object *img = RetouchSample(i);
+
+        if ((node = IChooser->AllocChooserNode(
+            CNA_Text, rettypes[i],
+            img != NULL ? CNA_Image : TAG_IGNORE, img,
+        TAG_DONE)) == NULL)
+            break;
+        IExec->AddTail(&m_retlabels, node);
+    }
 }
 
 /* After the window object. */
@@ -2876,6 +2952,8 @@ void CGUI :: FreePenLabels()
     struct Node *node;
 
     while ((node = IExec->RemHead(&m_penlabels)) != NULL)
+        IChooser->FreeChooserNode(node);
+    while ((node = IExec->RemHead(&m_retlabels)) != NULL)
         IChooser->FreeChooserNode(node);
 }
 
@@ -2980,6 +3058,54 @@ Object *CGUI :: PenPage(int page)
     EndObject;
 }
 
+/* The Retouch tool's page. */
+Object *CGUI :: RetouchPage()
+{
+    struct PenGads *g = &m_pengads[RETPAGE];
+
+    memset(g, 0, sizeof(*g));
+    return VGroupObject,
+        LAYOUT_BevelStyle, BVS_GROUP,
+        LAYOUT_VertAlignment, LALIGN_TOP,
+        LAYOUT_AddChild, g->type = (struct Gadget *)ChooserObject,
+            GA_ID, GADID_PENTYPE,
+            GA_RelVerify, TRUE,
+            GA_HintInfo, "What the tool does to the layer",
+            CHOOSER_Labels, &m_retlabels,
+            CHOOSER_Selected, m_rettype,
+        EndObject,
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, g->size = (struct Gadget *)SliderObject,
+            GA_ID, GADID_PENSIZE,
+            GA_RelVerify, TRUE,
+            SLIDER_Min, 1,
+            SLIDER_Max, PENSIZE_MAX,
+            SLIDER_Level, m_pensize,
+            SLIDER_Orientation, SORIENT_HORIZ,
+            SLIDER_LevelFormat, "%ld",
+            SLIDER_LevelPlace, PLACETEXT_RIGHT,
+            SLIDER_LevelMaxLen, 3,
+        EndObject,
+        CHILD_Label, LabelObject, LABEL_Text, "Pen size", LabelEnd,
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, g->value = (struct Gadget *)SliderObject,
+            GA_ID, GADID_PENVALUE,
+            GA_RelVerify, TRUE,
+            GA_HintInfo, "How much one stroke does; a new stroke on top does more",
+            SLIDER_Min, 1,
+            SLIDER_Max, 100,
+            SLIDER_Level, m_retvalue[m_rettype],
+            SLIDER_Orientation, SORIENT_HORIZ,
+            SLIDER_LevelFormat, "%ld",
+            SLIDER_LevelPlace, PLACETEXT_RIGHT,
+            SLIDER_LevelMaxLen, 3,
+        EndObject,
+        CHILD_Label, LabelObject, LABEL_Text, "Strength", LabelEnd,
+        CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, SpaceObject, EndObject,
+    EndObject;
+}
+
 /* One of the gadgets on the page shown was used. */
 void CGUI :: PenGadget(int id)
 {
@@ -2995,7 +3121,12 @@ void CGUI :: PenGadget(int id)
         if (g->type == NULL)
             return;
         IIntuition->GetAttr(CHOOSER_Selected, (Object *)g->type, &v);
-        if (v < PEN_NUM)
+        if (m_penshown == RETPAGE)
+        {
+            if (v < RET_NUM)
+                m_rettype = (int)v;
+        }
+        else if (v < PEN_NUM)
             m_pentype[m_mode == GADID_ERASER ? 1 : 0] = (int)v;
         UpdatePenPanel();
         break;
@@ -3007,7 +3138,10 @@ void CGUI :: PenGadget(int id)
         if (g->value == NULL)
             return;
         IIntuition->GetAttr(SLIDER_Level, (Object *)g->value, &v);
-        m_penvalue[m_penshown % (PEN_NUM + 1)] = (int)v;
+        if (m_penshown == RETPAGE)
+            m_retvalue[m_rettype] = (int)v;
+        else
+            m_penvalue[m_penshown % (PEN_NUM + 1)] = (int)v;
         break;
     case GADID_CORNER:
         if (g->corner == NULL)
@@ -3185,6 +3319,8 @@ Object *CGUI :: CreateToolbox()
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_GRADTOOL, "gradient", "Gradient (drag from its start to its end)", TRUE, m_mode == GADID_GRADTOOL),
                 CHILD_WeightedHeight, 0,
+                LAYOUT_AddChild, ImageButton(GADID_RETOUCH, "retouch", "Retouch (smudge, blur, sharpen, lighten, darken)", TRUE, m_mode == GADID_RETOUCH),
+                CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_BRUSH, "brush", "Brush (paints with the copy)", TRUE, m_mode == GADID_BRUSH),
                 CHILD_WeightedHeight, 0,
                 LAYOUT_AddChild, ImageButton(GADID_PIPETTE, "pipette", "Pick colour", TRUE, m_mode == GADID_PIPETTE),
@@ -3355,6 +3491,7 @@ Object *CGUI :: CreateView()
                                 PAGE_Add, PenPage(11),
                                 PAGE_Add, PenPage(12),
                                 PAGE_Add, PenPage(13),
+                                PAGE_Add, RetouchPage(),
                                 PAGE_Current, 0,
                         EndObject,
                         CHILD_WeightedHeight, 0,

@@ -435,6 +435,9 @@ static void FillEllipse(unsigned char *mask, int32 w, int32 h, int32 cx, int32 c
     BoxAdd(box, x0, y0, x1, y1);
 }
 
+/* What Smudge carries along. */
+static struct Smudge g_smudge;
+
 /* ---- strokes ----------------------------------------------------------- */
 
 /* The tools that use this code: all but the polygons and the
@@ -454,6 +457,12 @@ struct Pen CGUI :: CurrentPen()
     pen.size = m_pensize;
     pen.aa = m_antialias;
     pen.value = m_penvalue[pen.type];
+    if (m_mode == GADID_RETOUCH)
+    {
+        /* Soft, and once in each place, however often it passes. */
+        pen.type = PEN_AIR;
+        pen.value = m_retvalue[m_rettype];
+    }
     return pen;
 }
 
@@ -578,6 +587,14 @@ void CGUI :: StrokeBegin()
     memcpy(m_sbuf, m_sbase, SIZE * SIZE * 4);
     memset(m_smask, 0, SIZE * SIZE);
     memset(m_slayer, 0, SIZE * SIZE * 4);
+    if (m_mode == GADID_RETOUCH)
+    {
+        if (m_rettype == RET_SMUDGE)
+            memcpy(m_slayer, m_sbase, SIZE * SIZE * 4);
+        else if (!RetouchFull((const uint32_t *)m_sbase, (uint32_t *)m_slayer, SIZE, m_proj->GetWidth(), m_proj->GetHeight(),
+            m_rettype, m_pensize, m_alphamode))
+            return;
+    }
     m_dx0 = none.x0; m_dy0 = none.y0; m_dx1 = none.x1; m_dy1 = none.y1;
     if (HoldTool())
     {
@@ -613,6 +630,11 @@ void CGUI :: StrokeShow(int32 x0, int32 y0, int32 x1, int32 y1)
             /* The gradient's pixels are ready. */
             if (m_mode == GADID_GRADTOOL)
                 out = m_slayer[y * SIZE + x];
+            else if (m_mode == GADID_RETOUCH)
+                /* Smudge works in m_slayer; of the others it is the whole
+                   effect. */
+                out = m_rettype == RET_SMUDGE ? m_slayer[y * SIZE + x] :
+                    RetouchMix(b, m_slayer[y * SIZE + x], m_smask[y * SIZE + x], m_alphamode);
             else if (ink)
                 out = InkOver(b, col, m_smask[y * SIZE + x]);
             /* Colour and Erase use the brush's shape only: as a pen. */
@@ -954,6 +976,8 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
             m_stampx = x;
             m_stampy = y;
         }
+        else if (m_mode == GADID_RETOUCH && m_rettype == RET_SMUDGE)
+            SmudgeStart(&g_smudge, (const uint32_t *)m_slayer, SIZE, iw, ih, m_pensize, x, y);
         else if (m_mode == GADID_FLOOD)
         {
             /* Inside the selection when there is one. */
@@ -975,6 +999,18 @@ void CGUI :: PaintNew(int32 mx, int32 my, int32 selected, struct IBox *box)
     case GADID_GRADTOOL:
         /* Only the line; the gradient comes with the release. */
         GradientLine(TRUE, x, y);
+        break;
+    case GADID_RETOUCH:
+        if (m_rettype == RET_SMUDGE)
+        {
+            int a[4];
+
+            if (SmudgeMove(&g_smudge, (uint32_t *)m_slayer, SIZE, iw, ih, m_pensize, m_retvalue[RET_SMUDGE],
+                m_slastx, m_slasty, x, y, m_alphamode, a))
+                BoxAdd(&b, a[0], a[1], a[2], a[3]);
+        }
+        else
+            Segment(m_smask, iw, ih, m_slastx, m_slasty, x, y, &pen, &b);
         break;
     case GADID_FREEHAND:
     case GADID_ERASER:
@@ -1602,6 +1638,9 @@ void CGUI :: UpdatePenPanel()
     case GADID_FLOOD:
         page = 2;
         break;
+    case GADID_RETOUCH:
+        m_penshown = RETPAGE;
+        break;
     case GADID_GRADTOOL:
         page = 3;
         break;
@@ -1615,10 +1654,12 @@ void CGUI :: UpdatePenPanel()
         page = PENPAGE_FIRST + m_penshown;
         g = &m_pengads[m_penshown];
         if (g->type != NULL)
-            IIntuition->SetGadgetAttrs(g->type, win, NULL, CHOOSER_Selected, PenType(), TAG_DONE);
+            IIntuition->SetGadgetAttrs(g->type, win, NULL, CHOOSER_Selected,
+                m_penshown == RETPAGE ? m_rettype : PenType(), TAG_DONE);
         IIntuition->SetGadgetAttrs(g->size, win, NULL, SLIDER_Level, m_pensize, TAG_DONE);
         if (g->value != NULL)
-            IIntuition->SetGadgetAttrs(g->value, win, NULL, SLIDER_Level, m_penvalue[PenType()], TAG_DONE);
+            IIntuition->SetGadgetAttrs(g->value, win, NULL, SLIDER_Level,
+                m_penshown == RETPAGE ? m_retvalue[m_rettype] : m_penvalue[PenType()], TAG_DONE);
         if (g->corner != NULL)
             IIntuition->SetGadgetAttrs(g->corner, win, NULL, SLIDER_Level, m_corner, TAG_DONE);
         if (g->aa != NULL)
@@ -1658,6 +1699,7 @@ BOOL CGUI :: PreviewTool()
     case GADID_ELLIPSE:
     case GADID_ERASER:
     case GADID_POLYGON:
+    case GADID_RETOUCH:
         return TRUE;
     }
     return FALSE;
@@ -1715,6 +1757,12 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
             memset(m_smask, 0, SIZE * SIZE);
         if (m_smask == NULL)
             return;
+        /* The Retouch tool has no colour: only its pen's outline. */
+        if (m_mode == GADID_RETOUCH)
+        {
+            cur.type = PEN_PEN;
+            cur.aa = FALSE;
+        }
         Segment(m_smask, iw, ih, ix, iy, ix, iy, &cur, &pen);
         if (pen.x0 > pen.x1)
             return;
@@ -1790,7 +1838,16 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
                 else
                 {
                     a = m_smask[py * SIZE + px];
-                    if (m_mode == GADID_ERASER)
+                    if (m_mode == GADID_RETOUCH)
+                    {
+                        /* Black on light, white on dark. */
+                        c = ((d >> 16) & 0xFF) + ((d >> 7) & 0x1FE) + (d & 0xFF) >= 512 ? 0 : 0xFFFFFF;
+                        if (px > pen.x0 && px < pen.x1 && py > pen.y0 && py < pen.y1 &&
+                            m_smask[py * SIZE + px - 1] && m_smask[py * SIZE + px + 1] &&
+                            m_smask[(py - 1) * SIZE + px] && m_smask[(py + 1) * SIZE + px])
+                            a = 0;
+                    }
+                    else if (m_mode == GADID_ERASER)
                         c = ~d;
                     else if (m_alphamode)
                     {

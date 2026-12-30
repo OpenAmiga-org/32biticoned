@@ -927,11 +927,17 @@ Each step is useful on its own.
         (16 before). Pencil was left out at first: its grain looks like
         stray dots in small icons. The layer arrows moved into the row
         with the other layer buttons, so that the window's smallest
-        height stays 997 pixels. The brushes in the next two items
-        could become types here too. The proposal was: a pen with a
-        soft, half transparent edge, its strength set by a slider.
-      - Smudge, blur and sharpen brushes.
-      - Lighten and darken brushes (dodge and burn).
+        height stays 997 pixels. The proposal was: a pen with a soft,
+        half transparent edge, its strength set by a slider.
+      - (Done 2026-12-30, as decided by the user) Smudge, blur, sharpen,
+        lighten and darken: one tool of its own, Retouch, with a list
+        of the five (with samples), Pen size and Strength (one for
+        each); always with a soft edge. Not in the pens' list: they use
+        no colour, the Eraser could not use them, and Smudge makes no
+        sense for shapes. A stroke does its work once in each place, a
+        new one on top does more (not building up as the Airbrush);
+        Smudge goes on while the mouse moves. Lighten and Darken keep
+        the colour. In the alpha channel they change the transparency.
       - Magic wand: select by colour (with the tolerance of the fill).
       - Free and elliptic selection.
       - Symmetry: what is painted on one half is mirrored on the other

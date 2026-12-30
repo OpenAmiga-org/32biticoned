@@ -128,6 +128,7 @@ The OpenAmiga.org project page described the goal like this:
   - Polygon tool: the outline of a polygon, with the pen size and anti-alias. The filled polygon can be smooth too, with Anti-alias.
   - Pens for the drawing tools and the Eraser, chosen below the previews: Pen, Soft pen, Airbrush (builds up while it is held), Marker, Calligraphy pen and Dither pen, each with a sample in the list. The Eraser remembers its own.
   - Pen sizes up to 32 (16 before).
+  - Retouch tool: smudge, blur, sharpen, lighten or darken what is on the layer, with a pen size and a strength; in the alpha channel it changes the transparency.
   - The buttons that move a layer up and down are in the row with the other layer buttons, which leaves more room for the list.
   - Undo while a polygon is being drawn drops the polygon only (it undid the step before it).
   - After a change between Workbench and iconed's own screen the toolbox shows the tool in use as pressed (it always showed Freehand), and the selected image, alpha channel and grid buttons show whether they are on.

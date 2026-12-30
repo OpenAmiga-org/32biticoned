@@ -9,6 +9,7 @@
 
 #include "config.h"
 #include "pens.h"
+#include "retouch.h"
 #include "project.h"
 
 #define SUCCESS 0
@@ -76,6 +77,7 @@ static inline BOOL HasSuffix(const char *name, const char *suffix)
    radius, for the rectangles. They come after the other tools' pages. */
 #define PENPAGE_FIRST 4
 #define PENPAGES (2 * (PEN_NUM + 1))
+#define RETPAGE PENPAGES    /* and after them the Retouch tool's */
 struct PenGads
 {
     struct Gadget *type, *size, *value, *corner, *aa;   /* NULL: not on this page */
@@ -83,7 +85,7 @@ struct PenGads
 #define CORNER_MAX 32    /* the rectangle tools' corner radius */
 
 /* Images of buttons and tabs: loaded once into our own bitmaps. */
-#define MAXIMAGES 112
+#define MAXIMAGES 128
 
 /* Icons that can be open at the same time, one tab each. */
 #define MAXDOCS 32
@@ -95,7 +97,7 @@ UWORD UIPen(int which);
 /* Whether a screen's background is dark (explorer.cpp). */
 BOOL DarkBackground(struct Screen *s);
 
-enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON, GADID_NUMGADS};
+enum {GADID_NEW, GADID_OPEN, GADID_SAVE, GADID_SAVEAS, GADID_ZOOMIN, GADID_ZOOMOUT, GADID_STATE, GADID_TRANSPARENCY, GADID_GRID, GADID_ARROWUP, GADID_ARROWDOWN, GADID_ARROWLEFT, GADID_ARROWRIGHT, GADID_FREEHAND, GADID_POINTS, GADID_LINE, GADID_RECTANGLE, GADID_FILLED_RECTANGLE, GADID_ELLIPSE, GADID_FILLED_ELLIPSE, GADID_FILLED_POLYGON, GADID_PIPETTE, GADID_UNDO, GADID_REDO, GADID_CLEAR, GADID_PALETTE, GADID_GRADIENT, GADID_COLORWHEEL, GADID_RED, GADID_GREEN, GADID_BLUE, GADID_ALPHA, GADID_SPACE, GADID_EFFECTS, GADID_SELECT, GADID_ERASER, GADID_BRUSH, GADID_COPY, GADID_PASTE, GADID_SAVELAYERS, GADID_SAVELAYERSAS, GADID_PALTRANSP, GADID_TRANSFORM, GADID_BRUSHLEFT, GADID_BRUSHRIGHT, GADID_BRUSHFLIPX, GADID_BRUSHFLIPY, GADID_BRUSHMODE, GADID_ICONSIZE, GADID_BRUSHANGLE, GADID_BRUSHSIZE, GADID_BRUSHRESET, GADID_PROJNEW, GADID_PROJOPEN, GADID_BUILD, GADID_TEXT, GADID_FLOOD, GADID_GRADTOOL, GADID_POLYGON, GADID_RETOUCH, GADID_NUMGADS};
 
 /* How the brush paints (Brush tool, the mode in the toolbar). */
 enum {BRUSHM_NORMAL, BRUSHM_REPLACE, BRUSHM_COLOUR, BRUSHM_ERASE, BRUSHM_BEHIND, BRUSHM_NUM};
@@ -338,8 +340,11 @@ private:
         int16   m_gradpen;
         struct Gadget *m_penpage, *m_cropgad;
         int     m_corner;               /* the rectangle tools' corner radius, 0 - CORNER_MAX */
-        struct PenGads m_pengads[PENPAGES];
+        struct PenGads m_pengads[PENPAGES + 1];
         struct List m_penlabels;        /* the pens' names, with samples */
+        int     m_rettype;              /* RET_...: what the Retouch tool does */
+        int     m_retvalue[RET_NUM];    /* and how strong each is */
+        struct List m_retlabels;
         int     m_penshown;             /* the page shown, or -1 */
         uint16_t *m_air;                /* 256 x 256: the Airbrush's coverage, finer than m_smask */
         double  m_airx, m_airy;         /* its last puff */
@@ -709,7 +714,10 @@ private:
         struct BitMap *ReadImage(const char *name, uint32 *width, uint32 *height);
         Object *MakeImage(const char *name, const char *selname);
         Object *AddImage(struct BitMap *bm, struct BitMap *selbm, uint32 w, uint32 h);
+        Object *SampleImage(const uint32 *argb);
         Object *PenSample(int pen);
+        Object *RetouchSample(int type);
+        Object *RetouchPage();
         void    MakePenLabels();
         void    FreePenLabels();
         Object *ToolbarImage(int which);
@@ -893,6 +901,12 @@ public:
                 memset(m_pengads, 0, sizeof(m_pengads));
                 m_penshown = -1;
                 m_air = NULL;
+                m_rettype = RET_SMUDGE;
+                m_retvalue[RET_SMUDGE] = 70;
+                m_retvalue[RET_BLUR] = 100;
+                m_retvalue[RET_SHARPEN] = 50;
+                m_retvalue[RET_LIGHTEN] = 30;
+                m_retvalue[RET_DARKEN] = 30;
                 m_tolerance = 0;
                 m_flooddown = FALSE;
                 m_tolerancegad = NULL;
@@ -918,6 +932,7 @@ public:
                 m_previewflip = -1;
                 IExec->NewList(&m_statelabels);
                 IExec->NewList(&m_penlabels);
+                IExec->NewList(&m_retlabels);
                 m_undobm[0] = m_undobm[1] = NULL;
                 IExec->NewList(&m_tablabels);
         }

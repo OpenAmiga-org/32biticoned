@@ -48,7 +48,9 @@ The source code, test versions and bug reports are at
 - Paint tools: freehand, dotted freehand, eraser, line, rectangle,
   filled rectangle (both with rounded corners if you like), ellipse,
   filled ellipse, polygon, filled polygon, fill,
-  gradient, select, brush and a pipette, with pen sizes and anti-alias.
+  gradient, select, brush and a pipette, with pens (soft pen, airbrush,
+  marker and more) in sizes 1 to 32 and anti-alias; retouch: smudge,
+  blur, sharpen, lighten and darken.
 - Copy, paste and a brush that turns, flips, sizes and paints in five
   modes; crop to the selection or make a new icon from it.
 - Pictures (any datatype picture) open in tabs to copy from, and make
@@ -125,6 +127,11 @@ colour (below the previews, with Shape: Linear or Radial), each with its
 own alpha. It colours what is on the current layer: every pixel keeps
 its own transparency, so a shape stays that shape; an empty layer is
 filled. With a selection it stays inside it.
+
+The Retouch tool changes what is on the current layer: Smudge drags the
+colours along while you move; Blur, Sharpen, Lighten and Darken do their
+work once in each place of a stroke, and more with a new stroke on top.
+Choose which, the pen size and the Strength below the previews.
 
 With Freehand, Freehand dots, Line, Rectangle, Ellipse, Polygon and the
 Eraser you choose below the previews what the tool paints with, and its
@@ -338,6 +345,9 @@ FreeType Project (https://freetype.org). All rights reserved.
   Calligraphy pen and Dither pen, each with a sample in the list. The
   Eraser remembers its own.
 - Pen sizes up to 32 (16 before).
+- Retouch tool: smudge, blur, sharpen, lighten or darken what is on the
+  layer, with a pen size and a strength; in the alpha channel it changes
+  the transparency.
 - The buttons that move a layer up and down are in the row with the other
   layer buttons, which leaves more room for the list.
 - Undo while a polygon is being drawn drops the polygon only (it undid

@@ -24,6 +24,8 @@ everything with its layers in an .iced file to go on with later.
    @{" Pens               " LINK Pen}  Pen, airbrush, marker... and sizes
    @{" Fill               " LINK Fill}  Filling an area of one colour
    @{" Gradient           " LINK Gradient}  From one colour to another
+   @{" Retouch            " LINK Retouch}  Smudge, blur, sharpen, lighten,
+                           darken
    @{" Select and copy    " LINK Copy}  Selection, copy, paste and brush
    @{" The view           " LINK View}  Zoom, grid, scrolling, moving
    @{" Icon size          " LINK IconSize}  The icon's width and height
@@ -343,6 +345,9 @@ the left mouse button. They paint with the current colour (see
    @{b}Gradient@{ub}           Drag from its start to its end: from the
                       current colour to a second one. See
                       @{"Gradient" LINK Gradient}.
+   @{b}Retouch@{ub}            Smudges, blurs, sharpens, lightens or
+                      darkens what is there. See
+                      @{"Retouch" LINK Retouch}.
    @{b}Brush@{ub}              Paints with the copied picture. See
                       @{"Select and copy" LINK Copy}.
    @{b}Pick colour@{ub}        Click a pixel to make its colour the
@@ -409,6 +414,38 @@ While you move over the view, the pen is shown under the pointer in
 the pen colour (the Marker's as its ink will look there), so you can see
 where it will paint. The Eraser's pen
 inverts what is under it.
+
+@ENDNODE
+
+@NODE Retouch "Retouch"
+
+@{b}Retouch@{ub}
+
+The Retouch tool does not paint with the current colour: it changes what
+is already on the current layer. Choose below the previews what it does;
+the list shows a sample of each:
+
+   @{b}Smudge@{ub}    Drags the colours along while you move, as a finger
+             in wet paint.
+   @{b}Blur@{ub}      Softens what you paint over; a larger pen blurs
+             more.
+   @{b}Sharpen@{ub}   Makes edges clearer, such as in a picture that was
+             made smaller.
+   @{b}Lighten@{ub}   Makes colours brighter, each in its own colour.
+   @{b}Darken@{ub}    Makes them darker.
+
+@{b}Pen size@{ub} is the same as the @{"pens" LINK Pen} have; the edge is always
+soft. @{b}Strength@{ub} is remembered for each of the five. One stroke does its
+work once in each place, however often you pass; a new stroke on top does
+more. Only Smudge goes on as long as you move. A whole stroke is one
+step for Undo.
+
+While you move over the view, the pen's outline is shown under the
+pointer.
+
+While you edit the @{"alpha channel" LINK Alpha}, the tool changes the
+transparency and leaves the colours: Blur softens an edge, Lighten makes
+it more opaque and Darken more transparent.
 
 @ENDNODE
 
@@ -1733,6 +1770,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Alpha channel     " LINK Alpha}
    @{"Anti-alias        " LINK Pen}
    @{"Batch actions     " LINK Projects}
+   @{"Blur              " LINK Retouch}
    @{"Brush             " LINK Copy}
    @{"Build             " LINK Projects}
    @{"Calligraphy pen   " LINK Pen}
@@ -1740,6 +1778,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Copy and paste    " LINK Copy}
    @{"Corner radius     " LINK Pen}
    @{"Crop to selection " LINK Copy}
+   @{"Darken            " LINK Retouch}
    @{"Dither pen        " LINK Pen}
    @{"Effects           " LINK Effects}
    @{"Eraser            " LINK Tools}
@@ -1755,6 +1794,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Installation      " LINK Intro}
    @{"Keyboard          " LINK Keys}
    @{"Layers            " LINK Layers}
+   @{"Lighten           " LINK Retouch}
    @{"Main toolbar      " LINK Toolbar}
    @{"Make local        " LINK Shared}
    @{"Make pixels       " LINK Text}
@@ -1769,6 +1809,7 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Polygon           " LINK Tools}
    @{"Previews          " LINK Images}
    @{"Projects          " LINK Projects}
+   @{"Retouch           " LINK Retouch}
    @{"Rotate            " LINK Transform}
    @{"Saving with layers" LINK SaveLayers}
    @{"Select            " LINK Copy}
@@ -1776,7 +1817,9 @@ https://github.com/OpenAmiga-org/32biticoned
    @{"Settings          " LINK Settings}
    @{"Shadow            " LINK Effects}
    @{"Shared layers     " LINK Shared}
+   @{"Sharpen           " LINK Retouch}
    @{"Size              " LINK Transform}
+   @{"Smudge            " LINK Retouch}
    @{"Soft pen          " LINK Pen}
    @{"Start window      " LINK Projects}
    @{"Tabs              " LINK Tabs}
