@@ -138,7 +138,8 @@ pen size (1 to 32):
 - Calligraphy pen: a flat tip, turned by its Angle.
 - Dither pen: every other pixel, as a checkerboard.
 The Eraser remembers a pen of its own. The pen is shown under the pointer
-in the pen colour (the Eraser's pen inverts what is under it). The
+in the pen colour (the Marker's as its ink will look there; the Eraser's
+pen inverts what is under it). The
 Eraser makes pixels transparent the way Freehand paints them. The Select
 tool marks a rectangle (drag over the image; a click without dragging
 removes it). Copy (Ctrl+C) copies the selection, or the whole image

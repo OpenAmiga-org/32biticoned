@@ -1666,7 +1666,8 @@ BOOL CGUI :: PreviewTool()
 /* Shows the brush, or the pen of the pen tools, at the pointer (window
    coordinates wx, wy) the way it would be painted, or takes it away
    (show FALSE). The pixels under it are kept and put back, like a
-   sprite. The pen is shown in the pen colour; the eraser's pen
+   sprite. The pen is shown in the pen colour, the
+   Marker's as its ink will look there; the eraser's pen
    inverts what is under it. */
 void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
 {
@@ -1803,12 +1804,12 @@ void CGUI :: BrushPreview(BOOL show, int32 wx, int32 wy)
                         if (under != NULL)
                         {
                             /* The ink filters what the layer has there. */
-                            uint32 ba = under[(py - by) * bw + (px - bx)] >> 24, e = 0;
+                            uint32 u = under[(py - by) * bw + (px - bx)], ba = u >> 24, e = 0;
 
                             for (k = 0; k < 24; k += 8)
                             {
                                 uint32 q = (c >> k) & 0xFF;
-                                e |= (q * (255 - ba) + q * ((d >> k) & 0xFF) / 255 * ba) / 255 << k;
+                                e |= (q * (255 - ba) + q * ((u >> k) & 0xFF) / 255 * ba) / 255 << k;
                             }
                             c = e;
                         }

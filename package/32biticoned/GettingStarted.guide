@@ -406,7 +406,8 @@ A polygon that is not closed yet is dropped when you choose another
 tool, and by Undo, which then undoes nothing else.
 
 While you move over the view, the pen is shown under the pointer in
-the pen colour, so you can see where it will paint. The Eraser's pen
+the pen colour (the Marker's as its ink will look there), so you can see
+where it will paint. The Eraser's pen
 inverts what is under it.
 
 @ENDNODE
