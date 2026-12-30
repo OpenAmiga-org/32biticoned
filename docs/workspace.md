@@ -1231,7 +1231,7 @@ Each step is useful on its own.
       without the glow.
 17. A separate shell tool without a GUI that makes and changes icons
     for scripts, from the same source files (user 2026-12-31). Planned
-    in docs/icontool.md, with open questions; nothing built.
+    in docs/icontool.md; its name is chosen later. Nothing built.
 
 ## Later, depending on feedback
 

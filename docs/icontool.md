@@ -2,8 +2,9 @@
 
 Status: a plan (user, 2026-12-31). Nothing is built yet. Asked for by
 the user: a separate program that reuses 32biticoned's code and creates
-or changes icons from the Shell and from scripts, without a GUI.
-`IconTool` is a working name.
+or changes icons from the Shell, from scripts and from other programs,
+without a GUI. `IconTool` is only a working name; the real one is
+chosen later (Aminet has an IconTool already).
 
 Most of what iconed can do to an icon must be possible (user). This is
 only one example of a use: a picture becomes an icon of a given size,
@@ -40,12 +41,17 @@ installer, old icons made into 32-bit ones, a text on a drawn button.
 ```
 IconTool <file> [TO <icon>] [settings] [operations, in order]
 IconTool <file> [TO <icon>] SCRIPT <file>
+IconTool NEW TO <icon> [settings] [operations, in order]
+IconTool STDIN
+IconTool BUILD <project>
 IconTool HELP [operation]
 ```
 
 - `<file>` is a picture (anything a datatype reads) or an icon. What it
   is decides what happens: a picture makes a new icon, an icon is
   changed.
+- `NEW` starts from an empty icon, or with `TYPE` and `DEFAULT` from
+  that type's default image.
 - `TO` is the icon to write, with or without `.info`. A picture needs
   it. An icon without it is changed in place.
 - Operations are done one after another, exactly in the order given.
@@ -69,12 +75,50 @@ GLOW 5
 BRIGHTNESS -84
 ```
 
+### Operations from another program (stdin)
+
+With `STDIN` the tool reads operations from its standard input, one a
+line, the same words as in a script file. So a program can send a flow
+of operations, and one run can make many icons:
+
+```
+OPEN logo.png SIZE 64
+COPY
+SCALE 90
+GLOW 5
+SAVE Work:Logo
+OPEN Work:Tools/Editor
+TOOLTYPE PUBSCREEN=Workbench
+SAVE
+QUIT
+```
+
+- `OPEN` (or `NEW`) begins an icon and `SAVE` writes it: without a
+  name, where it was opened. They take the place of the file and `TO`,
+  and script files can use them too.
+- Every line is answered on the standard output when it is done, at
+  once: `OK`, with a value when there is one, or `ERROR` with a number
+  and a text. The answers to `INFO` are lines, ended by `OK`. So a
+  program can wait for an answer before it sends the next line, or send
+  everything and read the answers afterwards.
+- After an error the icon stays as it was before that line. The rest of
+  the lines up to the next `OPEN` or `NEW` are answered `SKIPPED`, so a
+  half-made icon is never saved. With `STDIN CONTINUE` the program
+  decides for itself what to do next.
+- The end of the input is the same as `QUIT`. An icon not saved then is
+  dropped, with return code 5.
+- It works with a pipe in the Shell (`MakeList | IconTool STDIN`), with
+  `<file`, and with two `PIPE:` files for a program that reads the
+  answers.
+- At a console without a pipe, `STDIN` can be typed into by hand.
+
 ### Settings
 
 | Word | What it does |
 |---|---|
 | `SIZE 64` or `SIZE 64x48` | The new icon's size, 16 to 256. Without it: the picture's own size, as in New icon from picture. |
 | `FIT FIT/FILL/ONE` | How the picture goes into it: all of it, filling it, or at its real size. |
+| `DEFAULT` | With `NEW` and `TYPE`: starts from the type's default image. |
 | `FORCE` | Replaces an existing icon named by `TO`. |
 | `QUIET`, `VERBOSE` | Only errors; or a line for every operation. |
 
@@ -91,7 +135,8 @@ iconed. What can't be done to text (drawing on it, skew) is an error
 until `PIXELS` has made it an ordinary layer.
 
 The numbers are those of iconed's windows, so a look can be tried there
-and typed in here. All of these are in the first release:
+and typed in here. The first release has as much as makes sense to automate
+(user), so all of these:
 
 | Group | Words | Reused code |
 |---|---|---|
@@ -106,11 +151,17 @@ and typed in here. All of these are in the first release:
 | Text | `TEXT "words"` with `FONT`, `TEXTSIZE`, `ANGLE`, `ALIGN`, `AT x,y` | `text.cpp` |
 | Transparency | `TRANSPARENT colour` for pictures without any | `SetTransparent`, `FloodMask` |
 | Workbench data | `TYPE`, `TOOLTYPE NAME=value`, `NOTOOLTYPE NAME`, `DEFTOOL`, `STACK`, `POSITION`, `NOPOSITION`, `FRAMELESS` | `SetIconInfo` |
+| Projects | `BUILD project` (only what changed; `ALL`: everything), `RENAMESHARED old new` (in all of a project's icons) | `BuildIcon`, `Collect`, `SharedRefs` |
 | Questions | `INFO` (size, layers, tool types and so on, one per line, to be read by scripts) | `GetIconInfo`, `ListLayers` |
 
-Left out, as they only make sense with a mouse or a window: freehand
-strokes, Smudge, symmetry, Undo, zoom and the previews. Projects, tabs
-and Build stay with iconed.
+`BUILD` lets a theme's own build script make all its icons. It ends
+with return code 10 when an icon could not be made, for example as a
+shared layer is missing, and names each of them.
+
+Left out, as there is nothing to automate in them: freehand strokes and
+Smudge (they follow the hand; `LINE` takes any number of points),
+Symmetry (`COPY`, `FLIP` and `AREA` do it), Undo (nothing is written
+before the end), the clipboard, zoom, previews, tabs and the settings.
 
 ### Files it reads and writes
 
@@ -143,7 +194,9 @@ glow, in iconed's order.
 
 ### Rules for scripts
 
-- All words and values are checked before anything is written.
+- On the command line and in a script file, all words and values are
+  checked before anything is done. From stdin they come one by one, so
+  each line is checked as it comes, and only `SAVE` writes.
 - It never asks and never opens a window, also not a "please insert
   volume" requester.
 - Return codes: 0 done, 5 done with a warning (a glow cut off at the
@@ -180,6 +233,7 @@ Moved out of files with windows in them, without changing what they do:
 | `MakeIconImage`, `PictureIconSize` and what they use | newfrompic.cpp | picicon.cpp |
 | Setting and removing tool types (part of `ApplyData`) | batch.cpp | icondataset.cpp |
 | `ReplaceFile`, `Exists` | workspace.cpp | files.cpp |
+| `BuildIcon`, `Collect` and their helpers; Build's window stays | build.cpp | buildicons.cpp |
 | Drawing lines and ellipses with a pen | paint.cpp, tools.cpp (to be looked at closer) | strokes.cpp |
 
 `CProject` keeps the layers, as in iconed. `iconops.cpp` changes the
@@ -196,8 +250,10 @@ guide's list come from it, and a new effect in iconed is one more line.
 docs/arexx.md chose a hidden iconed over a separate program, because
 "a separate tool would need that code taken apart first". The check
 above shows that little has to be taken apart. For work on icons the
-two now overlap; what is left to ARexx alone is a running iconed: its
-tabs, the open project and Build. So the port could become smaller.
+two now overlap, and with stdin a program can also have a conversation
+with the tool. What is left to ARexx alone is a running iconed: its
+tabs, the open project and its window. So the port could become
+smaller.
 
 Where they have the same operation, name and numbers should match. That
 document is out for review, so it stays as it is until this is decided.
@@ -207,37 +263,34 @@ document is out for review, so it stays as it is until this is decided.
 1. **Trial.** The user's example hard-coded in a small program, run in
    a Shell and also from a script before Workbench starts. It settles
    whether a screen is needed. If so, that is the one thing here that
-   could change the plan.
+   could change the plan. Also tried: reading from a pipe and answering
+   line by line, from another program.
 2. **Move the shared parts** (the table above). iconed must behave as
    before: New icon from picture, Batch icon data and saving are
    tested again.
-3. **The frame:** the table of operations, reading words and scripts,
-   checking them, return codes, `HELP`, `INFO`, reading and safe
-   writing of `.info`, `.iced` and pictures.
+3. **The frame:** the table of operations, reading words, scripts and
+   stdin, checking them, the answers, return codes, `HELP`, `INFO`,
+   reading and safe writing of `.info`, `.iced` and pictures.
 4. **Images, effects, transform and the whole icon.** The example above
    works from here on.
 5. **Layers, shared layers, blend modes, live effects.**
 6. **Drawing, areas, retouch, text, transparency.**
 7. **Workbench data, and `EXPORT` as a picture.**
-8. **Many at once:** a pattern as the file (`#?.png`) and a drawer for
+8. **Projects:** `BUILD`, `RENAMESHARED`.
+9. **Many at once:** a pattern as the file (`#?.png`) and a drawer for
    `TO`, going on after an error and saying at the end what failed.
-9. **Guide and release,** when all of the above is in.
+10. **Guide and release,** when all of the above is in.
 
 Each step ends with tests on the PC and on the test Amiga: results
 compared pixel by pixel with what iconed itself saves, and every error
 in the rules above provoked once.
 
-## Questions for the user
+## Decided (user, 2026-12-31)
 
-1. Where the code lives: (a) in 32biticoned's repository, as a second
-   program (suggested), or (b) in a repository of its own, with copies.
-2. How operations are given: (a) as words on the command line, and the
-   same words in a script file (suggested), or (b) only one of them.
-3. The order: (a) as typed (suggested), or (b) always iconed's order.
-4. The name. `IconTool` is only a working name, and whether another
-   Amiga program has it is not checked.
-5. How it is released: (a) in 32biticoned's archive (suggested), or
-   (b) as an archive of its own.
-6. The first release: (a) everything in the table (suggested, as most
-   operations must be possible), or (b) without layers and drawing,
-   which follow in a second one.
+1. The code lives in 32biticoned's repository, as a second program.
+2. Operations come from the command line, from a script file, and from
+   stdin (added by the user, so that programs can send a flow of them).
+3. They are done in the order typed.
+4. The name is chosen later.
+5. It is released in 32biticoned's archive.
+6. The first release has as much as makes sense to automate.
