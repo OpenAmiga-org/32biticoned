@@ -302,11 +302,11 @@ old way; Copy to Normal or Selected image, in the previews' menu,
 copies the effects along with the pixels.
 
 The Transform button, next to Effects, opens the Transform window: the
-size (50% to 150%, with a Default button that makes room for the
-glow), rotation (any angle, and buttons for exact quarter and half
-turns), flips, skew (slanted sideways or up and down), perspective
-(one side smaller than the other) and moves (arrow buttons) of the
-layers, each with its own switch, with the same Layer chooser,
+size (50% to 150% with the slider, 10% to 400% as a number, with a
+Default button that makes room for the glow), rotation (any angle, and
+buttons for exact quarter and half turns), flips, skew (slanted sideways
+or up and down), perspective (one side smaller than the other) and moves
+(arrow buttons) of the layers, each with its own switch, with the same Layer chooser,
 previews, Undo, Redo and Reset.
 A marker in the zoomed view shows the centre for all of these but the
 moves; drag it to move the centre, the centre button puts it back
@@ -315,7 +315,8 @@ sure, then writes the changes into the layers' pixels (one step of the
 main Undo for each layer). The icon keeps its size: what moves past
 its edges is lost. Apply to: Whole icon turns all the icon's own
 layers together (hidden ones too, shared ones stay), with Both images
-for the normal and the selected image at once.
+for the normal and the selected image at once. Scaling: Sharp pixels
+keeps the hard edges of pixel art, Smooth is for everything else.
 
 iconed keeps the window position, the palette, the last projects and
 the settings in `ENVARC:32biticoned.config`. Without it, iconed
@@ -387,6 +388,13 @@ FreeType Project (https://freetype.org). All rights reserved.
 - Transform window: skew and perspective, also in Batch > Transform.
   The window is laid out as the Effects window: a switch for each
   kind of change, the preview beside them.
+- Transform window: sizes from 10% to 400% and exact angles in number
+  fields beside the sliders (the size also in Batch > Transform).
+- Sharp pixels: scaling that keeps the hard edges of pixel art, in the
+  Transform window, Batch > Transform and New icon from picture.
+- The cursor keys move the current layer a pixel, with Shift 8; Undo
+  takes a move back, also one made with the arrow buttons (which
+  emptied the Undo list before).
 - Blend modes: a layer can multiply, screen or overlay the layers below
   (with the Opacity effect, also in Batch > Effects).
 - Gloss effect: a white shine over the upper part of a layer, with a

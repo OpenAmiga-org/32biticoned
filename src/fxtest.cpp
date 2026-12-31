@@ -865,6 +865,115 @@ int main()
         CHECK(bad == 0, "the largest values");
     }
 
+    /* Sharp: each pixel a copy of one of the picture's. */
+    {
+        static uint32_t src[64 * 64], dst[64 * 64], dst2[64 * 64], small[16 * 16], big[64 * 48];
+        struct FxXform t;
+        int i, x, y, k, n, bad = 0;
+
+        for (i = 0; i < 64 * 64; i++)
+            src[i] = rnd() % 3 ? 0xFF000000 | i : 0x40000000 | i;
+        for (k = 2; k <= 4; k++)
+        {
+            /* About the middle: each pixel k times as wide and high. */
+            FxXformReset(&t);
+            t.size = k * 100;
+            t.sharp = 1;
+            FxTransform(src, dst, 64, 64, 64, &t);
+            for (i = 0; i < 64 * 64; i++)
+            {
+                x = (int)floor((i % 64 + 0.5 - 32) / k + 32);
+                y = (int)floor((i / 64 + 0.5 - 32) / k + 32);
+                bad += dst[i] != src[y * 64 + x];
+            }
+            /* From the top left corner: blocks from there on. */
+            t.cx2 = t.cy2 = 0;
+            FxTransform(src, dst, 64, 64, 64, &t);
+            for (i = 0; i < 64 * 64; i++)
+                bad += dst[i] != src[i / 64 / k * 64 + i % 64 / k];
+            /* And back again: the same pixels. */
+            if (k == 4)
+                t.size = 25;
+            else if (k == 2)
+                t.size = 50;
+            else
+                continue;
+            FxTransform(dst, dst2, 64, 64, 64, &t);
+            for (i = 0; i < 64 * 64; i++)
+                if (i % 64 < 64 / k && i / 64 < 64 / k)
+                    bad += dst2[i] != src[i];
+                else
+                    bad += dst2[i] != 0;
+        }
+        CHECK(bad == 0, "sharp: whole sizes make even blocks");
+        /* Twice the size, turned a quarter: the exact turn of the other. */
+        FxXformReset(&t);
+        t.size = 200;
+        t.sharp = 1;
+        FxTransform(src, dst, 64, 64, 64, &t);
+        t.angle = 90;
+        FxTransform(src, dst2, 64, 64, 64, &t);
+        for (i = bad = 0; i < 64 * 64; i++)
+            bad += dst2[i % 64 * 64 + 63 - i / 64] != dst[i];
+        CHECK(bad == 0, "sharp: a quarter turn at 200%");
+        /* At 100% it changes nothing by itself. */
+        FxXformReset(&t);
+        t.sharp = 1;
+        CHECK(!FxXformChanges(&t), "sharp alone changes nothing");
+        FxTransform(src, dst, 64, 64, 64, &t);
+        CHECK(memcmp(src, dst, sizeof(src)) == 0, "sharp at 100%");
+        /* Anything else: no pixel that is not in the picture. */
+        for (n = bad = 0; n < 400; n++)
+        {
+            FxXformReset(&t);
+            t.sharp = 1;
+            t.size = n % 2 ? FX_XFSIZE_MIN + (int)(rnd() % 391) : 100;
+            t.angle = (int)(rnd() % 360) - 179;
+            t.flipx = rnd() % 2;
+            t.dx = (int)(rnd() % 40) - 20;
+            t.cx2 = (int)(rnd() % 200) - 30;
+            if (n % 4 < 2)
+            {
+                t.skewx = (int)(rnd() % 121) - 60;
+                t.perspy = (int)(rnd() % 121) - 60;
+            }
+            FxTransform(src, dst, 64, 64, 64, &t);
+            for (i = 0; i < 64 * 64; i++)
+                bad += dst[i] != 0 && dst[i] != src[dst[i] & 0xFFF];
+        }
+        CHECK(bad == 0, "sharp: no new colours");
+        /* The scaling of pictures. */
+        for (i = 0; i < 16 * 16; i++)
+            small[i] = 0x80000000 | i;
+        FxScaleSharp(small, 16, 16, 16, big, 64, 48, 64);
+        for (i = bad = 0; i < 64 * 48; i++)
+            bad += big[i] != small[i / 64 / 3 * 16 + i % 64 / 4];
+        FxScaleSharp(big, 64, 48, 64, dst, 16, 16, 16);
+        CHECK(bad == 0 && memcmp(dst, small, sizeof(small)) == 0, "sharp scaling there and back");
+        for (n = bad = 0; n < 300; n++)
+        {
+            int sw = 1 + rnd() % 64, sh = 1 + rnd() % 64, w = 1 + rnd() % 64, h = 1 + rnd() % 64;
+
+            FxScaleSharp(src, sw, sh, 64, dst, w, h, 64);
+            for (y = 0; y < h; y++)
+                for (x = 0; x < w; x++)
+                {
+                    k = dst[y * 64 + x] & 0xFFF;
+                    bad += k % 64 >= sw || k / 64 >= sh || fabs((x + 0.5) * sw / w - k % 64 - 0.5) > 0.5001 ||
+                        fabs((y + 0.5) * sh / h - k / 64 - 0.5) > 0.5001;
+                }
+        }
+        CHECK(bad == 0, "sharp scaling takes the nearest pixel");
+        /* Smooth at the new limits: no crash. */
+        FxXformReset(&t);
+        t.size = FX_XFSIZE_MIN;
+        FxTransform(src, dst, 64, 64, 64, &t);
+        CHECK(dst[0] == 0 && dst[32 * 64 + 32] != 0, "10%");
+        t.size = FX_XFSIZE_MAX;
+        FxTransform(src, dst, 64, 64, 64, &t);
+        CHECK(dst[0] != 0 && dst[63 * 64 + 63] != 0, "400%");
+    }
+
     /* Trim and Centre. */
     {
         static uint32_t px[64 * 64];

@@ -159,13 +159,99 @@ BOOL CGUI :: SharedCurrentLayer()
         m_proj->IsShared(m_proj->GetCurLayer());
 }
 
+/* The step that a held cursor key's move goes on with: the last one,
+   when nothing else came after it. */
+static struct Operation *heldop = NULL;
+
+struct Operation *CGUI :: HeldStep(int mode)
+{
+    struct Operation *op = m_currentop[m_state];
+
+    if (op == NULL || op != (struct Operation *)m_undobuffer[m_state].lh_Head || op->mode != OP_CHECKPOINT)
+        return NULL;
+    op = (struct Operation *)op->node.ln_Succ;
+    return op->node.ln_Succ != NULL && op == heldop && op->mode == mode ? op : NULL;
+}
+
+/* A move of the current layer as an undo step (OP_MOVE, OP_PLACE):
+   FALSE when out of memory. */
+BOOL CGUI :: StoreMove(int mode, int dx, int dy)
+{
+    struct Operation *op;
+
+    if ((op = (struct Operation *)IExec->AllocMem(sizeof(struct Operation), MEMF_CLEAR|MEMF_SHARED)) == NULL)
+        return FALSE;
+    op->mode = mode;
+    op->startx = dx;
+    op->starty = dy;
+    FlushTop();
+    IExec->AddHead(&m_undobuffer[m_state], (struct Node *)op);
+    m_currentop[m_state] = op;
+    StoreCheckpoint();
+    heldop = op;
+    return TRUE;
+}
+
+void CGUI :: MoveImage(int dx, int dy, BOOL held)
+{
+    struct Operation *op;
+    struct Window *win;
+
+    if (m_proj == NULL || m_proj->IsImage())
+        return;
+    if (!held)
+    {
+        CancelStroke();
+        EndPolygon();
+        heldop = NULL;
+    }
+    /* A polygon begun while the key is held: that is not moved. */
+    else if (PolyTool() && m_begin)
+        return;
+    if (MoveShared(dx, dy, held) || MoveText(dx, dy, held))
+        return;
+    /* Further the same way (a key keeps its direction, Shift may come
+       or go): the step's own move grows. */
+    if (held)
+    {
+        if ((op = HeldStep(OP_MOVE)) == NULL || abs(op->startx + dx) >= 256 || abs(op->starty + dy) >= 256)
+            return;
+        op->startx += dx;
+        op->starty += dy;
+    }
+    else if (!StoreMove(OP_MOVE, dx, dy))
+    {
+        IIntuition->DisplayBeep(NULL);
+        return;
+    }
+    if (m_alphamode == 1)
+        CopyAlphaToARGB();
+    m_proj->MoveImage(m_state, dx, dy);
+    MarkChanged();
+    IIntuition->GetAttr(WINDOW_Window, m_win, (uint32 *)&win);
+    IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
+    RedrawPreview();
+}
+
+/* The current shared layer moved on the icon, and drawn there. */
+void CGUI :: PlaceShared(int dx, int dy)
+{
+    struct IconLayer *l = m_proj->GetLayer(m_proj->GetCurLayer());
+    char dir[1024];
+
+    l->sharedx += dx;
+    l->sharedy += dy;
+    m_proj->ReloadShared(SharedDir(dir, sizeof(dir)) ? dir : NULL, l->shared);
+    CopyARGBToAlpha();
+}
+
 /* The arrow buttons on a shared layer: it moves on the icon (its place
    is kept in the icon, not in the shared file). FALSE: not a shared
    layer. */
-BOOL CGUI :: MoveShared(int dx, int dy)
+BOOL CGUI :: MoveShared(int dx, int dy, BOOL held)
 {
     struct IconLayer *l;
-    char dir[1024];
+    struct Operation *op;
 
     if (!SharedCurrentLayer())
         return FALSE;
@@ -175,9 +261,19 @@ BOOL CGUI :: MoveShared(int dx, int dy)
         return TRUE;
     if (abs(l->sharedy + dy) > SIZE && abs(l->sharedy + dy) > abs(l->sharedy))
         return TRUE;
-    l->sharedx += dx;
-    l->sharedy += dy;
-    m_proj->ReloadShared(SharedDir(dir, sizeof(dir)) ? dir : NULL, l->shared);
+    if (held)
+    {
+        if ((op = HeldStep(OP_PLACE)) == NULL)
+            return TRUE;
+        op->startx += dx;
+        op->starty += dy;
+    }
+    else if (!StoreMove(OP_PLACE, dx, dy))
+    {
+        IIntuition->DisplayBeep(NULL);
+        return TRUE;
+    }
+    PlaceShared(dx, dy);
     MarkChanged();
     LayersChanged();
     return TRUE;
@@ -225,17 +321,39 @@ BOOL CGUI :: LockedNote()
 
 /* The arrow buttons on a text layer: its text moves by a pixel, in the
    image you edit, as an undo step. */
-BOOL CGUI :: MoveText(int dx, int dy)
+BOOL CGUI :: MoveText(int dx, int dy, BOOL held)
 {
     struct TextParams t;
+    struct Operation *op;
+    int cur, err;
 
     if (!TextCurrentLayer())
         return FALSE;
-    t = *m_proj->GetLayer(m_proj->GetCurLayer())->text[m_state];
+    cur = m_proj->GetCurLayer();
+    t = *m_proj->GetLayer(cur)->text[m_state];
     t.x += dx * 64;
     t.y += dy * 64;
     TextClamp(&t);
-    TextStoreNote(StoreText(m_state, &t), t.font);
+    if (held)
+    {
+        if ((op = HeldStep(OP_TEXT)) == NULL || op->textnew == NULL)
+            return TRUE;
+        /* Its text is replaced in place: that needs no memory. */
+        m_proj->SetLayerText(cur, m_state, &t);
+        if (m_proj->RenderText(cur, m_state) != 0)
+        {
+            m_proj->SetLayerText(cur, m_state, op->textnew);
+            return TRUE;
+        }
+        *op->textnew = t;
+        MarkChanged();
+    }
+    else
+    {
+        if ((err = StoreText(m_state, &t)) == 0)
+            heldop = (struct Operation *)m_currentop[m_state]->node.ln_Succ;
+        TextStoreNote(err, t.font);
+    }
     ShowDoc();
     return TRUE;
 }

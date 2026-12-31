@@ -45,7 +45,7 @@ enum
     BID_FXCOLOURSM, BID_FXHUE, BID_FXSATURATION, BID_FXCONTRAST,
     BID_FXINNERM, BID_FXINNER, BID_FXIX, BID_FXIY, BID_FXISOFT, BID_FXICOLOUR,
     BID_FXGLOSSM, BID_FXGLOSS, BID_FXGSIZE, BID_FXGCURVE, BID_FXBLEND,
-    BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFSKEWX, BID_XFSKEWY, BID_XFPERSPX, BID_XFPERSPY, BID_XFIMAGE,
+    BID_XFSIZE, BID_XFANGLE, BID_XFFLIPX, BID_XFFLIPY, BID_XFDX, BID_XFDY, BID_XFSKEWX, BID_XFSKEWY, BID_XFPERSPX, BID_XFPERSPY, BID_XFIMAGE, BID_XFSHARP,
     BID_NUM
 };
 
@@ -2092,6 +2092,7 @@ static Object *XfCheck(struct Gadget **g, uint32 id, const char *text, BOOL on)
 BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
 {
     static CONST_STRPTR images[] = {"Normal image", "Selected image", "Both images", NULL};
+    static CONST_STRPTR scalings[] = {"Smooth", "Sharp pixels", NULL};
     struct Gadget *g[BID_NUM];
     Object *dlg;
     BOOL ok;
@@ -2111,8 +2112,14 @@ BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
         WINDOW_Layout, VGroupObject,
             LAYOUT_AddChild, VGroupObject,
                 LAYOUT_BevelStyle, BVS_GROUP,
-                LAYOUT_AddChild, FxInt(g, BID_XFSIZE, FX_SIZE_MIN, FX_SIZE_MAX, bx->t.size),
+                LAYOUT_AddChild, FxInt(g, BID_XFSIZE, FX_XFSIZE_MIN, FX_XFSIZE_MAX, bx->t.size),
                 CHILD_Label, LabelObject, LABEL_Text, "_Size (%)", LabelEnd,
+                LAYOUT_AddChild, g[BID_XFSHARP] = (struct Gadget *)ChooserObject,
+                    GA_ID, BID_XFSHARP, GA_RelVerify, TRUE,
+                    CHOOSER_LabelArray, scalings,
+                    CHOOSER_Selected, bx->t.sharp ? 1 : 0,
+                EndObject,
+                CHILD_Label, LabelObject, LABEL_Text, "Sca_ling", LabelEnd,
                 LAYOUT_AddChild, FxInt(g, BID_XFANGLE, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX, bx->t.angle),
                 CHILD_Label, LabelObject, LABEL_Text, "_Rotate (degrees)", LabelEnd,
                 LAYOUT_AddChild, HGroupObject,
@@ -2168,6 +2175,10 @@ BOOL CGUI :: AskBatchTransform(struct BatchXf *bx)
     if ((ok = RunDialog(dlg, NULL)))
     {
         bx->t.size = (int)(int32)GetG(g[BID_XFSIZE], INTEGER_Number);
+        /* Typed: not always held to the limits yet. */
+        if (bx->t.size < FX_XFSIZE_MIN) bx->t.size = FX_XFSIZE_MIN;
+        if (bx->t.size > FX_XFSIZE_MAX) bx->t.size = FX_XFSIZE_MAX;
+        bx->t.sharp = GetG(g[BID_XFSHARP], CHOOSER_Selected) == 1;
         bx->t.angle = (int)(int32)GetG(g[BID_XFANGLE], INTEGER_Number);
         bx->t.flipx = GetG(g[BID_XFFLIPX], GA_Selected) != 0;
         bx->t.flipy = GetG(g[BID_XFFLIPY], GA_Selected) != 0;
@@ -2218,6 +2229,8 @@ void CGUI :: BatchTransform(char (*rels)[EXP_RELLEN], int n)
     what[0] = '\0';
     if (bx.t.size != 100)
         snprintf(what + strlen(what), sizeof(what) - strlen(what), ", size %ld%%", (long)bx.t.size);
+    if (bx.t.sharp && (bx.t.size != 100 || bx.t.angle % 90 != 0 || FxXformWarps(&bx.t)))
+        snprintf(what + strlen(what), sizeof(what) - strlen(what), ", sharp pixels");
     if (bx.t.angle != 0)
         snprintf(what + strlen(what), sizeof(what) - strlen(what), ", turned %ld degrees", (long)bx.t.angle);
     if (bx.t.flipx)
@@ -2449,7 +2462,7 @@ void CGUI :: BatchPictures(struct ExpEntry *e)
         if (fit & FIT_OWNSIZE)
             PictureIconSize(pic->GetWidth(), pic->GetHeight(), &iw, &ih);
         img = (uint32 *)malloc(iw * ih * 4);
-        if (img == NULL || !MakeIconImage(pic->GetPicture(), 0, 0, pic->GetWidth(), pic->GetHeight(), img, iw, ih, fit & FIT_MODE))
+        if (img == NULL || !MakeIconImage(pic->GetPicture(), 0, 0, pic->GetWidth(), pic->GetHeight(), img, iw, ih, fit & (FIT_MODE | FIT_SHARP)))
         {
             free(img);
             pic->FreeIcon();

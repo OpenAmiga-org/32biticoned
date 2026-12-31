@@ -149,7 +149,9 @@ enum {PCMD_NONE, PCMD_NEW, PCMD_OPEN, PCMD_CLOSE, PCMD_ADD, PCMD_BUILD, PCMD_REB
 #define MAXMENU 64      /* entries of the NewMenu array */
 #define PROJF_NOEXPORTASK 1     /* project option: Export does not ask */
 
-enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS, OP_TEXT};
+enum {OP_FREEHAND, OP_POINTS, OP_LINE, OP_RECTANGLE, OP_FILLED_RECTANGLE, OP_ELLIPSE, OP_FILLED_POLYGON, OP_CLEAR, OP_CHECKPOINT, OP_NOOP, OP_IMAGE, OP_EFFECTS, OP_TEXT,
+    OP_MOVE,        /* the layer's image moved: startx right, starty down */
+    OP_PLACE};      /* the same for a shared layer: its place on the icon */
 
 struct MyMessage
 {
@@ -224,7 +226,8 @@ struct PicSetting
 #define FIT_FILL    1       /* filling the icon, cropped */
 #define FIT_ONE     2       /* at the real size, cut out */
 #define FIT_OWNSIZE 0x100   /* added: the icon gets the picture's size */
-#define FIT_MODE    0xFF    /* the FIT_... without FIT_OWNSIZE */
+#define FIT_SHARP   0x200   /* added: scaled with sharp pixels */
+#define FIT_MODE    0xFF    /* the FIT_... without those two */
 /* The icon size for a picture (sw x sh) with FIT_OWNSIZE (newfrompic.cpp). */
 void PictureIconSize(int32 sw, int32 sh, int32 *w, int32 *h);
 enum {EXP_DRAWER, EXP_ICON, EXP_PICTURE};
@@ -449,7 +452,14 @@ public:
         BOOL    SharedDir(char *out, size_t size);
         BOOL    IsSharedDoc(CProject *p);
         BOOL    SharedCurrentLayer();
-        BOOL    MoveShared(int dx, int dy);
+        /* The arrow buttons and the cursor keys: the current layer moved,
+           as an undo step; held (a key's repeats): the step it began
+           goes on. */
+        void    MoveImage(int dx, int dy, BOOL held = FALSE);
+        BOOL    MoveShared(int dx, int dy, BOOL held);
+        void    PlaceShared(int dx, int dy);
+        struct Operation *HeldStep(int mode);
+        BOOL    StoreMove(int mode, int dx, int dy);
         BOOL    SharedNote();
         /* Text layers (text.cpp's settings, textwin.cpp): the current
            layer is text in the image you edit; a shared or text layer,
@@ -459,8 +469,7 @@ public:
         /* Says why the current layer cannot be changed (shared or text),
            and TRUE; FALSE when it can. */
         BOOL    LockedNote();
-        /* The arrow buttons on a text layer move its text. */
-        BOOL    MoveText(int dx, int dy);
+        BOOL    MoveText(int dx, int dy, BOOL held);
         void    TextStoreNote(int err, const char *font);
         /* Make pixels: the current text layer becomes an ordinary one in
            both images (an undo step in each). */

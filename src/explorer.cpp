@@ -1109,7 +1109,7 @@ void CGUI :: DropOnPreview(const struct TreeEvent *ev)
             GetPicSize(copy.rel, &w, &h, &fit);
             if ((img = (uint32 *)malloc(iw * ih * 4)) != NULL)
             {
-                if (MakeIconImage(p->GetPicture(), 0, 0, p->GetWidth(), p->GetHeight(), img, iw, ih, fit & FIT_MODE))
+                if (MakeIconImage(p->GetPicture(), 0, 0, p->GetWidth(), p->GetHeight(), img, iw, ih, fit & (FIT_MODE | FIT_SHARP)))
                 {
                     for (y = 0; y < ih; y++)
                         memcpy(buf + y * 256, img + y * iw, iw * 4);
@@ -1252,8 +1252,9 @@ static struct TreeNode *NextShown(struct TreeNode *n)
 }
 
 /* Keys for the explorer. The cursor keys, Space, Home, End, Page Up and
-   Page Down always move and change its selection (Shift extends it);
-   the edit view does not use them. When the explorer has the focus (it
+   Page Down always move and change its selection (Shift extends it),
+   but the cursor keys only when it has the focus or no icon is shown:
+   else they move the image. When the explorer has the focus (it
    was clicked last, not the view): Return or Enter opens the selected
    entries, Del deletes them (asking first), Shift+F6 renames and F6
    moves (unless the setting turns them off), and typing jumps to the
@@ -1283,6 +1284,11 @@ BOOL CGUI :: ExplorerKey(struct InputEvent *ie)
     switch (ie->ie_Code)
     {
     case 0x4C: case 0x4D: case 0x4E: case 0x4F:     /* cursor keys */
+        /* They move the image instead, until the explorer is clicked. */
+        if (!m_expfocus && m_proj != NULL && !m_proj->IsImage() &&
+            (ie->ie_Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) == 0)
+            return FALSE;
+        /* fall through */
     case 0x40:                                      /* Space */
     case 0x48: case 0x49:                           /* Page Up, Page Down */
     case 0x70: case 0x71:                           /* Home, End */

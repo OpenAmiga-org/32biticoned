@@ -28,6 +28,7 @@ extern char defname[];
 #define NFP_H       11
 #define NFP_FIT     12
 #define NFP_OWN     13
+#define NFP_SHARP   14
 #define NFP_NAMELEN 108     /* a file name, as AmigaOS allows */
 
 #define NFP_SMALL   2048    /* a larger source is first reduced to this */
@@ -54,10 +55,11 @@ void PictureIconSize(int32 sw, int32 sh, int32 *w, int32 *h)
 
 struct OwnGads
 {
-    struct Gadget *w, *h, *own;
+    struct Gadget *w, *h, *own, *fit, *sharp;
 };
 
-/* "Use the picture's size" turns the width and height off. */
+/* "Use the picture's size" turns the width and height off, 1:1 the
+   scaling. */
 static int OwnGadget(struct Window *win, uint32 id, uint16 code, void *data)
 {
     struct OwnGads *og = (struct OwnGads *)data;
@@ -68,6 +70,11 @@ static int OwnGadget(struct Window *win, uint32 id, uint16 code, void *data)
         IIntuition->GetAttr(GA_Selected, (Object *)og->own, &v);
         IIntuition->RefreshSetGadgetAttrs(og->w, win, NULL, GA_Disabled, v != 0, TAG_DONE);
         IIntuition->RefreshSetGadgetAttrs(og->h, win, NULL, GA_Disabled, v != 0, TAG_DONE);
+    }
+    else if (id == NFP_FIT)
+    {
+        IIntuition->GetAttr(CHOOSER_Selected, (Object *)og->fit, &v);
+        IIntuition->RefreshSetGadgetAttrs(og->sharp, win, NULL, GA_Disabled, v == FIT_ONE, TAG_DONE);
     }
     return 0;
 }
@@ -88,6 +95,7 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
     {
         "Scale to fit", "Scale to fill (crop)", "1:1 (cut out)", NULL
     };
+    static CONST_STRPTR scalings[] = {"Smooth", "Sharp pixels", NULL};
     struct Gadget *wg, *hg, *fg;
     Object *dlg;
     char text[300];
@@ -137,11 +145,18 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
                 GA_Selected, own,
             EndObject,
             LAYOUT_AddChild, fg = (struct Gadget *)ChooserObject,
-                GA_ID, NFP_FIT,
+                GA_ID, NFP_FIT, GA_RelVerify, TRUE,
                 CHOOSER_LabelArray, fits,
                 CHOOSER_Selected, *fit & FIT_MODE,
             EndObject,
             Label("Picture"),
+            LAYOUT_AddChild, og.sharp = (struct Gadget *)ChooserObject,
+                GA_ID, NFP_SHARP, GA_RelVerify, TRUE,
+                GA_Disabled, (*fit & FIT_MODE) == FIT_ONE,
+                CHOOSER_LabelArray, scalings,
+                CHOOSER_Selected, (*fit & FIT_SHARP) != 0 ? 1 : 0,
+            EndObject,
+            Label("Scaling"),
             LAYOUT_AddChild, HGroupObject,
                 LAYOUT_AddChild, ButtonObject, GA_ID, NFP_OK, GA_RelVerify, TRUE, GA_Text, "_OK", EndObject,
                 CHILD_WeightedWidth, 0,
@@ -156,6 +171,7 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
         return FALSE;
     og.w = wg;
     og.h = hg;
+    og.fit = fg;
     ok = RunDialog(dlg, ng != NULL ? ng : own ? NULL : wg, NULL, OwnGadget, &og);
     if (ok)
     {
@@ -170,6 +186,10 @@ BOOL CGUI :: AskIconSize(int32 sw, int32 sh, int32 *w, int32 *h, int32 *fit, con
         IIntuition->GetAttr(GA_Selected, (Object *)og.own, &v);
         if (v)
             *fit |= FIT_OWNSIZE;
+        v = 0;
+        IIntuition->GetAttr(CHOOSER_Selected, (Object *)og.sharp, &v);
+        if (v == 1)
+            *fit |= FIT_SHARP;
     }
     IIntuition->DisposeObject(dlg);
     return ok;
@@ -201,10 +221,12 @@ static BOOL ReadPart(struct BitMap *bm, int32 x, int32 y, int32 w, int32 h, uint
 }
 
 /* The source as ARGB, reduced by a whole factor f when it is larger
-   than NFP_SMALL (the average of each f x f block, alpha respected),
+   than NFP_SMALL (the average of each f x f block, alpha respected;
+   sharp: the pixel in the middle of it),
    read a row at a time so a large picture needs no second copy.
    *rw, *rh: its size; NULL without memory. */
-static uint32 *ReadSource(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh, int32 *f, int32 *rw, int32 *rh)
+static uint32 *ReadSource(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32 sh, int32 *f, int32 *rw, int32 *rh,
+    BOOL sharp)
 {
     uint32 *out, *row, c;
     double *acc;
@@ -233,6 +255,13 @@ static uint32 *ReadSource(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32
     }
     for (by = 0; by < h; by++)
     {
+        if (sharp)
+        {
+            ReadPart(bm, x0, y0 + (by * n + n / 2 < sh ? by * n + n / 2 : sh - 1), sw, 1, row);
+            for (i = 0; i < w; i++)
+                out[by * w + i] = row[i * n + n / 2 < sw ? i * n + n / 2 : sw - 1];
+            continue;
+        }
         memset(acc, 0, w * 5 * sizeof(double));
         for (y = by * n; y < sh && y < (by + 1) * n; y++)
         {
@@ -271,9 +300,12 @@ static BOOL MakeImagePart(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32
     uint32 *dst, int32 w, int32 h, int32 fit)
 {
     uint32 *src;
+    BOOL sharp = (fit & FIT_SHARP) != 0;
+    void (*scale)(const uint32_t *, int, int, int, uint32_t *, int, int, int) = sharp ? FxScaleSharp : FxScale;
     int32 f, rw, rh, tw, th, cy, cw, ch;
     double s;
 
+    fit &= FIT_MODE;
     memset(dst, 0, w * h * 4);
     if (fit == FIT_ONE)
     {
@@ -299,13 +331,13 @@ static BOOL MakeImagePart(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32
         if (ch < 1) ch = 1;
         if (cw > sw) cw = sw;
         if (ch > sh) ch = sh;
-        if ((src = ReadSource(bm, x0 + (sw - cw) / 2, y0 + (sh - ch) / 2, cw, ch, &f, &rw, &rh)) == NULL)
+        if ((src = ReadSource(bm, x0 + (sw - cw) / 2, y0 + (sh - ch) / 2, cw, ch, &f, &rw, &rh, sharp)) == NULL)
             return FALSE;
-        FxScale((const uint32_t *)src, rw, rh, rw, (uint32_t *)dst, w, h, w);
+        scale((const uint32_t *)src, rw, rh, rw, (uint32_t *)dst, w, h, w);
     }
     else
     {
-        if ((src = ReadSource(bm, x0, y0, sw, sh, &f, &rw, &rh)) == NULL)
+        if ((src = ReadSource(bm, x0, y0, sw, sh, &f, &rw, &rh, sharp)) == NULL)
             return FALSE;
         /* All of it, as large as fits, in the middle. */
         s = (double)w / sw < (double)h / sh ? (double)w / sw : (double)h / sh;
@@ -315,7 +347,7 @@ static BOOL MakeImagePart(struct BitMap *bm, int32 x0, int32 y0, int32 sw, int32
         if (th < 1) th = 1;
         if (tw > w) tw = w;
         if (th > h) th = h;
-        FxScale((const uint32_t *)src, rw, rh, rw, (uint32_t *)dst + ((h - th) / 2) * w + (w - tw) / 2, tw, th, w);
+        scale((const uint32_t *)src, rw, rh, rw, (uint32_t *)dst + ((h - th) / 2) * w + (w - tw) / 2, tw, th, w);
     }
     free(src);
     return TRUE;
@@ -450,7 +482,7 @@ void CGUI :: NewIconFromPicture(BOOL whole)
     if (fit & FIT_OWNSIZE)
         PictureIconSize(x1 - x0 + 1, y1 - y0 + 1, &w, &h);
     if ((img = (uint32 *)malloc(w * h * 4)) == NULL ||
-        !MakeIconImage(pic->GetPicture(), x0, y0, x1 - x0 + 1, y1 - y0 + 1, img, w, h, fit & FIT_MODE,
+        !MakeIconImage(pic->GetPicture(), x0, y0, x1 - x0 + 1, y1 - y0 + 1, img, w, h, fit & (FIT_MODE | FIT_SHARP),
             whole || !m_hassel ? NULL : &m_sel))
     {
         free(img);
@@ -510,7 +542,7 @@ void CGUI :: NewIconFromImages(const char *rel0, const char *rel1)
     for (i = 0; i < 2; i++)
         if ((img[i] = (uint32 *)malloc(w * h * 4)) == NULL ||
             !MakeIconImage(pic[i]->GetPicture(), 0, 0, pic[i]->GetWidth(), pic[i]->GetHeight(), img[i], w, h,
-                fit & FIT_MODE))
+                fit & (FIT_MODE | FIT_SHARP)))
         {
             Ask(MainWindow(), "Not enough memory for the new icon.", "OK", NULL);
             goto done;

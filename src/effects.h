@@ -95,6 +95,8 @@ int FxReach(const struct FxParams *p);
    flips, then rotation and size, then skew, then perspective, all about
    one centre (by default the middle of the picture), then a move. */
 #define FX_ANGLE_MAX    180 /* degrees, -179 to 180, positive clockwise */
+#define FX_XFSIZE_MIN   10  /* percent; the slider and the brush go from */
+#define FX_XFSIZE_MAX   400 /* FX_SIZE_MIN to FX_SIZE_MAX */
 #define FX_SKEW_MAX     60  /* degrees either way */
 #define FX_PERSP_MAX    60  /* percent either way */
 #define FX_MIDDLE       (-0x7FFF)   /* FxXform centre: the picture's middle */
@@ -114,10 +116,12 @@ struct FxXform
                        negative) is shorter than the other, and the top
                        (the bottom) narrower; the larger side keeps its
                        size when the centre is inside the picture */
+    int sharp;      /* each pixel is a copy of the nearest one: hard edges
+                       and no new colours, for pixel art; 0: smooth */
 };
 
 void FxXformReset(struct FxXform *t);
-/* TRUE when it changes the pixels (the centre alone does not). */
+/* TRUE when it changes the pixels (the centre or sharp alone does not). */
 int FxXformChanges(const struct FxXform *t);
 /* TRUE with a skew or a perspective, which a text layer cannot have as
    text. */
@@ -129,7 +133,8 @@ int FxXformWarps(const struct FxXform *t);
    and height differ in being odd or even, rounding toward the top
    left); any other angle or size resamples once. A centre on a pixel
    edge or a pixel's middle keeps quarter turns exact too. Skew and
-   perspective are part of that one resample. Pixels moved outside
+   perspective are part of that one resample. With sharp nothing is
+   mixed: whole sizes (200%) make even blocks of each pixel. Pixels moved outside
    are lost; areas nothing reaches become transparent. */
 void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t);
 
@@ -238,5 +243,7 @@ void LayerFxUnpack(struct LayerFx *f, const uint8_t *in, int n);
    gets smaller, bilinear when it gets larger in both directions. Alpha
    is respected (transparent pixels do not darken their neighbours). */
 void FxScale(const uint32_t *src, int sw, int sh, int sstride, uint32_t *dst, int dw, int dh, int dstride);
+/* The same with a copy of the nearest pixel, for pixel art. */
+void FxScaleSharp(const uint32_t *src, int sw, int sh, int sstride, uint32_t *dst, int dw, int dh, int dstride);
 
 #endif

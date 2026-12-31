@@ -259,10 +259,7 @@ public:
         {
             return m_alphabm[state];
         }
-        void MoveLeft(int state);
-        void MoveRight(int state);
-        void MoveUp(int state);
-        void MoveDown(int state);
+        void MoveImage(int state, int dx, int dy);
 
         /* Layers (layers in project.cpp). */
         BOOL InitLayers();

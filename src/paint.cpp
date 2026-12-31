@@ -88,7 +88,7 @@ void CGUI :: Redo()
     int radius[2];
     int i, j;
 
-    BOOL fxmark = FALSE, textmark = FALSE, hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
+    BOOL fxmark = FALSE, textmark = FALSE /* the layers drawn again */, hadfx = m_proj->LayerHasFx(m_proj->GetCurLayer());
     BOOL hadown = m_proj->HasOwnFx(m_proj->GetCurLayer());
 
     CancelStroke();
@@ -218,6 +218,13 @@ void CGUI :: Redo()
         case OP_IMAGE:
             WriteRegion(op->pixels, op->endx, op->startx, op->starty, op->endx, op->endy);
             break;
+        case OP_MOVE:
+            m_proj->MoveImage(m_state, op->startx, op->starty);
+            break;
+        case OP_PLACE:
+            PlaceShared(op->startx, op->starty);
+            textmark = TRUE;
+            break;
         case OP_EFFECTS:
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
             fxmark = TRUE;
@@ -247,7 +254,7 @@ void CGUI :: Undo()
     int i, j;
 
     BOOL hadfx, hadtext;    /* the layer list's "fx" and "text" may change */
-    BOOL hadown;
+    BOOL hadown, placed = FALSE;    /* a shared layer moved */
 
     CancelStroke();
     /* A polygon being drawn is what is undone. */
@@ -282,12 +289,20 @@ void CGUI :: Undo()
             break;
         checkpoint = (struct Operation *)checkpoint->node.ln_Succ;
     }
+    /* A shared layer moved: back by as much. Not to where it was: its
+       place is the same in both images, and the other's steps stay. */
+    for (op = m_currentop[m_state]; op != checkpoint; op = (struct Operation *)op->node.ln_Succ)
+        if (op->mode == OP_PLACE)
+        {
+            PlaceShared(-op->startx, -op->starty);
+            placed = TRUE;
+        }
     m_currentop[m_state] = checkpoint;
     if (checkpoint->node.ln_Succ == NULL)
     {
         m_currentop[m_state] = NULL;
         /* A text layer's name follows its text: shown again. */
-        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext ||
+        if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext || placed ||
             m_proj->HasOwnFx(m_proj->GetCurLayer()) != hadown ||
             m_proj->IsTextLayer(m_proj->GetCurLayer()))
             LayersChanged();
@@ -398,6 +413,9 @@ void CGUI :: Undo()
         case OP_IMAGE:
             WriteRegion(op->pixels, op->endx, op->startx, op->starty, op->endx, op->endy);
             break;
+        case OP_MOVE:
+            m_proj->MoveImage(m_state, op->startx, op->starty);
+            break;
         case OP_EFFECTS:
             m_proj->SetLayerFx(m_proj->GetCurLayer(), m_state, &op->fxnew);
             break;
@@ -409,7 +427,7 @@ void CGUI :: Undo()
     }
     CopyAlphaToARGB();
     m_begin = FALSE;
-    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext ||
+    if (m_proj->LayerHasFx(m_proj->GetCurLayer()) != hadfx || hadtext || placed ||
             m_proj->HasOwnFx(m_proj->GetCurLayer()) != hadown ||
         m_proj->IsTextLayer(m_proj->GetCurLayer()))
         LayersChanged();

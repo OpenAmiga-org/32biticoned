@@ -2173,6 +2173,24 @@ void CGUI :: HandleKey(struct InputEvent *ie)
                 DeleteSelected();
             }
         }
+        /* The cursor keys, unless the explorer has them: the current layer
+           moved by a pixel, with Shift by 8 (as the arrow buttons). */
+        else if (ie->ie_Code >= 0x4C && ie->ie_Code <= 0x4F)
+        {
+            int by = shift ? 8 : 1;
+
+            if (!m_proj->IsImage() && !ExplorerHasFocus() && !m_stroking && !m_viewdown &&
+                !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND | IEQUALIFIER_LALT | IEQUALIFIER_RALT)))
+            {
+                /* Only a key whose press came here: a repeat of another
+                   (pressed with Alt, say) starts a step of its own. */
+                BOOL held = ie->ie_Code == brushkey;
+
+                brushkey = ie->ie_Code;
+                MoveImage(ie->ie_Code == 0x4E ? by : ie->ie_Code == 0x4F ? -by : 0,
+                    ie->ie_Code == 0x4D ? by : ie->ie_Code == 0x4C ? -by : 0, held);
+            }
+        }
         else if (m_mode == GADID_BRUSH && !m_stroking &&
             !(ie->ie_Qualifier & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)))
         {
@@ -2445,60 +2463,16 @@ int CGUI :: Handle()
                 SymChanged();
                 break;
             case GADID_ARROWUP:
-                if (MoveShared(0, -1) || MoveText(0, -1))
-                    break;
-                if (PolyTool())
-                    RestoreTemp();
-                if (m_alphamode == 1)
-                    CopyAlphaToARGB();
-                m_proj->MoveUp(m_state);
-                MarkChanged();
-                CopyARGBToAlpha();
-                CopyBuffer(m_state);
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                RedrawPreview();
+                MoveImage(0, -1);
                 break;
             case GADID_ARROWDOWN:
-                if (MoveShared(0, 1) || MoveText(0, 1))
-                    break;
-                if (PolyTool())
-                    RestoreTemp();
-                if (m_alphamode == 1)
-                    CopyAlphaToARGB();
-                m_proj->MoveDown(m_state);
-                MarkChanged();
-                CopyARGBToAlpha();
-                CopyBuffer(m_state);
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                RedrawPreview();
+                MoveImage(0, 1);
                 break;
             case GADID_ARROWLEFT:
-                if (MoveShared(-1, 0) || MoveText(-1, 0))
-                    break;
-                if (PolyTool())
-                    RestoreTemp();
-                if (m_alphamode == 1)
-                    CopyAlphaToARGB();
-                m_proj->MoveLeft(m_state);
-                MarkChanged();
-                CopyARGBToAlpha();
-                CopyBuffer(m_state);
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                RedrawPreview();
+                MoveImage(-1, 0);
                 break;
             case GADID_ARROWRIGHT:
-                if (MoveShared(1, 0) || MoveText(1, 0))
-                    break;
-                if (PolyTool())
-                    RestoreTemp();
-                if (m_alphamode == 1)
-                    CopyAlphaToARGB();
-                m_proj->MoveRight(m_state);
-                MarkChanged();
-                CopyARGBToAlpha();
-                CopyBuffer(m_state);
-                IIntuition->DoGadgetMethod(m_spacegad, win, NULL, GM_RENDER, 0, 0, GREDRAW_UPDATE);
-                RedrawPreview();
+                MoveImage(1, 0);
                 break;
             case GADID_FREEHAND:
             case GADID_POINTS:

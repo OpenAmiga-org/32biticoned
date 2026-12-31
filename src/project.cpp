@@ -777,52 +777,27 @@ BOOL CProject :: SetImageARGB(const uint32 *argb, int w, int h, int state)
     return TRUE;
 }
 
-void CProject :: MoveLeft(int state)
+/* The current layer's image, and its alpha image, dx right and dy down:
+   what goes over the edge of 256 x 256 is lost, what comes in is clear. */
+void CProject :: MoveImage(int state, int dx, int dy)
 {
-        int i;
-        struct RastPort rp;
+    struct BitMap *bm[2] = {m_bm[state], m_alphabm[state]};
+    struct RastPort rp;
+    int w = 256 - abs(dx), h = 256 - abs(dy);
 
-        IGraphics->BltBitMap(m_bm[state], 1, 0, m_bm[state], 0, 0, 255, 256, 0xC0, 0xFF, NULL);
-        IGraphics->InitRastPort(&rp);
-        rp.BitMap = m_bm[state];
-        for (i = 0; i < 256; i++)
-                IP96->p96WritePixel(&rp, 255, i, 0x00000000);
-}
-
-void CProject :: MoveRight(int state)
-{
-        int i;
-        struct RastPort rp;
-
-        IGraphics->BltBitMap(m_bm[state], 0, 0, m_bm[state], 1, 0, 255, 256, 0xC0, 0xFF, NULL);
-        IGraphics->InitRastPort(&rp);
-        rp.BitMap = m_bm[state];
-        for (i = 0; i < 256; i++)
-                IP96->p96WritePixel(&rp, 0, i, 0x00000000);
-}
-
-void CProject :: MoveUp(int state)
-{
-        int i;
-        struct RastPort rp;
-
-        IGraphics->BltBitMap(m_bm[state], 0, 1, m_bm[state], 0, 0, 256, 255, 0xC0, 0xFF, NULL);
-        IGraphics->InitRastPort(&rp);
-        rp.BitMap = m_bm[state];
-        for (i = 0; i < 256; i++)
-                IP96->p96WritePixel(&rp, i, 255, 0x00000000);
-}
-
-void CProject :: MoveDown(int state)
-{
-        int i;
-        struct RastPort rp;
-
-        IGraphics->BltBitMap(m_bm[state], 0, 0, m_bm[state], 0, 1, 256, 255, 0xC0, 0xFF, NULL);
-        IGraphics->InitRastPort(&rp);
-        rp.BitMap = m_bm[state];
-        for (i = 0; i < 256; i++)
-                IP96->p96WritePixel(&rp, i, 0, 0x00000000);
+    if (w <= 0 || h <= 0 || (dx == 0 && dy == 0))
+        return;
+    IGraphics->InitRastPort(&rp);
+    for (int i = 0; i < 2; i++)
+    {
+        IGraphics->BltBitMap(bm[i], dx < 0 ? -dx : 0, dy < 0 ? -dy : 0, bm[i], dx > 0 ? dx : 0, dy > 0 ? dy : 0,
+            w, h, 0xC0, 0xFF, NULL);
+        rp.BitMap = bm[i];
+        if (dx != 0)
+            IP96->p96RectFill(&rp, dx > 0 ? 0 : w, 0, dx > 0 ? dx - 1 : 255, 255, 0x00000000);
+        if (dy != 0)
+            IP96->p96RectFill(&rp, 0, dy > 0 ? 0 : h, 255, dy > 0 ? dy - 1 : 255, 0x00000000);
+    }
 }
 
 /* ---- layers ------------------------------------------------------------ */

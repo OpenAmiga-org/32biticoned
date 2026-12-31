@@ -1047,9 +1047,17 @@ Each step is useful on its own.
         both images together. Trim asks, with Trim square as a choice;
         16 x 16 at least. Not in the toolbar (user).)
       - Cursor keys for the toolbar's arrow buttons, which already move
-        the image one pixel.
+        the image one pixel. (Done 2026-12-31: Shift moves 8 pixels;
+        after a click in the explorer they go to that. Undo for the
+        keys and the buttons, shared layers too; a held key is one
+        step.)
       - Scaling with a choice of filter: smooth, or nearest neighbour
-        for pixel art.
+        for pixel art. (Done 2026-12-31: Scaling, Smooth or Sharp
+        pixels, in the Transform window, Batch > Transform and New icon
+        from picture. Sizes 10 to 400%: the slider stays 50 to 150% so
+        that it keeps its fine control, a number field beside it takes
+        the rest (user); Rotate has a field too. The brush stays 50 to
+        150%.)
     - 14e. Icon helpers:
       - The selected image from the normal one with one button: today
         it is Copy to Selected image, then Glow, its Default and Use in the

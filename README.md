@@ -124,6 +124,9 @@ The OpenAmiga.org project page described the goal like this:
   - Bevel effect: a light and a dark edge that make a layer look raised or pressed in, with a size, a strength and the light's angle (also in Batch > Effects).
   - Icon > Trim cuts the empty edges off an icon (or makes it square), Icon > Centre moves the drawing to its middle; both also in Batch.
   - Transform window: skew and perspective, also in Batch > Transform. The window is laid out as the Effects window: a switch for each kind of change, the preview beside them.
+  - Transform window: sizes from 10% to 400% and exact angles in number fields beside the sliders (the size also in Batch > Transform).
+  - Sharp pixels: scaling that keeps the hard edges of pixel art, in the Transform window, Batch > Transform and New icon from picture.
+  - The cursor keys move the current layer a pixel, with Shift 8; Undo takes a move back, also one made with the arrow buttons (which emptied the Undo list before).
   - Blend modes: a layer can multiply, screen or overlay the layers below (with the Opacity effect, also in Batch > Effects).
   - Gloss effect: a white shine over the upper part of a layer, with a straight or curved edge (also in Batch > Effects).
   - Inner shadow effect: a shadow inside a layer's edges, or an inner glow in a light colour (also in Batch > Effects).

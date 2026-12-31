@@ -33,6 +33,7 @@ enum
     TFID_SIZE = FXPV_NATURAL + 1, TFID_SIZEDEF, TFID_ANGLE, TFID_LEFT, TFID_RIGHT, TFID_HALF,
     TFID_FLIPX, TFID_FLIPY, TFID_UP, TFID_DOWN, TFID_MOVELEFT, TFID_MOVERIGHT, TFID_CENTRE, TFID_UNDO, TFID_REDO, TFID_RESET, TFID_USE, TFID_CANCEL, TFID_LAYER, TFID_SCOPE, TFID_BOTH,
     TFID_ANGLEDEF, TFID_SKEWX, TFID_SKEWY, TFID_SKEWDEF, TFID_PERSPX, TFID_PERSPY, TFID_PERSPDEF,
+    TFID_SIZENUM, TFID_ANGLENUM, TFID_SHARP,
     TFID_ON,                /* the rows' switches: TFID_ON + TFK_... */
     TFID_COUNT = TFID_ON + 6
 };
@@ -85,6 +86,9 @@ struct TfState
        (off); the two are not disposed with the row. */
     Object *root, *row[TFK_NUM], *opt[TFK_NUM], *none[TFK_NUM];
     BOOL open[TFK_NUM];     /* the values are in the row */
+    /* Size and angle have a slider and a number field: where the two
+       were set to, so that whichever the user changed is seen. */
+    int slid[2], num[2];
 };
 
 /* The settings and undo the gadgets show: the chosen layer's, or the
@@ -102,6 +106,7 @@ static struct FxXform TfDone(const struct TfXf *s)
     FxXformReset(&t);
     t.cx2 = o.cx2;
     t.cy2 = o.cy2;
+    t.sharp = o.sharp;
     if (s->on & 1 << TFK_SIZE)
         t.size = o.size;
     if (s->on & 1 << TFK_ROTATE)
@@ -280,12 +285,45 @@ static BOOL TfChecked(Object *gad)
     return v != 0;
 }
 
+static int TfNumber(Object *gad)
+{
+    uint32 v = 0;
+
+    IIntuition->GetAttr(INTEGER_Number, gad, &v);
+    return (int32)v;
+}
+
+static int TfIn(int v, int lo, int hi)
+{
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+/* A value with a slider and a number field (i: 0 size, 1 angle), v
+   until now: the one of the two that was changed since they were set
+   (a number may be typed and not confirmed yet). */
+static int TfValue(struct TfState *tf, int i, Object *slider, Object *field, int v, int lo, int hi)
+{
+    int level = TfLevel(slider), n = TfNumber(field);
+
+    if (level != tf->slid[i])
+    {
+        tf->slid[i] = level;
+        tf->num[i] = n;     /* a number typed before is dropped */
+        return level;
+    }
+    return n != tf->num[i] ? TfIn(n, lo, hi) : v;
+}
+
 /* The chosen layer's settings: the centre and move, and the gadgets. */
 static void TfGet(struct TfState *tf, Object **gad, struct TfXf *t)
 {
+    uint32 k = 0;
+
+    tf->cur.v.size = TfValue(tf, 0, gad[TFID_SIZE], gad[TFID_SIZENUM], tf->cur.v.size, FX_XFSIZE_MIN, FX_XFSIZE_MAX);
+    tf->cur.v.angle = TfValue(tf, 1, gad[TFID_ANGLE], gad[TFID_ANGLENUM], tf->cur.v.angle, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX);
     *t = tf->cur;
-    t->v.size = TfLevel(gad[TFID_SIZE]);
-    t->v.angle = TfLevel(gad[TFID_ANGLE]);
+    IIntuition->GetAttr(CHOOSER_Selected, gad[TFID_SHARP], &k);
+    t->v.sharp = k == 1;
     t->v.flipx = TfChecked(gad[TFID_FLIPX]);
     t->v.flipy = TfChecked(gad[TFID_FLIPY]);
     t->v.skewx = TfLevel(gad[TFID_SKEWX]);
@@ -340,12 +378,28 @@ static void TfRows(struct TfState *tf, struct Window *win, int on)
         ILayout->RethinkLayout((struct Gadget *)tf->root, win, NULL, TRUE);
 }
 
+/* The number fields show the values (while a slider is dragged too). */
+static void TfNumbers(struct TfState *tf, Object **gad, struct Window *win, const struct TfXf *t)
+{
+    if (TfNumber(gad[TFID_SIZENUM]) != t->v.size)
+        TfAttr(tf, gad[TFID_SIZENUM], win, TFK_SIZE, INTEGER_Number, t->v.size);
+    if (TfNumber(gad[TFID_ANGLENUM]) != t->v.angle)
+        TfAttr(tf, gad[TFID_ANGLENUM], win, TFK_ROTATE, INTEGER_Number, t->v.angle);
+    tf->num[0] = t->v.size;
+    tf->num[1] = t->v.angle;
+}
+
 static void TfSet(struct TfState *tf, Object **gad, struct Window *win, const struct TfXf *t)
 {
     tf->cur = *t;
     TfMarker(tf);
-    TfAttr(tf, gad[TFID_SIZE], win, TFK_SIZE, SLIDER_Level, t->v.size);
-    TfAttr(tf, gad[TFID_ANGLE], win, TFK_ROTATE, SLIDER_Level, t->v.angle);
+    /* A size beyond the slider's rests at its end. */
+    tf->slid[0] = TfIn(t->v.size, FX_SIZE_MIN, FX_SIZE_MAX);
+    tf->slid[1] = t->v.angle;
+    TfAttr(tf, gad[TFID_SIZE], win, TFK_SIZE, SLIDER_Level, tf->slid[0]);
+    TfAttr(tf, gad[TFID_ANGLE], win, TFK_ROTATE, SLIDER_Level, tf->slid[1]);
+    TfNumbers(tf, gad, win, t);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)gad[TFID_SHARP], win, NULL, CHOOSER_Selected, t->v.sharp ? 1 : 0, TAG_DONE);
     TfAttr(tf, gad[TFID_FLIPX], win, TFK_FLIP, GA_Selected, t->v.flipx);
     TfAttr(tf, gad[TFID_FLIPY], win, TFK_FLIP, GA_Selected, t->v.flipy);
     TfAttr(tf, gad[TFID_SKEWX], win, TFK_SKEW, SLIDER_Level, t->v.skewx);
@@ -367,6 +421,7 @@ static void TfShow(struct TfState *tf, Object **gad, struct Window *win)
     int i;
 
     TfGet(tf, gad, &t);
+    TfNumbers(tf, gad, win, &t);
     if (tf->whole)
     {
         for (i = 0; i < tf->n; i++)
@@ -448,6 +503,33 @@ static Object *TfWithDefault(Object **gad, Object *values, int def, const char *
     EndObject;
 }
 
+/* A slider with a number field beside it, which shows its value and
+   takes larger and smaller ones (lo to hi). */
+static Object *TfWithNumber(Object **gad, int id, int min, int max, int num, int lo, int hi, int v)
+{
+    return HGroupObject,
+        LAYOUT_AddChild, gad[id] = SliderObject,
+            GA_ID, id,
+            GA_RelVerify, TRUE,
+            ICA_TARGET, ICTARGET_IDCMP,
+            SLIDER_Min, min,
+            SLIDER_Max, max,
+            SLIDER_Level, v,
+            SLIDER_Orientation, SORIENT_HORIZ,
+        EndObject,
+        LAYOUT_AddChild, gad[num] = IntegerObject,
+            GA_ID, num,
+            GA_RelVerify, TRUE,
+            INTEGER_Minimum, lo,
+            INTEGER_Maximum, hi,
+            INTEGER_Number, v,
+            INTEGER_MaxChars, 4,
+            INTEGER_MinVisible, 4,
+        EndObject,
+        CHILD_WeightedWidth, 0,
+    EndObject;
+}
+
 /* Two sliders, horizontal and vertical. */
 static Object *TfTwo(Object **gad, int idx, int idy, int max)
 {
@@ -516,6 +598,7 @@ void CGUI :: Transform()
     int i;
     STRPTR layernames[MAXLAYERS + 1];
     static CONST_STRPTR scopes[] = {"Chosen layer", "Whole icon", NULL};
+    static CONST_STRPTR scalings[] = {"Smooth", "Sharp pixels", NULL};
     static char noneshown[] = "(no layer shown)";
     BOOL both = FALSE, anylocked = FALSE;
     int chosen = 0, x2, y2;
@@ -616,6 +699,8 @@ void CGUI :: Transform()
     else if (tf->layer[tf->sel].hidden || tf->layer[tf->sel].locked)
         tf->sel = tf->vis[0];
     TfReset(&tf->cur);
+    tf->slid[0] = tf->num[0] = tf->cur.v.size;
+    tf->slid[1] = tf->num[1] = tf->cur.v.angle;
     tf->pv.marker = TRUE;
     TfMarker(tf);
     TfStack(tf);
@@ -635,13 +720,14 @@ void CGUI :: Transform()
     switchw += m_s->RastPort.TxHeight + 24;
     list = VGroupObject,
         LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_SIZE, switchw, TfWithDefault(gad,
-            FxSlider(gad, TFID_SIZE, FX_SIZE_MIN, FX_SIZE_MAX, 100), TFID_SIZEDEF, "_Default")),
+            TfWithNumber(gad, TFID_SIZE, FX_SIZE_MIN, FX_SIZE_MAX, TFID_SIZENUM, FX_XFSIZE_MIN, FX_XFSIZE_MAX, 100), TFID_SIZEDEF, "_Default")),
         CHILD_WeightedHeight, 0,
         CHILD_CacheDomain, FALSE,
         LAYOUT_AddImage, FxBar(),
         CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, TfRowGroup(tf, gad, TFK_ROTATE, switchw, TfWithDefault(gad, VGroupObject,
-            LAYOUT_AddChild, FxSlider(gad, TFID_ANGLE, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX, 0),
+            LAYOUT_AddChild, TfWithNumber(gad, TFID_ANGLE, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX,
+                TFID_ANGLENUM, -FX_ANGLE_MAX + 1, FX_ANGLE_MAX, 0),
             LAYOUT_AddChild, HGroupObject,
                 LAYOUT_EvenSize, TRUE,
                 LAYOUT_AddChild, FxImageButton(gad, TFID_LEFT, ToolbarImage(6), "_Left", "l"),
@@ -745,6 +831,13 @@ void CGUI :: Transform()
                             CHOOSER_Selected, chosen,
                         EndObject,
                         CHILD_Label, LabelObject, LABEL_Text, "Layer", LabelEnd,
+                        LAYOUT_AddChild, gad[TFID_SHARP] = ChooserObject,
+                            GA_ID, TFID_SHARP,
+                            GA_RelVerify, TRUE,
+                            CHOOSER_LabelArray, scalings,
+                            CHOOSER_Selected, 0,
+                        EndObject,
+                        CHILD_Label, LabelObject, LABEL_Text, "Scaling", LabelEnd,
                     EndObject,
                     CHILD_WeightedHeight, 0,
                     LAYOUT_AddImage, FxBar(),
@@ -906,6 +999,15 @@ void CGUI :: Transform()
                     case TFID_ANGLE:
                     case TFID_FLIPX:
                     case TFID_FLIPY:
+                    case TFID_SHARP:
+                        tf->pv.dirty = TRUE;
+                        TfPush(tf, gad);
+                        break;
+                    case TFID_SIZENUM:
+                    case TFID_ANGLENUM:
+                        /* The slider follows. */
+                        TfGet(tf, gad, &t);
+                        TfSet(tf, gad, win, &t);
                         tf->pv.dirty = TRUE;
                         TfPush(tf, gad);
                         break;

@@ -155,9 +155,11 @@ From left to right:
                        transparent colours (see @{"Projects" LINK Projects}).
    @{b}Icon size@{ub}           Sets the icon's width and height (see
                        @{"Icon size" LINK IconSize}).
-   @{b}Arrows@{ub}              Move the image one pixel up, down, left
-                       or right. What leaves the icon is lost, and
-                       the new edge is transparent. On a shared
+   @{b}Arrows@{ub}              Move the current layer one pixel up,
+                       down, left or right; the new edge is
+                       transparent. Undo takes each move back. The
+                       cursor keys do the same (see
+                       @{"Keyboard" LINK Keys}). On a shared
                        layer they move the layer on the icon
                        instead (see @{"Shared layers" LINK Shared}).
    @{b}Symmetry@{ub}            Two buttons: what you paint is mirrored
@@ -692,8 +694,9 @@ The middle of the window shows the image you edit, zoomed.
      scrollers you can move the icon anywhere in it, for example to
      the middle; a frame shows where the icon is. You can paint
      outside the icon, and only the part inside is painted.
-   - @{b}Moving the image@{ub}: the arrow buttons in the toolbar move
-     the image itself one pixel at a time (see
+   - @{b}Moving the image@{ub}: the arrow buttons in the toolbar and
+     the cursor keys move the image itself, the current layer, one
+     pixel at a time, with Shift and a cursor key 8 pixels (see
      @{"The main toolbar" LINK Toolbar}).
    - @{b}Symmetry@{ub}: the dashed lines show where what you paint is
      mirrored (see @{"Symmetry" LINK Symmetry}).
@@ -1103,7 +1106,9 @@ fill (cropped), or 1:1 (cut out at its real size). Or tick Use the
 picture's size: the icon gets the size of the picture (or of the
 selection), at least 16 x 16; for one larger than 256 x 256 the icon
 is made smaller, its sides in the same proportion, and the picture
-fits it as chosen. The Name field starts with the picture's name
+fits it as chosen. Scaling: Smooth for photos and drawings, or Sharp
+pixels for pixel art, which keeps its hard edges (best when the icon is
+2, 3 or 4 times the picture's size). The Name field starts with the picture's name
 (logo.png: logo); the icon is made beside the picture under that name,
 which must not be taken yet (nor by an open tab). Esc cancels. The new
 icon opens in its own tab, both its images from the picture, and is
@@ -1116,10 +1121,11 @@ the second the selected one, both made to the same size (with Use the
 picture's size, the first picture's), in one new icon named after the
 first picture.
 
-Ctrl+click selects more than one entry, Shift+click a range. The
-cursor keys move through the explorer (Shift+up/down selects as it
-goes, Alt+up/down moves a page, left/right close and open drawers, left
-on an entry goes to its drawer), Page Up and Page Down move a page,
+Ctrl+click selects more than one entry, Shift+click a range. After a
+click in the explorer the cursor keys move through it (Shift+up/down
+selects as it goes, Alt+up/down moves a page, left/right close and open
+drawers, left on an entry goes to its drawer); after a click in the
+image they move the image. Page Up and Page Down move a page,
 Home and End go to the first and last entry, and Space adds or takes
 out an entry. Dragging a selected entry moves them all, and Move... and
 Delete... in the menu of a selected entry work on all of them.
@@ -1274,7 +1280,7 @@ what it did and names the icons it left out or could not change.
                     bottom layer: Set and Turn off give the icons an
                     effect of their own (or none) instead of the shared
                     file's, and Use the shared file's takes that back.
-   Transform...     Size (50% to 150%), rotation (-179 to 180
+   Transform...     Size (10% to 400%), rotation (-179 to 180
                     degrees, clockwise), flips, skew, perspective and a
                     move in pixels for every icon, about the middle of each, on the
                     normal image, the selected one or both. All of an
@@ -1282,7 +1288,8 @@ what it did and names the icons it left out or could not change.
                     shared layers stay as they are. As in the
                     @{"Transform" LINK Transform} window, quarter turns
                     and flips are exact, other angles and sizes soften
-                    the picture a little. An icon with a .iced file
+                    the picture a little, unless Scaling is Sharp
+                    pixels. An icon with a .iced file
                     gets it there; an icon with only a .info gets that
                     .info written anew. A skew or a perspective makes
                     text layers pixels (it asks first).
@@ -1546,6 +1553,16 @@ pixel middles and pixel corners.
                 while the window is open. Only the visible layers
                 are offered: hidden layers are not shown and not
                 changed.
+   @{b}Scaling@{ub}      How the pixels are worked out for a new size, an
+                angle, a skew or a perspective. @{b}Smooth@{ub} mixes
+                neighbouring pixels, for photos and drawings.
+                @{b}Sharp pixels@{ub} copies the nearest pixel, so
+                edges stay hard and no new colours come in, for
+                pixel art. It looks best at 200%, 300% and 400%,
+                where every pixel becomes an even block; at other
+                sizes some pixels get wider than others. A text
+                layer is drawn again and stays smooth (its letters
+                can be 4 to 256 pixels high).
 
 Each kind of change has a row with a switch. Its settings show when it
 is switched on. Switched off, it changes nothing, but keeps its
@@ -1553,14 +1570,20 @@ settings while the window is open: so you can compare with and
 without it.
 
    @{b}Size@{ub}         Shrinks (left) or enlarges (right) the picture
-                about the marker, 50% to 150%. Its
+                about the marker. The slider goes from 50% to
+                150%; the field beside it shows the size and
+                takes any from 10% to 400% (type it and press
+                Return). Beyond the slider's sizes its knob rests
+                at the end, and the size stays until you move it.
+                The
                 @{b}Default@{ub} button shrinks the picture just
                 enough for a 5 pixel glow to fit (around the
                 layer's outline, when it has one; with Whole icon,
                 around the widest outline of the icon's own
                 layers), or to 90% when it fits already.
    @{b}Rotate@{ub}       Turns the picture about the marker,
-                clockwise to the right (-179 to 180 degrees).
+                clockwise to the right (-179 to 180 degrees),
+                with the slider or as a number in the field.
                 The turn buttons under the slider turn it a
                 quarter turn more to the left (key l) or right
                 (key i), or half a turn more (key h). The keys
@@ -1568,7 +1591,7 @@ without it.
                 with just that turn. @{b}Default@{ub} is no turn.
                 At 100% size, quarter and half turns move the
                 pixels exactly; other angles and sizes soften the
-                picture a little.
+                picture a little (not with Sharp pixels).
    @{b}Flip@{ub}         @{b}Horizontally@{ub} mirrors the picture left
                 to right (key z), @{b}Vertically@{ub} top to bottom
                 (key v), about the marker. The keys switch the row
@@ -1597,7 +1620,8 @@ what nothing covers any more becomes transparent. On an icon that is
 not square, a quarter turn about the middle cuts off the long sides.
 The picture is flipped first, then turned and sized, then skewed, then
 put in perspective, and moved last. All of it is one step for the
-pixels, so the picture is softened at most once.
+pixels, so the picture is softened at most once (with Sharp pixels
+not at all).
 
 A skew or a perspective makes a @{"text layer" LINK Text} an ordinary
 layer of pixels, as its letters cannot be drawn that way; Use says so
@@ -1677,8 +1701,8 @@ On a text layer the paint tools are off (Select and Text still work),
 and so are Clear, Paste, Del, the brush, the Effects window's Apply
 and dropping a picture on it. The other things work as on any layer:
 
-   - The @{"arrow buttons" LINK Toolbar} move the text a pixel at a
-     time (in the image you edit).
+   - The @{"arrow buttons" LINK Toolbar} and the cursor keys move the
+     text a pixel at a time (in the image you edit).
    - @{"Effects" LINK Effects}, such as an outline or a shadow, go
      around the letters.
    - @{"Transform" LINK Transform}, Batch > Transform, Crop to
@@ -1715,10 +1739,13 @@ Changes to a layer's @{"effects" LINK Effects} are undone too, in turn
 with the painting on that layer and image.
 
 Not undone: Add, Remove, Edit (the name), Move and Make local of
-layers, showing or hiding them, Icon Size, the size Crop to selection and Trim give, and where a shared
-layer is placed. The arrow buttons (on a layer of the icon's own)
-start the undo of the image you edit afresh, and Copy to Normal or
-Selected image that of the image it copies to.
+layers, showing or hiding them, Icon Size, the size Crop to selection
+and Trim give, and where those and Centre put a shared layer. Copy to
+Normal or Selected image starts the undo of the image it copies to
+afresh.
+
+A move with the arrow buttons or the cursor keys is undone in the image
+you made it in, also that of a shared layer (which moves in both).
 
 @ENDNODE
 
@@ -1801,6 +1828,11 @@ explorer's entries after a click in the explorer, see
    Ctrl + mouse wheel    Zoom in and out over the image
    Shift, Ctrl           With the Select tool: add to the selection,
                          take away from it
+   Cursor keys           Move the current layer one pixel, as the
+                         arrow buttons do; with Shift, 8 pixels.
+                         Undo takes the whole move back when the
+                         key was held down. (After a click in the
+                         explorer they move through that.)
    Del                   Makes the selection transparent in the
                          current layer (see @{"Select and copy" LINK Copy})
 

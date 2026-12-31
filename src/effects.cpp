@@ -145,6 +145,7 @@ void FxXformReset(struct FxXform *t)
     t->skewy = 0;
     t->perspx = 0;
     t->perspy = 0;
+    t->sharp = 0;
 }
 
 int FxXformChanges(const struct FxXform *t)
@@ -231,6 +232,18 @@ static void backwards(const struct FxXform *t, double cx, double cy, int w, int 
 
 static uint32_t unpremul(const double acc[4], double total);
 
+/* The pixel that has the point (x, y), counted from the picture's top
+   left edge; 0 outside it. On a pixel edge the one after it: a little
+   added, so that rounding does not decide. */
+static uint32_t nearest(const uint32_t *src, int w, int h, int stride, double x, double y)
+{
+    x = floor(x + 1e-6);
+    y = floor(y + 1e-6);
+    if (x < 0.0 || y < 0.0 || x >= w || y >= h)
+        return 0;
+    return src[(int)y * stride + (int)x];
+}
+
 /* FxTransform with a skew or a perspective: one resample, with more
    samples for a pixel where the picture gets smaller. */
 static void warp(const uint32_t *src, uint32_t *dst, int w, int h, int stride, const struct FxXform *t,
@@ -252,6 +265,11 @@ static void warp(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
                 continue;
             sx = (m[0] * px + m[1] * py + m[2]) / d;
             sy = (m[3] * px + m[4] * py + m[5]) / d;
+            if (t->sharp)
+            {
+                dst[y * stride + x] = nearest(src, w, h, stride, sx, sy);
+                continue;
+            }
             /* How far apart in the source its neighbours are. */
             ax = (m[0] - sx * m[6]) / d;
             ay = (m[3] - sy * m[6]) / d;
@@ -329,14 +347,28 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
         double ca = cos(a), sa = sin(a);
         double cx = c2x / 2.0, cy = c2y / 2.0;
         int n = k < 1.0 ? (int)ceil(1.0 / k) + 1 : 1;   /* samples per axis */
+        /* The picture's corner furthest from the centre, and a pixel's
+           own size there. */
+        double fx = cx > w / 2.0 ? cx : w - cx, fy = cy > h / 2.0 ? cy : h - cy;
+        double far = sqrt(fx * fx + fy * fy) + 1.0 / k + 2.0;
         int i, j;
 
+        if (t->sharp)
+            n = 1;
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++)
             {
                 double acc[4] = {0, 0, 0, 0};
                 uint32_t out = 0;
+                /* Its middle, from the centre: nothing of the picture is
+                   near when it is further out than all of that. */
+                double mx = (x - t->dx + 0.5 - cx) / k, my = (y - t->dy + 0.5 - cy) / k;
 
+                if (mx * mx + my * my > far * far)
+                {
+                    dst[y * stride + x] = 0;
+                    continue;
+                }
                 for (j = 0; j < n; j++)
                     for (i = 0; i < n; i++)
                     {
@@ -349,6 +381,11 @@ void FxTransform(const uint32_t *src, uint32_t *dst, int w, int h, int stride, c
                             sx = 2.0 * cx - sx;
                         if (t->flipy)
                             sy = 2.0 * cy - sy;
+                        if (t->sharp)
+                        {
+                            out = nearest(src, w, h, stride, sx, sy);
+                            continue;
+                        }
                         sample(src, w, h, stride, sx - 0.5, sy - 0.5, acc);
                     }
                 if (acc[0] > 0.0)
@@ -469,6 +506,20 @@ void FxScale(const uint32_t *src, int sw, int sh, int sstride, uint32_t *dst, in
             }
             dst[y * dstride + x] = unpremul(acc, total);
         }
+}
+
+void FxScaleSharp(const uint32_t *src, int sw, int sh, int sstride, uint32_t *dst, int dw, int dh, int dstride)
+{
+    int x, y;
+
+    /* The source pixel under the middle of each new one. */
+    for (y = 0; y < dh; y++)
+    {
+        const uint32_t *row = src + (int)((int64_t)(2 * y + 1) * sh / (2 * dh)) * sstride;
+
+        for (x = 0; x < dw; x++)
+            dst[y * dstride + x] = row[(int)((int64_t)(2 * x + 1) * sw / (2 * dw))];
+    }
 }
 
 /* ---- glow ---------------------------------------------------------- */
